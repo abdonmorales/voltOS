@@ -303,6 +303,7 @@ jobs:
           ls -l /dev/kvm 2>/dev/null || echo "no /dev/kvm: QEMU uses TCG"
 
       - name: Boot the signed ISO with Secure Boot enforced
+        timeout-minutes: 90
         if: env.SB_SIGNED == '1'
         env:
           SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
@@ -315,6 +316,7 @@ jobs:
             SMOKE_SCREENSHOT=out/aarch64-live-secureboot.png tools/smoke-qemu.sh live-secureboot "$iso"
 
       - name: Boot the live desktop (UEFI)
+        timeout-minutes: 90
         # Each test reports on its own: also after another one failed.
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         run: |
@@ -326,6 +328,7 @@ jobs:
       # the case that needs VoltOS's kernel to pass the framebuffer through
       # ZFSBootMenu's kexec; the live test above uses virtio-gpu.
       - name: Install to ZFS and boot through ZFSBootMenu
+        timeout-minutes: 150
         # Each test reports on its own: also after another one failed.
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         run: |
@@ -422,6 +425,7 @@ jobs:
           fi
 
       - name: Enable Secure Boot on an installed system and boot with it
+        timeout-minutes: 150
         if: matrix.test == 'secureboot'
         run: |
           iso=$(ls out/voltos-*-aarch64.iso)
@@ -429,6 +433,7 @@ jobs:
             SMOKE_SCREENSHOT=out/aarch64-secureboot.png tools/smoke-qemu.sh install "$iso"
 
       - name: Install with the graphical installer and boot the result
+        timeout-minutes: 150
         if: matrix.test == 'install-gui'
         run: |
           iso=$(ls out/voltos-*-aarch64.iso)
@@ -436,6 +441,7 @@ jobs:
             SMOKE_SCREENSHOT=out/aarch64-install-gui.png tools/smoke-qemu.sh install-gui "$iso"
 
       - name: Upgrade an installation of the previous release
+        timeout-minutes: 300
         if: matrix.test == 'upgrade' && env.REPO_SIGNED == '1'
         env:
           GH_TOKEN: ${{ github.token }}
