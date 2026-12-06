@@ -28,7 +28,8 @@ build() {
 
 package() {
     cd libcanberra-$pkgver
-    make DESTDIR="$srcdir/stage" install
+    # libcanberra's install-am races under makepkg.conf's MAKEFLAGS=-j
+    make -j1 DESTDIR="$srcdir/stage" install
     # Only what Arch's libcanberra lacks: the GTK 2 library, its pkg-config
     # file and the GTK 2 module.
     cd "$srcdir/stage"
