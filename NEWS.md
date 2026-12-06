@@ -6,7 +6,20 @@ updating with `doas pacman -Syu` and need no reinstall between releases.
 The release workflow takes the notes for a `vX.Y.Z` tag from the section
 for `X.Y.Z` below.
 
-## 0.2.0 (in development)
+## 0.3.0
+
+Not released yet.  Planned work on build reliability and on the ZFS
+packages; nothing here has shipped.
+
+- **Time limits on the AArch64 boot and install tests.** Each step of the
+  AArch64 boot and install tests gets its own time limit.
+- **`libcanberra-gtk2` builds reliably.** The package installs without a
+  parallel-make race.
+- **Weekly `zfs-dkms` check.** A weekly check warns the maintainers when
+  Arch's `linux-lts` has moved past what the packaged `zfs-dkms` supports,
+  so that a new `zfs-dkms` can be published sooner.
+
+## 0.2.0
 
 Safer updates and verifiable downloads, GNOME 2.32 as a choice of desktop,
 printing, and tools for science and engineering.
