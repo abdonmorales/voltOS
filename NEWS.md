@@ -6,15 +6,18 @@ updating with `doas pacman -Syu` and need no reinstall between releases.
 The release workflow takes the notes for a `vX.Y.Z` tag from the section
 for `X.Y.Z` below.
 
-## 0.3.0 (in development)
+## 0.3.0
 
-Not released yet: planned work on build reliability and on keeping the ZFS
-module in step with the kernel.  Nothing here has shipped.
+Not released yet.  Planned work on build reliability and on the ZFS
+packages; nothing here has shipped.
 
-- **CI reliability** (in development): more time headroom for the AArch64
-  ISO build, and a fix for the race when installing `libcanberra-gtk2`.
-- **Scheduled `zfs-dkms` and `linux-lts` check** (planned): a regular check
-  for a mismatch between the `zfs-dkms` and `linux-lts` versions.
+- **Time limits on the AArch64 boot and install tests.** Each step of the
+  AArch64 boot and install tests gets its own time limit.
+- **`libcanberra-gtk2` builds reliably.** The package installs without a
+  parallel-make race.
+- **Weekly `zfs-dkms` check.** A weekly check warns the maintainers when
+  Arch's `linux-lts` has moved past what the packaged `zfs-dkms` supports,
+  so that a new `zfs-dkms` can be published sooner.
 
 ## 0.2.0
 
