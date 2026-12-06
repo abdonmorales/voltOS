@@ -10,8 +10,13 @@
 # Exit status: 0 = ok, 1 = zfs-dkms blocks linux-lts (publish a new zfs-dkms),
 # 2 = could not determine (usage/network/parse error).
 #
+# Note: this reflects the repo's PKGBUILD, not what is currently published.
+#
 # Testing overrides: LINUX_LTS_VERSION, ZFS_LINUX_MAXIMUM.
-set -euo pipefail
+set -Eeuo pipefail
+# Any unexpected failure is "inconclusive" (2), never mistaken for a real block (1).
+# -E makes the trap apply inside functions and command substitutions.
+trap 'exit 2' ERR
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 pkgbuild="${PKGBUILD:-$root/packages/zfs-dkms/PKGBUILD}"
@@ -27,20 +32,20 @@ grep -q 'Linux-Maximum' "$pkgbuild" || die "PKGBUILD no longer derives its linux
 max=${ZFS_LINUX_MAXIMUM:-}
 if [[ -z $max ]]; then
     meta_url="https://raw.githubusercontent.com/openzfs/zfs/zfs-${zfs_ver}/META"
-    max=$(curl -fsS --retry 3 "$meta_url" | sed -n 's/^Linux-Maximum: *//p') \
+    max=$(curl -fsS --connect-timeout 10 --max-time 30 --retry 3 --retry-connrefused "$meta_url" | sed -n 's/^Linux-Maximum: *//p') \
         || die "failed to fetch $meta_url"
 fi
 [[ $max =~ ^[0-9]+\.[0-9]+$ ]] || die "no usable Linux-Maximum for zfs-${zfs_ver} (got '${max}')"
 
 lts=${LINUX_LTS_VERSION:-}
 if [[ -z $lts ]]; then
-    lts=$(curl -fsS --retry 3 "https://archlinux.org/packages/core/x86_64/linux-lts/json/" \
+    lts=$(curl -fsS --connect-timeout 10 --max-time 30 --retry 3 --retry-connrefused "https://archlinux.org/packages/core/x86_64/linux-lts/json/" \
         | tr ',' '\n' | sed -n 's/^ *"pkgver" *: *"\([^"]*\)".*/\1/p' | head -n1) \
         || die "failed to query archlinux.org for linux-lts"
 fi
 [[ $lts =~ ^[0-9]+\.[0-9]+(\.[0-9]+)*$ ]] || die "cannot parse linux-lts pkgver '${lts}'"
 
-bound="${max%.*}.$((${max#*.} + 1))"
+bound="${max%.*}.$((10#${max#*.} + 1))"
 lts_mm=$(echo "$lts" | cut -d. -f1,2)
 
 echo "zfs-dkms ${zfs_ver}: Linux-Maximum ${max}, depends on linux-lts<${bound}"

@@ -17,4 +17,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check linux-lts against zfs-dkms bound
-        run: tools/check-zfs-kernel.sh
+        run: |
+          set +e
+          tools/check-zfs-kernel.sh
+          rc=$?
+          set -e
+          case "$rc" in
+            0) echo "linux-lts is compatible with the repo's zfs-dkms." >> "$GITHUB_STEP_SUMMARY" ;;
+            1)
+              echo "::error title=zfs-dkms blocks linux-lts::The repo's zfs-dkms excludes the current Arch linux-lts; publish a newer zfs-dkms."
+              echo "**BLOCKED:** zfs-dkms blocks linux-lts (exit 1). See job log." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "::warning title=zfs-kernel-check inconclusive::Check could not complete (exit $rc: network or parse error); this is not a confirmed block."
+              echo "**Inconclusive:** zfs-kernel-check exited $rc (network/parse); not a confirmed block." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
+          exit "$rc"
