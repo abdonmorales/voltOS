@@ -37,6 +37,20 @@ sed -i "s|@VOLTOS_REPO@|$repo|" "$profile/pacman.conf"
 if ! ls "$repo"/voltos-keyring-*.pkg.tar.zst >/dev/null 2>&1; then
 	echo "build-iso.sh: unsigned repository; the ISO has no voltos-keyring" >&2
 	sed -i '/^voltos-keyring$/d' "$profile/packages.x86_64"
+else
+	# mkarchiso installs with this host's pacman keyring, and pacman checks
+	# the repository's signatures.  build-packages.sh trusts the key where
+	# it runs, but the ISO may be built somewhere else (CI's AArch64 ISO job
+	# has a fresh build root), so trust the key voltos-keyring carries.
+	keyrings=usr/share/pacman/keyrings
+	pkgs=("$repo"/voltos-keyring-*.pkg.tar.zst)
+	mkdir "$profile/.keyring"
+	bsdtar -xf "${pkgs[-1]}" -C "$profile/.keyring" \
+	    "$keyrings/voltos.gpg" "$keyrings/voltos-trusted"
+	pacman-key --init
+	pacman-key --add "$profile/.keyring/$keyrings/voltos.gpg"
+	pacman-key --lsign-key "$(cut -d: -f1 "$profile/.keyring/$keyrings/voltos-trusted")"
+	rm -rf "$profile/.keyring"
 fi
 
 case $carch in

@@ -199,10 +199,15 @@ jobs:
   # root.  VoltOS builds its own linux-lts there (Arch Linux ARM only has a
   # mainline kernel newer than OpenZFS supports) and ZFSBootMenu is built
   # locally with generate-zbm (there is no upstream AArch64 release EFI).
-  aarch64:
+  # GitHub-hosted runners stop any job at 6 hours, and the packages, the ISO
+  # and the boot tests together came within half an hour of that, so they
+  # are split into jobs that each stay well under it: aarch64-packages
+  # builds the package repository, aarch64 builds the ISO from it,
+  # aarch64-boot-tests boots the ISO (one job per test), and aarch64-publish
+  # publishes the repository once those tests have passed.  aarch64-tests
+  # holds the longer tests.
+  aarch64-packages:
     runs-on: ubuntu-24.04-arm
-    # GitHub-hosted runners stop any job at 6 hours; the longer tests are
-    # in aarch64-tests below.
     timeout-minutes: 340
     permissions:
       contents: write
@@ -269,12 +274,47 @@ jobs:
             pacman -Rns --noconfirm zfsbootmenu perl-boolean zfs-dkms zfs-utils \
               linux-lts-headers linux-lts'
 
+      # Hand the package repository to the ISO and publish jobs.
+      - name: Upload the package repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: voltos-aarch64-repo
+          if-no-files-found: error
+          path: out/repo-aarch64/
+
+  # The ISO, built from the repository aarch64-packages made.  A build root
+  # is only about a minute, so this job makes its own.
+  aarch64:
+    needs: aarch64-packages
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    # Whether the ISO was signed for Secure Boot, for aarch64-boot-tests.
+    outputs:
+      sb_signed: ${{ steps.sign.outputs.sb_signed }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Create the Arch Linux ARM build root
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libarchive-tools
+          sudo tools/alarm-buildroot.sh /var/tmp/alarm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voltos-aarch64-repo
+          path: out/repo-aarch64
+
       - name: Build the ISO
         id: iso
         run: sudo tools/alarm-chroot.sh /var/tmp/alarm 'cd /voltos && tools/build-iso.sh'
 
       # As on x86_64, with Fedora's AArch64 shim (Microsoft UEFI CA 2023).
       - name: Sign for Secure Boot
+        id: sign
         env:
           SB_KEY: ${{ secrets.VOLTOS_SB_KEY }}
           SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
@@ -293,58 +333,7 @@ jobs:
           sudo mv "$iso.signed" "$iso"
           rm -f "$RUNNER_TEMP/sb.key"
           echo "SB_SIGNED=1" >> "$GITHUB_ENV"
-
-      # QEMU on the runner: KVM when the runner offers it, otherwise TCG
-      # (much slower, hence the long timeouts).
-      - name: Install QEMU and AAVMF
-        if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
-        run: |
-          sudo apt-get install -yq qemu-system-arm qemu-efi-aarch64 qemu-utils socat imagemagick
-          ls -l /dev/kvm 2>/dev/null || echo "no /dev/kvm: QEMU uses TCG"
-
-      - name: Boot the signed ISO with Secure Boot enforced
-        timeout-minutes: 90
-        if: env.SB_SIGNED == '1'
-        env:
-          SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
-        run: |
-          sudo apt-get install -yq python3-pip
-          sudo pip3 install --break-system-packages virt-firmware
-          printf '%s\n' "$SB_CERT" > "$RUNNER_TEMP/sb.crt"
-          iso=$(ls out/voltos-*-aarch64.iso)
-          sudo -E SMOKE_TIMEOUT=3600 SMOKE_GUEST_WAIT=300 SMOKE_SB_CERT="$RUNNER_TEMP/sb.crt" \
-            SMOKE_SCREENSHOT=out/aarch64-live-secureboot.png tools/smoke-qemu.sh live-secureboot "$iso"
-
-      - name: Boot the live desktop (UEFI)
-        timeout-minutes: 90
-        # Each test reports on its own: also after another one failed.
-        if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
-        run: |
-          iso=$(ls out/voltos-*-aarch64.iso)
-          sudo -E SMOKE_TIMEOUT=3600 SMOKE_GUEST_WAIT=300 SMOKE_APP_WAIT=60 \
-            SMOKE_SCREENSHOT=out/aarch64-live.png tools/smoke-qemu.sh live-uefi "$iso"
-
-      # The installed system boots with only a firmware framebuffer (ramfb),
-      # the case that needs VoltOS's kernel to pass the framebuffer through
-      # ZFSBootMenu's kexec; the live test above uses virtio-gpu.
-      - name: Install to ZFS and boot through ZFSBootMenu
-        timeout-minutes: 150
-        # Each test reports on its own: also after another one failed.
-        if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
-        run: |
-          iso=$(ls out/voltos-*-aarch64.iso)
-          repo=
-          [ "${REPO_SIGNED:-0}" = 1 ] && repo=out/repo-aarch64
-          sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 SMOKE_GPU=ramfb SMOKE_REPO=$repo \
-            SMOKE_SCREENSHOT=out/aarch64-installed.png tools/smoke-qemu.sh install "$iso"
-
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots-aarch64
-          if-no-files-found: ignore
-          path: out/aarch64-*.png
+          echo "sb_signed=1" >> "$GITHUB_OUTPUT"
 
       - name: Checksums
         run: |
@@ -362,11 +351,120 @@ jobs:
             out/SHA256SUMS-aarch64
             out/repo-aarch64/
 
-      # As on x86_64, after the tests above (the longer ones, in
-      # aarch64-tests, run after it).  gh runs on the runner;
-      # repo-add (in "prepare") runs in the Arch Linux ARM root.
+  # The boot tests that used to run inside the single aarch64 job.  Each now
+  # has its own job, so TCG slowness in one cannot sink the others.  QEMU
+  # uses KVM when the runner offers it, otherwise TCG (much slower, hence
+  # the long timeouts).
+  aarch64-boot-tests:
+    needs: aarch64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 200
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # live-secureboot: the signed ISO with Secure Boot enforced.
+        # live-uefi: the live desktop.
+        # install: install to ZFS and boot through ZFSBootMenu.
+        test: [live-secureboot, live-uefi, install]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voltos-aarch64
+          path: out
+
+      - name: Install QEMU and AAVMF
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq qemu-system-arm qemu-efi-aarch64 qemu-utils socat imagemagick libarchive-tools
+          ls -l /dev/kvm 2>/dev/null || echo "no /dev/kvm: QEMU uses TCG"
+          # The repository is signed when the aarch64-packages job had the
+          # key.
+          if ls out/repo-aarch64/*.pkg.tar.zst.sig >/dev/null 2>&1; then
+            echo "REPO_SIGNED=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Boot the signed ISO with Secure Boot enforced
+        timeout-minutes: 90
+        if: matrix.test == 'live-secureboot' && needs.aarch64.outputs.sb_signed == '1'
+        env:
+          SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
+        run: |
+          sudo apt-get install -yq python3-pip
+          sudo pip3 install --break-system-packages virt-firmware
+          printf '%s\n' "$SB_CERT" > "$RUNNER_TEMP/sb.crt"
+          iso=$(ls out/voltos-*-aarch64.iso)
+          sudo -E SMOKE_TIMEOUT=3600 SMOKE_GUEST_WAIT=300 SMOKE_SB_CERT="$RUNNER_TEMP/sb.crt" \
+            SMOKE_SCREENSHOT=out/aarch64-live-secureboot.png tools/smoke-qemu.sh live-secureboot "$iso"
+
+      - name: Boot the live desktop (UEFI)
+        timeout-minutes: 90
+        if: matrix.test == 'live-uefi'
+        run: |
+          iso=$(ls out/voltos-*-aarch64.iso)
+          sudo -E SMOKE_TIMEOUT=3600 SMOKE_GUEST_WAIT=300 SMOKE_APP_WAIT=60 \
+            SMOKE_SCREENSHOT=out/aarch64-live.png tools/smoke-qemu.sh live-uefi "$iso"
+
+      # The installed system boots with only a firmware framebuffer (ramfb),
+      # the case that needs VoltOS's kernel to pass the framebuffer through
+      # ZFSBootMenu's kexec; the live test above uses virtio-gpu.
+      - name: Install to ZFS and boot through ZFSBootMenu
+        timeout-minutes: 150
+        if: matrix.test == 'install'
+        run: |
+          iso=$(ls out/voltos-*-aarch64.iso)
+          repo=
+          [ "${REPO_SIGNED:-0}" = 1 ] && repo=out/repo-aarch64
+          sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 SMOKE_GPU=ramfb SMOKE_REPO=$repo \
+            SMOKE_SCREENSHOT=out/aarch64-installed.png tools/smoke-qemu.sh install "$iso"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-aarch64-${{ matrix.test }}
+          if-no-files-found: ignore
+          path: out/aarch64-*.png
+
+  # Installed systems update VoltOS's packages from this release
+  # (tools/publish-repo.sh), as on x86_64 only after the boot tests passed
+  # (hence needs: aarch64-boot-tests; a failed test skips this job).  gh runs
+  # on the runner; repo-add (in "prepare") runs in the Arch Linux ARM root.
+  aarch64-publish:
+    needs: aarch64-boot-tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voltos-aarch64-repo
+          path: out/repo-aarch64
+
+      - name: Create the Arch Linux ARM build root
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libarchive-tools
+          sudo tools/alarm-buildroot.sh /var/tmp/alarm
+
+      # The repository is signed when aarch64-packages had the key.
+      - name: Check whether the repository is signed
+        run: |
+          if ls out/repo-aarch64/*.pkg.tar.zst.sig >/dev/null 2>&1; then
+            echo "REPO_SIGNED=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Publish the package repository
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.REPO_SIGNED == '1'
+        if: env.REPO_SIGNED == '1'
         env:
           REPO_KEY: ${{ secrets.VOLTOS_REPO_KEY }}
           GH_TOKEN: ${{ github.token }}
@@ -386,8 +484,8 @@ jobs:
   # repository the aarch64 job built.  GitHub-hosted runners stop a job
   # after 6 hours, and the build and every test in one job came within
   # half an hour of that (one slow test was enough to lose the release).
-  # They run after the aarch64 job has published the package repository,
-  # so they do not hold back package updates.
+  # They run in parallel with aarch64-boot-tests and do not hold back
+  # package updates: publishing waits only for aarch64-boot-tests.
   aarch64-tests:
     needs: aarch64
     runs-on: ubuntu-24.04-arm
@@ -474,7 +572,7 @@ jobs:
   # v1.0.0-rc1, are published as pre-releases.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, aarch64, aarch64-tests]
+    needs: [build, aarch64, aarch64-boot-tests, aarch64-tests]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
