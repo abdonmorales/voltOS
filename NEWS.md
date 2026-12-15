@@ -13,6 +13,9 @@ packages; nothing here has shipped.
 
 - **Time limits on the AArch64 boot and install tests.** Each step of the
   AArch64 boot and install tests gets its own time limit.
+- **AArch64 CI split into shorter jobs.** The AArch64 packages, the ISO,
+  each boot test and the package-repository publishing run as separate jobs,
+  so none comes near GitHub's 6-hour job limit.
 - **`libcanberra-gtk2` builds reliably.** The package installs without a
   parallel-make race.
 - **Weekly `zfs-dkms` check.** A weekly check warns the maintainers when
