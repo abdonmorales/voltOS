@@ -1,0 +1,19 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# Apple disks on VoltOS, carried over from SunOS's AppleFileSystemDriver:
+#   doas pacman -Syu voltos-applefs
+# HFS+ (Mac OS Extended): the kernel's hfsplus driver, with mkfs.hfsplus and
+# fsck.hfsplus.  Reading is solid; writing works on volumes without a journal.
+# APFS: the linux-apfs-rw module (DKMS), with apfsck and mkapfs.  Volumes
+# mount read-only; "-o readwrite" enables its experimental write support.
+# Stable names for both come from udev, as for every disk:
+# /dev/disk/by-uuid and /dev/disk/by-label.
+
+pkgname=voltos-applefs
+pkgver=2026.12
+pkgrel=1
+pkgdesc="VoltOS support for Apple disks: HFS+ and APFS (read-only by default)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/abdonmorales/voltOS"
+license=('MIT')
+depends=('hfsprogs' 'apfsprogs' 'linux-apfs-rw-dkms')

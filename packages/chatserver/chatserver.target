@@ -1,0 +1,9 @@
+[Unit]
+Description=ChatServer XMPP (Jabber) server
+# s2s (federation with other servers) is not started by default:
+#   systemctl enable --now chatserver-s2s
+Wants=chatserver-router.service chatserver-sm.service chatserver-c2s.service
+After=network.target
+
+[Install]
+WantedBy=multi-user.target

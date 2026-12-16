@@ -1,0 +1,8 @@
+[Unit]
+Description=ChatServer: database, router secret and certificate
+PartOf=chatserver.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/jabberd/chatserver-setup

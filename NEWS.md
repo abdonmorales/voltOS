@@ -21,9 +21,14 @@ packages; nothing here has shipped.
 - **Startup chime** (`voltos-chime`, from SunOS). The desktop plays a
   short chime when it starts. A user's own `~/.config/voltos/startup-chime.*`
   replaces it, and `~/.config/voltos/.noStartupChime` turns it off.
-- **Server services** (`voltos-server`, from SunOS's server edition).
+- **Server services, experimental** (`voltos-server`, from SunOS's server
+  edition; alpha, as a rolling system is no stable server base).
   Apache with Apple's `mod_bw` (`apache-mod-bw`), PostgreSQL, Dovecot with
-  Sieve, SpamAssassin, ClamAV and FreeRADIUS, installed but not enabled.
+  Sieve, SpamAssassin, ClamAV, FreeRADIUS and ChatServer (`chatserver`:
+  Apple's jabberd2-based XMPP server with auto-buddy groups and PAM sign-in,
+  as systemd units), installed but not enabled.
+- **Apple disks** (`voltos-applefs`). HFS+ tools and the APFS module
+  (DKMS), read-only by default.
 - **Try VoltOS on a Mac** (`tools/mac-qemu.sh`). Boots an ISO or an
   installed disk in a QEMU window with sound, at full speed on Apple silicon.
 - **Weekly `zfs-dkms` check.** A weekly check warns the maintainers when

@@ -1,0 +1,97 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# ChatServer: Apple's XMPP (Jabber) server from OS X Server 3.0.2
+# (ChatServer-409), as Morales Research ported it for SunOS: jabberd2 2.7.0
+# with Apple's auto-buddy feature (mod_autobuddy, jabber_autobuddy) and PAM
+# sign-in through the pamauth helper in place of Open Directory.  This
+# package carries it from FreeBSD to VoltOS: systemd units in place of the
+# rc.d script, Linux-PAM, epoll, /var/lib/jabberd.  Part of voltos-server
+# (experimental).
+#
+#   doas systemctl enable --now chatserver.target
+#   doas gpasswd -a <user> chat        # who may sign in
+#
+# See /usr/share/doc/chatserver/README.md for the domain, the certificate
+# and the router secret.
+
+pkgname=chatserver
+_commit=ba55f527392fd2c5b19dc04a8838d717e468d86d   # freebsd-port branch
+pkgver=409.2.7.0
+pkgrel=1
+pkgdesc="Apple's ChatServer (jabberd2 XMPP server with auto-buddy and PAM sign-in) - experimental"
+arch=('x86_64' 'aarch64')
+url="https://gitlab.com/morales-research-corporation/os-development/ChatServer"
+license=('GPL-2.0-or-later')
+depends=('expat' 'libidn' 'udns' 'gsasl' 'sqlite' 'libldap' 'pam' 'openssl'
+         'zlib' 'libxcrypt' 'libbsd')
+makedepends=('git' 'autoconf' 'automake' 'libtool' 'pkgconf')
+conflicts=('jabberd2')
+backup=('etc/jabberd/c2s.xml' 'etc/jabberd/sm.xml' 'etc/jabberd/s2s.xml'
+        'etc/jabberd/router.xml' 'etc/jabberd/router-users.xml'
+        'etc/jabberd/router-filter.xml' 'etc/jabberd/jabberd.cfg'
+        'etc/pam.d/jabberd')
+install=chatserver.install
+source=("git+https://gitlab.com/morales-research-corporation/os-development/ChatServer.git#commit=${_commit}"
+        'linux.patch'
+        'chatserver-setup'
+        'chatserver-setup.service' 'chatserver-router.service' 'chatserver-sm.service'
+        'chatserver-c2s.service' 'chatserver-s2s.service' 'chatserver.target'
+        'chatserver.sysusers' 'chatserver.tmpfiles' 'jabberd.pam')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
+            'SKIP' 'SKIP' 'SKIP')
+
+prepare() {
+    cd ChatServer
+    # crypt() from <crypt.h>; pamauth's PAM service name no longer
+    # shadows Linux-PAM's PAM_SERVICE; MAXLOGNAME where Linux has none
+    patch -p1 <"$srcdir/linux.patch"
+    # Linux paths: data in /var/lib/jabberd, PAM policy in /etc/pam.d
+    sed -i -e 's|@localstatedir@/db/jabberd|@localstatedir@/lib/jabberd|g' \
+        -e 's|/usr/local/etc/pam.d/jabberd|/etc/pam.d/jabberd|g' \
+        jabberd2/etc/*.in
+    sed -i 's|"/var/db/jabberd/sqlite.db"|"/var/lib/jabberd/sqlite.db"|' \
+        jabber_autobuddy/jabber_autobuddy.c
+    cd jabberd2
+    autoreconf -fi
+}
+
+build() {
+    mkdir -p build
+    cd build
+    ../ChatServer/jabberd2/configure --prefix=/usr --bindir=/usr/lib/jabberd \
+        --sysconfdir=/etc/jabberd --localstatedir=/var --mandir=/usr/share/man \
+        --enable-sqlite --enable-pam --enable-pipe --enable-ldap \
+        --disable-mysql --disable-pgsql --disable-db --disable-oracle \
+        --enable-ssl --enable-mio=epoll --disable-tests
+    make
+    cd "$srcdir/ChatServer"
+    ${CC:-cc} $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o pamauth/pamauth pamauth/pamauth.c -lpam
+    ${CC:-cc} $CPPFLAGS $CFLAGS -Wall $(pkg-config --cflags libbsd-overlay) $LDFLAGS \
+        -o jabber_autobuddy/jabber_autobuddy jabber_autobuddy/jabber_autobuddy.c \
+        -lsqlite3 $(pkg-config --libs libbsd-overlay)
+}
+
+package() {
+    make -C build DESTDIR="$pkgdir" install
+    # libtool archives and the Perl launcher are not used
+    rm -f "$pkgdir"/usr/lib/jabberd/*.la "$pkgdir"/usr/lib/jabberd/jabberd
+    cd ChatServer
+    # setuid root and group jabber come from chatserver.tmpfiles, once the
+    # group exists
+    install -Dm700 pamauth/pamauth "$pkgdir/usr/lib/jabberd/pamauth"
+    install -Dm755 jabber_autobuddy/jabber_autobuddy "$pkgdir/usr/bin/jabber_autobuddy"
+    install -Dm644 pamauth/pamauth.8 "$pkgdir/usr/share/man/man8/pamauth.8"
+    install -Dm644 jabber_autobuddy/jabber_autobuddy.8 "$pkgdir/usr/share/man/man8/jabber_autobuddy.8"
+    install -Dm444 jabberd2/tools/db-setup.sqlite "$pkgdir/usr/share/jabberd/db-setup.sqlite"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/chatserver/README.md"
+    cd "$srcdir"
+    install -Dm755 chatserver-setup "$pkgdir/usr/lib/jabberd/chatserver-setup"
+    for u in chatserver-setup.service chatserver-router.service chatserver-sm.service \
+        chatserver-c2s.service chatserver-s2s.service chatserver.target; do
+        install -Dm644 "$u" "$pkgdir/usr/lib/systemd/system/$u"
+    done
+    install -Dm644 chatserver.sysusers "$pkgdir/usr/lib/sysusers.d/chatserver.conf"
+    install -Dm644 chatserver.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/chatserver.conf"
+    install -Dm644 jabberd.pam "$pkgdir/etc/pam.d/jabberd"
+    chmod 750 "$pkgdir/etc/jabberd"
+}

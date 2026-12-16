@@ -1,0 +1,22 @@
+[Unit]
+Description=ChatServer XMPP client connections
+After=network.target chatserver-setup.service chatserver-router.service
+Requires=chatserver-setup.service chatserver-router.service
+PartOf=chatserver.target
+
+[Service]
+User=jabber
+Group=jabber
+ExecStart=/usr/lib/jabberd/c2s -c /etc/jabberd/c2s.xml
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=jabberd
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jabberd /var/log/jabberd
+ProtectHome=yes
+PrivateTmp=yes
+# c2s runs pamauth, which is setuid root (pam_unix checks passwords as root)
+
+[Install]
+WantedBy=chatserver.target

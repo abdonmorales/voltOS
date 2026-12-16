@@ -1,0 +1,54 @@
+diff --git a/jabberd2/storage/authreg_ldapfull.c b/jabberd2/storage/authreg_ldapfull.c
+index 543f9c4a..0b598011 100644
+--- a/jabberd2/storage/authreg_ldapfull.c
++++ b/jabberd2/storage/authreg_ldapfull.c
+@@ -45,6 +45,9 @@
+ #include <lber.h>
+ #define LDAP_DEPRECATED 1
+ #include <ldap.h>
++#ifdef __linux__
++#include <crypt.h>	/* glibc declares crypt() here */
++#endif
+ 
+ #define LDAPFULL_PASSBUF_MAX 257
+ #define LDAPFULL_DN_MAX 4096
+diff --git a/jabberd2/storage/authreg_sqlite.c b/jabberd2/storage/authreg_sqlite.c
+index 25058ee6..0921f902 100644
+--- a/jabberd2/storage/authreg_sqlite.c
++++ b/jabberd2/storage/authreg_sqlite.c
+@@ -41,6 +41,9 @@
+ #else
+ #ifdef HAVE_CRYPT
+ #include <unistd.h>
++#ifdef __linux__
++#include <crypt.h>	/* glibc declares crypt() here */
++#endif
+ #endif
+ #endif
+ 
+diff --git a/pamauth/pamauth.c b/pamauth/pamauth.c
+index 380b6087..d3fef8f4 100644
+--- a/pamauth/pamauth.c
++++ b/pamauth/pamauth.c
+@@ -50,7 +50,11 @@
+ #include <syslog.h>
+ #include <unistd.h>
+ 
+-#define PAM_SERVICE     "jabberd"
++#define PAMAUTH_SERVICE "jabberd"
++
++#ifndef MAXLOGNAME
++#define MAXLOGNAME 33	/* as on FreeBSD: 32 characters and the NUL */
++#endif
+ #define LINE_MAX_LEN    2048
+ #define PASSWORD_MAX    256
+ /* the lowest uid that may sign in; FreeBSD gives users uids from 1001 */
+@@ -165,7 +169,7 @@ check_password(const char *user, char *password)
+ 	pam_handle_t *pamh;
+ 	int ret;
+ 
+-	if ((ret = pam_start(PAM_SERVICE, user, &pc, &pamh)) != PAM_SUCCESS) {
++	if ((ret = pam_start(PAMAUTH_SERVICE, user, &pc, &pamh)) != PAM_SUCCESS) {
+ 		syslog(LOG_ERR, "pam_start: %s", pam_strerror(NULL, ret));
+ 		return (0);
+ 	}

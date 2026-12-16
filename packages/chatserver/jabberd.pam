@@ -1,0 +1,13 @@
+#
+# PAM policy for ChatServer (jabberd2): pamauth checks XMPP sign-ins against
+# it, as Apple's ChatServer checked them against Open Directory.
+#
+auth		required	pam_unix.so
+account		required	pam_nologin.so
+account		required	pam_unix.so
+# Only members of the chat group may sign in, as with Apple's chat service
+# access list. The package creates the group empty; add users with
+#   doas gpasswd -a <user> chat
+# Whatever this file says, pamauth refuses root and system accounts
+# (uids below 1000).
+account		required	pam_succeed_if.so	quiet user ingroup chat

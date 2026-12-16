@@ -1,0 +1,22 @@
+[Unit]
+Description=ChatServer XMPP server-to-server connections
+After=network.target chatserver-setup.service chatserver-router.service
+Requires=chatserver-setup.service chatserver-router.service
+PartOf=chatserver.target
+
+[Service]
+User=jabber
+Group=jabber
+ExecStart=/usr/lib/jabberd/s2s -c /etc/jabberd/s2s.xml
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=jabberd
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jabberd /var/log/jabberd
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=chatserver.target

@@ -1,21 +1,26 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 #
+# EXPERIMENTAL (alpha): VoltOS is a rolling Arch Linux system, and its
+# updates are not held back for servers; expect to fix things after an
+# update.
+#
 # The services of OS X Server 3.0.2, as current Arch Linux packages, carried
 # over from SunOS's server edition: install with
 #   doas pacman -Syu voltos-server
 # Web (Apache, with Apple's mod_bw), PostgreSQL, mail (Dovecot with Sieve,
 # SpamAssassin, ClamAV) and RADIUS (FreeRADIUS).  Nothing is enabled: start
 # what you need with systemctl (see voltos-server.install).
-# ChatServer, Apple's jabberd2-based XMPP server, is not here yet.
+# Chat: ChatServer, Apple's jabberd2-based XMPP server (the chatserver
+# package; doas systemctl enable --now chatserver.target).
 
 pkgname=voltos-server
 pkgver=2026.12
 pkgrel=1
-pkgdesc="VoltOS server services: Apache, PostgreSQL, Dovecot, SpamAssassin, ClamAV, FreeRADIUS"
+pkgdesc="VoltOS server services (experimental): Apache, ChatServer (XMPP), PostgreSQL, Dovecot, SpamAssassin, ClamAV, FreeRADIUS"
 arch=('x86_64' 'aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
-depends=('apache' 'apache-mod-bw' 'postgresql' 'dovecot' 'pigeonhole'
+depends=('apache' 'apache-mod-bw' 'chatserver' 'postgresql' 'dovecot' 'pigeonhole'
          'spamassassin' 'clamav' 'freeradius')
 optdepends=('amavisd-new: content filter between the mail server and SpamAssassin/ClamAV')
 install=voltos-server.install

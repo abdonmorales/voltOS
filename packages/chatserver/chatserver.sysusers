@@ -1,0 +1,4 @@
+g jabber - -
+u jabber - "Jabber Daemon" /var/lib/jabberd /usr/bin/nologin
+# Only members of this group may sign in to chat (/etc/pam.d/jabberd)
+g chat - -

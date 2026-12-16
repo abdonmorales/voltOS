@@ -1,0 +1,22 @@
+[Unit]
+Description=ChatServer XMPP router
+After=network.target chatserver-setup.service
+Requires=chatserver-setup.service
+PartOf=chatserver.target
+
+[Service]
+User=jabber
+Group=jabber
+ExecStart=/usr/lib/jabberd/router -c /etc/jabberd/router.xml
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=jabberd
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jabberd /var/log/jabberd
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=chatserver.target

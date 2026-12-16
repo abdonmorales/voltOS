@@ -63,6 +63,8 @@ packages/
   voltos-chime/          the startup chime, played when the desktop starts
   voltos-server/         server services (Apache, PostgreSQL, mail, RADIUS)
   apache-mod-bw/         Apple's mod_bw bandwidth module for Apache 2.4
+  chatserver/            Apple's ChatServer (jabberd2 XMPP) with PAM sign-in, systemd
+  voltos-applefs/        Apple disks: hfsprogs, apfsprogs, linux-apfs-rw-dkms
   voltos-installer/      voltos-install (the installation itself) and the text installer
   voltos-gui-install/    the OpenSolaris graphical installer, ported to GTK 3
   voltos-live/           live user, autologin helpers, unattended install
@@ -151,12 +153,26 @@ tools/mac-qemu.sh voltos.qcow2                              # boot what was inst
 
 The x86_64 ISO works the same way, emulated and much slower.
 
-## Server services
+## Server services (experimental)
+
+The server set is **experimental (alpha)**: VoltOS follows Arch Linux's
+rolling updates, which are not held back for servers, so expect to check
+your services after each update.
 
 `doas pacman -Syu voltos-server` installs the services of OS X Server 3.0.2
 as current packages: Apache (with Apple's `mod_bw` bandwidth module),
-PostgreSQL, Dovecot with Sieve, SpamAssassin, ClamAV and FreeRADIUS.  None of
+ChatServer (Apple's XMPP server: jabberd2 with auto-buddy groups and sign-in
+with system accounts in the `chat` group), PostgreSQL, Dovecot with Sieve, SpamAssassin, ClamAV and FreeRADIUS.  None of
 them is enabled; the package prints how to start each one.
+
+## Apple disks
+
+`doas pacman -Syu voltos-applefs` adds HFS+ (the kernel's `hfsplus`
+driver with `mkfs.hfsplus` and `fsck.hfsplus`) and APFS (the
+`linux-apfs-rw` module, built by DKMS, with `apfsck` and `mkapfs`).  APFS
+volumes mount read-only; `-o readwrite` turns on its experimental write
+support, which can corrupt the volume.  HFS+ writes only to volumes without
+a journal.
 
 ## Startup chime
 
