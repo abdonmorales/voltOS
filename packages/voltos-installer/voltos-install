@@ -528,14 +528,16 @@ no_network()
 	return 0
 }
 
-# try_pacman PKG...: pacman -Syu PKG... in the target, up to three
-# attempts, 5 and then 15 seconds apart.  Sets FAIL_REASON when it fails.
+# try_pacman PKG...: pacman -Syu PKG... in the target, up to $ATTEMPTS
+# attempts (default 3), 5 and then 15 seconds apart.  Sets FAIL_REASON when
+# it fails.
 FAIL_REASON=""
+ATTEMPTS=3
 try_pacman()
 {
 	local attempt delay
-	for attempt in 1 2 3; do
-		log "+ pacman -Syu $* (attempt $attempt of 3)"
+	for attempt in $(seq 1 "$ATTEMPTS"); do
+		log "+ pacman -Syu $* (attempt $attempt of $ATTEMPTS)"
 		# --ask=4: yes to removing what GNOME 2 replaces (GNOME Flashback).
 		if arch-chroot "$TARGET" pacman -Syu --noconfirm --ask=4 "$@" \
 		    >>"$LOG" 2>&1; then
@@ -545,7 +547,7 @@ try_pacman()
 			return 1
 		fi
 		FAIL_REASON="the download failed (see /var/log/voltos-install.log)"
-		[ "$attempt" -lt 3 ] || break
+		[ "$attempt" -lt "$ATTEMPTS" ] || break
 		delay=$((attempt == 1 ? 5 : 15))
 		log "Download failed; trying again in ${delay}s"
 		sleep "$delay"
@@ -585,6 +587,7 @@ install_software()
 	if try_pacman "${pkgs[@]}"; then
 		installed=("${pkgs[@]}")
 	elif [ "${#pkgs[@]}" -gt 1 ] && ! no_network; then
+		ATTEMPTS=1
 		for p in "${pkgs[@]}"; do
 			if try_pacman "$p"; then installed+=("$p"); else failed+=("$p"); fi
 		done
