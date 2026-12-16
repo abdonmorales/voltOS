@@ -70,7 +70,19 @@ for f in "$dkms" "$utils"; do
         || die "could not update $f"
 done
 
-sed -i "s/OpenZFS ${cur//./\\.}/OpenZFS $new/" "$root/README.md" "$root/packages/linux-lts-aarch64/PKGBUILD"
+sed -i "s/OpenZFS ${cur//./\\.}/OpenZFS $new/" "$root/README.md"
+
+# The aarch64 kernel comment names the Linux range this release supports;
+# take it from the release's own META.
+meta=$(tar -xzOf "$tar" "zfs-$new/META" 2>/dev/null || true)
+lmin=$(sed -n 's/^Linux-Minimum: *//p' <<<"$meta")
+lmax=$(sed -n 's/^Linux-Maximum: *//p' <<<"$meta")
+if [[ $lmin =~ ^[0-9.]+$ && $lmax =~ ^[0-9.]+$ ]]; then
+    sed -i -E "s/OpenZFS [0-9.]+ supports Linux [0-9.]+-[0-9.]+/OpenZFS $new supports Linux $lmin-$lmax/" \
+        "$root/packages/linux-lts-aarch64/PKGBUILD"
+else
+    echo "bump-zfs: warning: no Linux-Minimum/Maximum in META; update the Linux range in packages/linux-lts-aarch64/PKGBUILD by hand" >&2
+fi
 
 echo "zfs-utils and zfs-dkms: $cur -> $new"
 echo "Check that the new release still builds, and that its META Linux-Maximum covers linux-lts (tools/check-zfs-kernel.sh)."
