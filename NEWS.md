@@ -31,9 +31,13 @@ packages; nothing here has shipped.
   (DKMS), read-only by default.
 - **Try VoltOS on a Mac** (`tools/mac-qemu.sh`). Boots an ISO or an
   installed disk in a QEMU window with sound, at full speed on Apple silicon.
-- **Weekly `zfs-dkms` check.** A weekly check warns the maintainers when
-  Arch's `linux-lts` has moved past what the packaged `zfs-dkms` supports,
-  so that a new `zfs-dkms` can be published sooner.
+- **Weekly `zfs-dkms` check, and a release gate.** The packaged `zfs-dkms`
+  keeps `pacman -Syu` from installing a `linux-lts` newer than OpenZFS
+  supports, which would otherwise leave a ZFS system unable to boot. When
+  Arch's `linux-lts` moves past that limit, a weekly check opens a pull
+  request that updates OpenZFS (`tools/bump-zfs.sh`), so the fix is ready to
+  review and publish. A release is not cut while `zfs-dkms` blocks
+  `linux-lts`.
 - **Failed downloads at the end of installation are handled.** The installer
   repeats a failed download of the desktop or tool sets up to three times,
   then tries each package alone so one failure does not block the others.

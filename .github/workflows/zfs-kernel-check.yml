@@ -1,31 +1,39 @@
 name: zfs-kernel-check
 
-# Advisory only: tells the maintainer when Arch's linux-lts has moved past what
-# the repo's zfs-dkms supports. Not part of the release path.
+# Weekly: when the repo's zfs-dkms excludes Arch's current linux-lts, open a
+# pull request that moves zfs-utils and zfs-dkms to the newest OpenZFS release
+# (tools/bump-zfs.sh), so a fix is ready to review and merge instead of
+# waiting for someone to notice.  Merging it publishes the new packages.  The
+# release workflow runs the same check before it publishes a release.
 on:
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Check linux-lts against zfs-dkms bound
+        id: check
         run: |
           set +e
           tools/check-zfs-kernel.sh
           rc=$?
           set -e
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
           case "$rc" in
             0) echo "linux-lts is compatible with the repo's zfs-dkms." >> "$GITHUB_STEP_SUMMARY" ;;
             1)
-              echo "::error title=zfs-dkms blocks linux-lts::The repo's zfs-dkms excludes the current Arch linux-lts; publish a newer zfs-dkms."
+              echo "::error title=zfs-dkms blocks linux-lts::The repo's zfs-dkms excludes the current Arch linux-lts."
               echo "**BLOCKED:** zfs-dkms blocks linux-lts (exit 1). See job log." >> "$GITHUB_STEP_SUMMARY"
               ;;
             *)
@@ -33,4 +41,41 @@ jobs:
               echo "**Inconclusive:** zfs-kernel-check exited $rc (network/parse); not a confirmed block." >> "$GITHUB_STEP_SUMMARY"
               ;;
           esac
-          exit "$rc"
+          # Do not fail here: the next step acts on a block and fails the
+          # job if it cannot.
+      - name: Open a pull request that bumps OpenZFS
+        if: steps.check.outputs.rc == '1'
+        run: |
+          set +e
+          tools/bump-zfs.sh
+          rc=$?
+          set -e
+          if [ "$rc" = 10 ]; then
+            echo "**No newer OpenZFS release yet.** zfs-dkms stays blocked until one is published." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=No newer OpenZFS::zfs-dkms blocks linux-lts and OpenZFS has no newer release."
+            exit 1
+          fi
+          [ "$rc" = 0 ] || exit "$rc"
+          ver=$(sed -n 's/^pkgver=//p' packages/zfs-dkms/PKGBUILD)
+          branch="zfs-bump-$ver"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "A bump to $ver is already proposed (branch $branch)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Say in the PR whether the new release already covers linux-lts.
+          set +e
+          note=$(tools/check-zfs-kernel.sh 2>&1)
+          crc=$?
+          set -e
+          [ "$crc" = 0 ] && status="This release supports the current linux-lts." \
+                         || status="**This release does not yet support the current linux-lts** (see below); merging it will not unblock updates."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -am "zfs: update OpenZFS to $ver"
+          git push origin "$branch"
+          printf '%s\n\n%s\n\n```\n%s\n```\n\nThis was opened automatically because the packaged `zfs-dkms` blocks Arch'"'"'s `linux-lts`. It changes only the version and checksums (`tools/bump-zfs.sh`). Check that the packages still build before merging; the release is not built here.\n' \
+            "Moves zfs-utils and zfs-dkms to OpenZFS $ver." "$status" "$note" > body.md
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            --title "zfs: update OpenZFS to $ver" --body-file body.md
+          echo "Opened a pull request for OpenZFS $ver." >> "$GITHUB_STEP_SUMMARY"
