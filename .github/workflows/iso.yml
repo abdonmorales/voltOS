@@ -568,11 +568,30 @@ jobs:
           if-no-files-found: ignore
           path: out/aarch64-*.png
 
+  # A release is not cut while the repo's zfs-dkms blocks Arch's linux-lts:
+  # installed systems could not take the new kernel until a newer zfs-dkms is
+  # published.  Only a confirmed block (exit 1) stops it; a network or parse
+  # failure of the check (exit 2) does not.
+  zfs-kernel-check:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set +e
+          tools/check-zfs-kernel.sh
+          rc=$?
+          set -e
+          [ "$rc" = 1 ] && { echo "::error title=zfs-dkms blocks linux-lts::Publish a newer zfs-dkms (see the zfs-kernel-check workflow) before releasing."; exit 1; }
+          [ "$rc" = 0 ] || echo "::warning::zfs-kernel-check inconclusive (exit $rc); not blocking the release."
+          exit 0
+
   # Releases carry both ISOs.  0.x tags, and tags with a suffix such as
   # v1.0.0-rc1, are published as pre-releases.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, aarch64, aarch64-boot-tests, aarch64-tests]
+    needs: [build, aarch64, aarch64-boot-tests, aarch64-tests, zfs-kernel-check]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
