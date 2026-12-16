@@ -18,6 +18,14 @@ packages; nothing here has shipped.
   so none comes near GitHub's 6-hour job limit.
 - **`libcanberra-gtk2` builds reliably.** The package installs without a
   parallel-make race.
+- **Startup chime** (`voltos-chime`, from SunOS). The desktop plays a
+  short chime when it starts. A user's own `~/.config/voltos/startup-chime.*`
+  replaces it, and `~/.config/voltos/.noStartupChime` turns it off.
+- **Server services** (`voltos-server`, from SunOS's server edition).
+  Apache with Apple's `mod_bw` (`apache-mod-bw`), PostgreSQL, Dovecot with
+  Sieve, SpamAssassin, ClamAV and FreeRADIUS, installed but not enabled.
+- **Try VoltOS on a Mac** (`tools/mac-qemu.sh`). Boots an ISO or an
+  installed disk in a QEMU window with sound, at full speed on Apple silicon.
 - **Weekly `zfs-dkms` check.** A weekly check warns the maintainers when
   Arch's `linux-lts` has moved past what the packaged `zfs-dkms` supports,
   so that a new `zfs-dkms` can be published sooner.

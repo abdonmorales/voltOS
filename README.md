@@ -60,6 +60,9 @@ packages/
   nimbus-gtk-theme/      Nimbus GTK 3, Metacity and icon themes
   voltos-branding/       os-release identity, Tux logo, shared Nimbus defaults
   voltos-desktop/        MATE + GNOME Flashback defaults, LightDM greeter
+  voltos-chime/          the startup chime, played when the desktop starts
+  voltos-server/         server services (Apache, PostgreSQL, mail, RADIUS)
+  apache-mod-bw/         Apple's mod_bw bandwidth module for Apache 2.4
   voltos-installer/      voltos-install (the installation itself) and the text installer
   voltos-gui-install/    the OpenSolaris graphical installer, ported to GTK 3
   voltos-live/           live user, autologin helpers, unattended install
@@ -77,6 +80,7 @@ tools/
   alarm-buildroot.sh     create an Arch Linux ARM root to build AArch64 in
   alarm-chroot.sh        run a command in that root
   smoke-qemu.sh          boot / install tests in QEMU
+  mac-qemu.sh            try an ISO or installed system in a QEMU window on a Mac
   sign-iso.sh            sign the ISO for Secure Boot (shim + VoltOS key)
   make-secureboot-key.sh create the VoltOS Secure Boot key (run once)
   make-repo-key.sh       create the VoltOS package signing key (run once)
@@ -136,6 +140,29 @@ sudo tools/alarm-chroot.sh /var/tmp/alarm 'cd /voltos && tools/build-packages.sh
 
 Building and testing in QEMU without KVM works, but the desktop is slow
 there; use a host with `/dev/kvm` for interactive testing.
+
+On a Mac with Apple silicon, the AArch64 ISO runs at full speed in a window,
+with sound (Homebrew's QEMU, `brew install qemu`):
+
+```sh
+tools/mac-qemu.sh voltos-<date>-aarch64.iso voltos.qcow2   # live desktop; install to voltos.qcow2
+tools/mac-qemu.sh voltos.qcow2                              # boot what was installed
+```
+
+The x86_64 ISO works the same way, emulated and much slower.
+
+## Server services
+
+`doas pacman -Syu voltos-server` installs the services of OS X Server 3.0.2
+as current packages: Apache (with Apple's `mod_bw` bandwidth module),
+PostgreSQL, Dovecot with Sieve, SpamAssassin, ClamAV and FreeRADIUS.  None of
+them is enabled; the package prints how to start each one.
+
+## Startup chime
+
+The desktop plays a short chime when the session starts. Put your own sound
+in `~/.config/voltos/startup-chime.ogg` (or `.flac`, `.wav`) to replace it,
+or turn it off with `touch ~/.config/voltos/.noStartupChime`.
 
 ## Boot loaders
 

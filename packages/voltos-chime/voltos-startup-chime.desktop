@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Startup Chime
+Comment=Play the VoltOS startup chime when the desktop starts
+Exec=voltos-startup-chime
+NoDisplay=true
+X-MATE-Autostart-Phase=Application
+X-GNOME-Autostart-Phase=Application
+X-GNOME-Autostart-enabled=true
