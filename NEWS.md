@@ -34,6 +34,12 @@ packages; nothing here has shipped.
 - **Weekly `zfs-dkms` check.** A weekly check warns the maintainers when
   Arch's `linux-lts` has moved past what the packaged `zfs-dkms` supports,
   so that a new `zfs-dkms` can be published sooner.
+- **Failed downloads at the end of installation are handled.** The installer
+  repeats a failed download of the desktop or tool sets up to three times,
+  then tries each package alone so one failure does not block the others.
+  It says which packages are missing and why (no connection or a failed
+  download), and leaves the list on the installed system. Once connected,
+  `doas voltos-finish-install` installs what is missing.
 
 ## 0.2.0
 
