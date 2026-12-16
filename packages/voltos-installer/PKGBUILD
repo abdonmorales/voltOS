@@ -1,7 +1,7 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 
 pkgname=voltos-installer
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Guided VoltOS installer: ZFS root, boot environments, ZFSBootMenu"
 arch=('any')
@@ -12,10 +12,11 @@ depends=('bash' 'dialog' 'gptfdisk' 'dosfstools' 'parted' 'rsync' 'squashfs-tool
          'util-linux' 'voltos-doas' 'polkit'
          # ZFSBootMenu: zfsbootmenu-efi (x86_64) or zfsbootmenu (AArch64)
          'voltos-zbm')
-source=('voltos-install' 'voltos-install-text')
-sha256sums=('SKIP' 'SKIP')
+source=('voltos-install' 'voltos-install-text' 'voltos-finish-install')
+sha256sums=('SKIP' 'SKIP' 'SKIP')
 
 package() {
     install -Dm755 voltos-install "${pkgdir}"/usr/bin/voltos-install
     install -Dm755 voltos-install-text "${pkgdir}"/usr/bin/voltos-install-text
+    install -Dm755 voltos-finish-install "${pkgdir}"/usr/bin/voltos-finish-install
 }

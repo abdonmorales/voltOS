@@ -200,7 +200,8 @@ screens are kept; what is Solaris-specific underneath was replaced:
   the optional science and engineering tools; what is not on the ISO is
   downloaded at the end of the installation (`voltos-install`'s `DESKTOP`,
   `SCIENCE` and `ENGINEERING`). Without a connection the installation still
-  completes, with MATE, and says what to install later.
+  completes, with MATE, and says what is missing and why; `doas voltos-finish-install`
+  installs it later from the installed system. Failed downloads are retried.
 
 ## MATLAB, Vivado and LC-3
 

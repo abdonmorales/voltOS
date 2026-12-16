@@ -515,12 +515,51 @@ DOAS
 	    log "efibootmgr failed; the removable-media path EFI/BOOT/$fallback will be used"
 }
 
+# no_network: true if the installed system cannot reach its mirrors at all
+# (sets FAIL_REASON).  Checked after a failed download, to tell "no
+# connection" from "this package failed".
+no_network()
+{
+	local host
+	for host in geo.mirror.pkgbuild.com archlinux.org github.com; do
+		getent hosts "$host" >/dev/null 2>&1 && return 1
+	done
+	FAIL_REASON="no Internet connection"
+	return 0
+}
+
+# try_pacman PKG...: pacman -Syu PKG... in the target, up to three
+# attempts, 5 and then 15 seconds apart.  Sets FAIL_REASON when it fails.
+FAIL_REASON=""
+try_pacman()
+{
+	local attempt delay
+	for attempt in 1 2 3; do
+		log "+ pacman -Syu $* (attempt $attempt of 3)"
+		# --ask=4: yes to removing what GNOME 2 replaces (GNOME Flashback).
+		if arch-chroot "$TARGET" pacman -Syu --noconfirm --ask=4 "$@" \
+		    >>"$LOG" 2>&1; then
+			return 0
+		fi
+		if no_network; then
+			return 1
+		fi
+		FAIL_REASON="the download failed (see /var/log/voltos-install.log)"
+		[ "$attempt" -lt 3 ] || break
+		delay=$((attempt == 1 ? 5 : 15))
+		log "Download failed; trying again in ${delay}s"
+		sleep "$delay"
+	done
+	return 1
+}
+
 # install_software: the optional software chosen (DESKTOP=gnome2, SCIENCE,
 # ENGINEERING), from the [voltos] repository (VOLTOS_SERVER: another server
 # for it, for this step only) and Arch's mirrors.  pacman -Syu, as Arch
 # requires: the packages may need newer libraries than the medium's.  If
-# that fails, the system stays as copied from the medium (MATE), and
-# MISSING names what to install later.
+# that fails (after retries), the system stays as copied from the medium
+# (MATE), MISSING names what is not installed, and the installed system's
+# /var/lib/voltos/pending-software lists it for voltos-finish-install.
 install_software()
 {
 	local pkgs=() conf=$TARGET/etc/pacman.conf
@@ -538,21 +577,44 @@ install_software()
 		cp -p "$conf" "$conf.voltos-install"
 		sed -i "/^\[voltos\]/,/^Server/ s|^Server = .*|Server = $VOLTOS_SERVER|" "$conf"
 	fi
-	local ok=0
-	log "+ pacman -Syu ${pkgs[*]}"
-	# --ask=4: yes to removing what GNOME 2 replaces (GNOME Flashback).
-	arch-chroot "$TARGET" pacman -Syu --noconfirm --ask=4 "${pkgs[@]}" \
-	    >>"$LOG" 2>&1 && ok=1
+	# Downloads fail for passing reasons (a mirror that is down, a dropped
+	# connection), so each attempt is repeated with a longer pause.  If all
+	# fail, each package is tried alone, so that one that cannot be
+	# installed does not keep the others from being installed.
+	local installed=() failed=() p
+	if try_pacman "${pkgs[@]}"; then
+		installed=("${pkgs[@]}")
+	elif [ "${#pkgs[@]}" -gt 1 ] && ! no_network; then
+		for p in "${pkgs[@]}"; do
+			if try_pacman "$p"; then installed+=("$p"); else failed+=("$p"); fi
+		done
+	else
+		failed=("${pkgs[@]}")
+	fi
 	[ -z "$VOLTOS_SERVER" ] || mv "$conf.voltos-install" "$conf"
 	# pacman's signature checks leave a gpg-agent behind (see configure).
 	arch-chroot "$TARGET" gpgconf --homedir /etc/pacman.d/gnupg --kill all \
 	    >>"$LOG" 2>&1 || true
-	if [ "$ok" -eq 0 ]; then
-		log "Could not install ${pkgs[*]}; the installed system has MATE"
-		MISSING="${pkgs[*]}"
+	if [ "${#failed[@]}" -gt 0 ]; then
+		MISSING="${failed[*]}"
+		log "Could not install ${failed[*]}: $FAIL_REASON"
+		case " ${failed[*]} " in
+		*" voltos-gnome2 "*) log "The installed system has MATE" ;;
+		esac
+		# Recorded for voltos-finish-install, run on the installed system.
+		install -d "$TARGET/var/lib/voltos"
+		{
+			echo "# Written by voltos-install; voltos-finish-install installs these."
+			echo "PACKAGES=\"${failed[*]}\""
+			echo "DESKTOP=$DESKTOP"
+		} >"$TARGET/var/lib/voltos/pending-software"
+		[ "${#installed[@]}" -gt 0 ] || return 0
+	fi
+	if [ "${#installed[@]}" -eq 0 ]; then
 		return 0
 	fi
-	if [ "$DESKTOP" = gnome2 ]; then
+	pkgs=("${installed[@]}")
+	if [[ " ${pkgs[*]} " == *" voltos-gnome2 "* ]]; then
 		# LightDM starts GNOME 2.32 for users who have not chosen a
 		# session in the greeter.
 		install -d "$TARGET/etc/lightdm/lightdm.conf.d"
@@ -650,20 +712,23 @@ main()
 	install_software
 	finish
 	if [ -n "$MISSING" ]; then
-		log "Not installed: $MISSING.  Install later with: doas pacman -Syu $MISSING"
+		log "Not installed: $MISSING (${FAIL_REASON:-download failed})."
+		log "Once connected to the Internet, run on the installed system:  doas voltos-finish-install"
 	fi
 	if [ "$UNATTENDED" -eq 0 ]; then
 		local note=""
 		[ -z "$MISSING" ] || note="
 
-$MISSING could not be downloaded; once connected to the
-Internet, install it with:  doas pacman -Syu $MISSING"
+Not installed: $MISSING
+Reason: ${FAIL_REASON:-the download failed}
+Everything else was installed.  Once connected to the Internet,
+finish with:  doas voltos-finish-install"
 		dialog --title "VoltOS installed" --msgbox \
 "VoltOS has been installed on $DISK.
 
 Remove the installation medium and restart.  ZFSBootMenu will
 start VoltOS; press Escape at its countdown to pick another
-boot environment or roll back to a snapshot.$note" 15 70 || true
+boot environment or roll back to a snapshot.$note" 20 70 || true
 		clear
 	fi
 	case "$REBOOT" in

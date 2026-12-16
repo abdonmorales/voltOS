@@ -1,0 +1,52 @@
+#!/bin/bash
+# voltos-finish-install: install the optional software that voltos-install
+# could not download (no Internet connection, a mirror down).  Run on the
+# installed system, once connected:  doas voltos-finish-install
+#
+# voltos-install leaves the list in /var/lib/voltos/pending-software.  A
+# package that installs is taken off the list; the file goes when it is
+# empty.
+
+set -euo pipefail
+
+PENDING=/var/lib/voltos/pending-software
+
+[ "$(id -u)" -eq 0 ] || exec doas "$0" "$@"
+
+if [ ! -r "$PENDING" ]; then
+	echo "Nothing to finish: the installer left no pending software."
+	exit 0
+fi
+
+PACKAGES=""
+DESKTOP=mate
+# shellcheck disable=SC1090
+. "$PENDING"
+[ -n "$PACKAGES" ] || { rm -f "$PENDING"; echo "Nothing to finish."; exit 0; }
+
+echo "Installing: $PACKAGES"
+remaining=()
+for p in $PACKAGES; do
+	# --ask=4: yes to removing what GNOME 2 replaces (GNOME Flashback).
+	if pacman -Syu --noconfirm --ask=4 "$p"; then
+		echo "Installed $p"
+		if [ "$p" = voltos-gnome2 ]; then
+			install -d /etc/lightdm/lightdm.conf.d
+			printf '# Written by voltos-finish-install\n[Seat:*]\nuser-session=gnome2\n' \
+			    >/etc/lightdm/lightdm.conf.d/60-voltos-desktop.conf
+		fi
+	else
+		echo "Could not install $p" >&2
+		remaining+=("$p")
+	fi
+done
+
+if [ "${#remaining[@]}" -eq 0 ]; then
+	rm -f "$PENDING"
+	echo "Done.  Log out and in again (or restart) to use the new desktop."
+else
+	printf '# Written by voltos-finish-install; voltos-finish-install installs these.\nPACKAGES="%s"\nDESKTOP=%s\n' \
+	    "${remaining[*]}" "$DESKTOP" >"$PENDING"
+	echo "Not installed: ${remaining[*]}.  Check the connection and run again:  doas voltos-finish-install" >&2
+	exit 1
+fi
