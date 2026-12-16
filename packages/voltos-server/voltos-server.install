@@ -1,0 +1,18 @@
+post_install() {
+	cat <<'MSG'
+VoltOS server services are EXPERIMENTAL (alpha): VoltOS follows Arch Linux's
+rolling updates, which are not held back for servers. Test before relying on it.
+
+They are installed but not running. Start the ones you need:
+  Web:        doas systemctl enable --now httpd
+              (mod_bw: add "Include conf/extra/mod_bw.conf" to /etc/httpd/conf/httpd.conf)
+  PostgreSQL: doas -u postgres initdb -D /var/lib/postgres/data
+              doas systemctl enable --now postgresql
+  Mail:       configure /etc/dovecot, then doas systemctl enable --now dovecot
+              doas systemctl enable --now spamassassin clamav-daemon
+  RADIUS:     doas systemctl enable --now freeradius
+  Chat:       set the domain in /etc/jabberd/sm.xml and c2s.xml,
+              doas gpasswd -a <user> chat
+              doas systemctl enable --now chatserver.target
+MSG
+}

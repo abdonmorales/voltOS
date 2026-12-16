@@ -1,0 +1,44 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# mod_bw 0.8, Apache's bandwidth limiting module, as Apple shipped it in
+# OS X Server 3.0.2 (apache_mod_bw-205), with VoltOS's patch for Apache 2.4
+# (client addresses from the request, as mod_remoteip sets them, and no crash
+# on requests without a User-Agent).  Part of voltos-server; carried over
+# from SunOS.  Load it by adding to /etc/httpd/conf/httpd.conf:
+#   Include conf/extra/mod_bw.conf
+
+pkgname=apache-mod-bw
+_commit=edf51cbc9d3ea3a596c3e5aef1a65b8c2d85cd46   # apache_mod_bw-205
+pkgver=0.8
+pkgrel=1
+pkgdesc="Bandwidth limiting module for Apache (Apple's mod_bw from OS X Server)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/apple-oss-distributions/apache_mod_bw"
+license=('Apache-2.0')
+depends=('apache')
+makedepends=('git')
+backup=('etc/httpd/conf/extra/mod_bw.conf')
+source=("git+https://github.com/apple-oss-distributions/apache_mod_bw.git#commit=${_commit}"
+        'apache24.patch')
+sha256sums=('SKIP' 'SKIP')
+
+prepare() {
+    cd apache_mod_bw
+    rm -rf mod_bw
+    tar -xzf mod_bw-0.8.tgz
+    patch -d mod_bw -p0 <"$srcdir/apache24.patch"
+}
+
+build() {
+    cd apache_mod_bw/mod_bw
+    apxs -c mod_bw.c
+}
+
+package() {
+    cd apache_mod_bw/mod_bw
+    install -Dm755 .libs/mod_bw.so "$pkgdir/usr/lib/httpd/modules/mod_bw.so"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -d "$pkgdir/etc/httpd/conf/extra"
+    echo 'LoadModule bw_module modules/mod_bw.so' \
+        >"$pkgdir/etc/httpd/conf/extra/mod_bw.conf"
+}

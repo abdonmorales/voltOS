@@ -1,0 +1,34 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+# APFS checker and formatter (apfsck, mkapfs) by Ernesto A. Fernández,
+# the author of the linux-apfs-rw driver; after the AUR's apfsprogs-git.
+# Experimental.  Part of voltos-applefs.
+
+pkgname=apfsprogs
+_commit=b9c4cb404f88ffab6c4f260bbab29a8fb4784907
+pkgver=0.0.r${_commit:0:7}
+pkgrel=1
+pkgdesc="Experimental APFS tools: apfsck and mkapfs"
+arch=('x86_64' 'aarch64')
+url="https://github.com/eafer/apfsprogs"
+license=('GPL-2.0-only')
+depends=('glibc')
+makedepends=('git')
+source=("git+https://github.com/eafer/apfsprogs.git#commit=${_commit}")
+sha256sums=('SKIP')
+
+_progs=(apfsck mkapfs)
+
+build() {
+  cd apfsprogs
+  make -C lib
+  for prog in "${_progs[@]}"; do
+    make -C "$prog"
+  done
+}
+
+package() {
+  cd apfsprogs
+  for prog in "${_progs[@]}"; do
+    make -C "$prog" install DESTDIR="$pkgdir" BINDIR=/usr/bin MANDIR=/usr/share/man/man8
+  done
+}

@@ -1,0 +1,111 @@
+#!/bin/bash
+#
+# ChatServer: prepare the host before the components start (run as root by
+# chatserver-setup.service).  Ported from SunOS's FreeBSD rc.d script:
+#  - creates the database from the schema, as the jabber user;
+#  - refuses the old shared router secret "secret";
+#  - replaces the placeholder router secret, in every file that still has
+#    it, with a random one for this host (never on a command line);
+#  - creates a self-signed certificate for the host and the chat domains of
+#    c2s.xml if there is no /etc/jabberd/server.pem.
+# License: GPL-2.0-or-later, like jabberd2.
+set -u
+
+confdir=/etc/jabberd
+user=jabber
+group=jabber
+dbdir=/var/lib/jabberd
+schema=/usr/share/jabberd/db-setup.sqlite
+pemfile=$confdir/server.pem
+placeholder=__CHATSERVER_ROUTER_SECRET__
+secret_files="router-users.xml c2s.xml sm.xml s2s.xml"
+
+say() { echo "chatserver: $*" >&2; }
+
+# The database, created by the jabber user so that it owns it
+if ! runuser -u "$user" -- test -f "$dbdir/sqlite.db"; then
+	say "creating the database $dbdir/sqlite.db"
+	runuser -u "$user" -- sh -c "umask 077; sqlite3 '$dbdir/sqlite.db' < '$schema'" >/dev/null || exit 1
+fi
+runuser -u "$user" -- sh -c "umask 027; mkdir -p '$dbdir/stats'" ||
+	say "could not create $dbdir/stats; going on without it"
+
+# The secret every installation of early builds shared
+old=
+grep -q '<secret>secret</secret>' "$confdir/router-users.xml" 2>/dev/null &&
+	old="$confdir/router-users.xml"
+for f in c2s.xml sm.xml s2s.xml; do
+	f=$confdir/$f
+	if [ -f "$f" ] && sed -n '/<router>/,/<\/router>/p' "$f" | grep -q '<pass>secret</pass>'; then
+		old="$old $f"
+	fi
+done
+if [ -n "$old" ]; then
+	say "not starting: the router secret is still the old shared one (\"secret\") in: $old"
+	say "put $placeholder in its place (<secret> of router-users.xml, <router><pass> of c2s.xml, sm.xml and s2s.xml) to get a random one"
+	exit 1
+fi
+
+# A router secret for this host
+files=
+for f in $secret_files; do
+	f=$confdir/$f
+	[ -f "$f" ] && grep -q "$placeholder" "$f" && files="$files $f"
+done
+if [ -n "$files" ]; then
+	if ! grep -q "$placeholder" "$confdir/router-users.xml" 2>/dev/null; then
+		say "these files still hold $placeholder but router-users.xml does not:$files"
+		say "put the secret of router-users.xml in their <router><pass>"
+		exit 1
+	fi
+	say "creating a router secret for this host"
+	script=$(mktemp "$confdir/.secret.XXXXXXXX") || exit 1
+	tmps=
+	rc=0
+	{ printf 's/%s/' "$placeholder" && openssl rand -hex 32 | tr -d '\n' && printf '/g\n'; } >"$script" || rc=1
+	if [ $rc -eq 0 ] && ! grep -Eq "^s/$placeholder/[0-9a-f]{64}/g\$" "$script"; then
+		say "openssl rand failed"; rc=1
+	fi
+	if [ $rc -eq 0 ]; then
+		for f in $files; do
+			tmp=$(mktemp "$f.XXXXXXXX") || { rc=1; break; }
+			tmps="$tmps $tmp"
+			sed -f "$script" "$f" >"$tmp" && chown "root:$group" "$tmp" && chmod 640 "$tmp" || { rc=1; break; }
+		done
+	fi
+	if [ $rc -eq 0 ]; then
+		for tmp in $tmps; do mv -f "$tmp" "${tmp%.*}" || { rc=1; break; }; done
+	fi
+	rm -f "$script" $tmps
+	[ $rc -eq 0 ] || exit 1
+fi
+for f in $secret_files; do
+	f=$confdir/$f
+	if [ -f "$f" ] && grep -q "$placeholder" "$f"; then
+		say "$f still holds the placeholder $placeholder; not starting"
+		exit 1
+	fi
+done
+
+# A self-signed certificate, so that the service works until a real one
+# is installed (clients cannot verify it)
+if [ ! -f "$pemfile" ] && [ "${CHATSERVER_GENCERT:-yes}" = yes ]; then
+	host=$(hostname 2>/dev/null || cat /etc/hostname 2>/dev/null)
+	[ -n "$host" ] || host=localhost
+	san="DNS:$host"
+	for d in $(sed -e '/<!--.*-->/d' -e '/<!--/,/-->/d' "$confdir/c2s.xml" 2>/dev/null |
+	    sed -n -e '/<local>/,/<\/local>/s/.*>\([A-Za-z0-9.-]\{1,\}\)<\/id>.*/\1/p'); do
+		case ",$san," in *",DNS:$d,"*) ;; *) san="$san,DNS:$d" ;; esac
+	done
+	say "creating a self-signed certificate $pemfile ($san)"
+	( umask 077
+	  openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj "/CN=$host" \
+	      -addext "subjectAltName=$san" -keyout "$pemfile.key" -out "$pemfile.crt" >/dev/null 2>&1 &&
+	  cat "$pemfile.crt" "$pemfile.key" >"$pemfile.new" &&
+	  chown "root:$group" "$pemfile.new" && chmod 640 "$pemfile.new" &&
+	  mv -f "$pemfile.new" "$pemfile"
+	  rc=$?
+	  rm -f "$pemfile.crt" "$pemfile.key" "$pemfile.new"
+	  exit $rc ) || exit 1
+fi
+exit 0

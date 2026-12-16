@@ -1,0 +1,9 @@
+d /var/lib/jabberd 0750 jabber jabber -
+d /var/log/jabberd 0750 jabber jabber -
+# The configuration holds the router secret: readable by the jabber group only
+z /etc/jabberd 0750 root jabber -
+z /etc/jabberd/*.xml 0640 root jabber -
+z /etc/jabberd/*.xml.dist 0640 root jabber -
+z /etc/jabberd/templates 0750 root jabber -
+# pamauth: setuid root, run by c2s (the jabber group) only
+z /usr/lib/jabberd/pamauth 4750 root jabber -

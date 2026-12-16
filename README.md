@@ -60,6 +60,11 @@ packages/
   nimbus-gtk-theme/      Nimbus GTK 3, Metacity and icon themes
   voltos-branding/       os-release identity, Tux logo, shared Nimbus defaults
   voltos-desktop/        MATE + GNOME Flashback defaults, LightDM greeter
+  voltos-chime/          the startup chime, played when the desktop starts
+  voltos-server/         server services (Apache, PostgreSQL, mail, RADIUS)
+  apache-mod-bw/         Apple's mod_bw bandwidth module for Apache 2.4
+  chatserver/            Apple's ChatServer (jabberd2 XMPP) with PAM sign-in, systemd
+  voltos-applefs/        Apple disks: hfsprogs, apfsprogs, linux-apfs-rw-dkms
   voltos-installer/      voltos-install (the installation itself) and the text installer
   voltos-gui-install/    the OpenSolaris graphical installer, ported to GTK 3
   voltos-live/           live user, autologin helpers, unattended install
@@ -77,6 +82,7 @@ tools/
   alarm-buildroot.sh     create an Arch Linux ARM root to build AArch64 in
   alarm-chroot.sh        run a command in that root
   smoke-qemu.sh          boot / install tests in QEMU
+  mac-qemu.sh            try an ISO or installed system in a QEMU window on a Mac
   sign-iso.sh            sign the ISO for Secure Boot (shim + VoltOS key)
   make-secureboot-key.sh create the VoltOS Secure Boot key (run once)
   make-repo-key.sh       create the VoltOS package signing key (run once)
@@ -136,6 +142,43 @@ sudo tools/alarm-chroot.sh /var/tmp/alarm 'cd /voltos && tools/build-packages.sh
 
 Building and testing in QEMU without KVM works, but the desktop is slow
 there; use a host with `/dev/kvm` for interactive testing.
+
+On a Mac with Apple silicon, the AArch64 ISO runs at full speed in a window,
+with sound (Homebrew's QEMU, `brew install qemu`):
+
+```sh
+tools/mac-qemu.sh voltos-<date>-aarch64.iso voltos.qcow2   # live desktop; install to voltos.qcow2
+tools/mac-qemu.sh voltos.qcow2                              # boot what was installed
+```
+
+The x86_64 ISO works the same way, emulated and much slower.
+
+## Server services (experimental)
+
+The server set is **experimental (alpha)**: VoltOS follows Arch Linux's
+rolling updates, which are not held back for servers, so expect to check
+your services after each update.
+
+`doas pacman -Syu voltos-server` installs the services of OS X Server 3.0.2
+as current packages: Apache (with Apple's `mod_bw` bandwidth module),
+ChatServer (Apple's XMPP server: jabberd2 with auto-buddy groups and sign-in
+with system accounts in the `chat` group), PostgreSQL, Dovecot with Sieve, SpamAssassin, ClamAV and FreeRADIUS.  None of
+them is enabled; the package prints how to start each one.
+
+## Apple disks
+
+`doas pacman -Syu voltos-applefs` adds HFS+ (the kernel's `hfsplus`
+driver with `mkfs.hfsplus` and `fsck.hfsplus`) and APFS (the
+`linux-apfs-rw` module, built by DKMS, with `apfsck` and `mkapfs`).  APFS
+volumes mount read-only; `-o readwrite` turns on its experimental write
+support, which can corrupt the volume.  HFS+ writes only to volumes without
+a journal.
+
+## Startup chime
+
+The desktop plays a short chime when the session starts. Put your own sound
+in `~/.config/voltos/startup-chime.ogg` (or `.flac`, `.wav`) to replace it,
+or turn it off with `touch ~/.config/voltos/.noStartupChime`.
 
 ## Boot loaders
 

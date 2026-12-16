@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# Play the VoltOS startup chime once, when the desktop session starts
+# (MATE, GNOME Flashback and GNOME 2 run it from /etc/xdg/autostart).
+#
+# A sound file named ~/.config/voltos/startup-chime.<ext> (ogg, oga, flac,
+# wav) replaces it for one user, and ~/.config/voltos/.noStartupChime turns
+# it off: touch ~/.config/voltos/.noStartupChime
+
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/voltos
+[ -e "$conf/.noStartupChime" ] && exit 0
+
+chime=
+for f in "$conf"/startup-chime.* /usr/share/sounds/voltos/startup-chime.*; do
+	[ -f "$f" ] && { chime=$f; break; }
+done
+[ -n "$chime" ] || exit 0
+
+# Give the sound server a moment to come up with the session
+sleep 1
+if command -v pw-play >/dev/null 2>&1; then
+	exec pw-play "$chime"
+elif command -v paplay >/dev/null 2>&1; then
+	exec paplay "$chime"
+elif command -v canberra-gtk-play >/dev/null 2>&1; then
+	exec canberra-gtk-play -f "$chime"
+fi
+exit 0

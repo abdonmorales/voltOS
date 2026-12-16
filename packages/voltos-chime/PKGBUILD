@@ -1,0 +1,25 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# The startup chime: played once each time the desktop session starts
+# (from /etc/xdg/autostart). Users replace it with their own
+# ~/.config/voltos/startup-chime.ogg, or turn it off with
+# touch ~/.config/voltos/.noStartupChime.  Carried over from SunOS.
+
+pkgname=voltos-chime
+pkgver=2026.12
+pkgrel=1
+pkgdesc="VoltOS startup chime"
+arch=('any')
+url="https://github.com/abdonmorales/voltOS"
+license=('MIT')
+# pw-play; paplay and canberra-gtk-play are used where PipeWire is absent
+depends=('pipewire')
+source=('startup-chime.ogg' 'voltos-startup-chime' 'voltos-startup-chime.desktop')
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+package() {
+    install -Dm644 startup-chime.ogg "$pkgdir/usr/share/sounds/voltos/startup-chime.ogg"
+    install -Dm755 voltos-startup-chime "$pkgdir/usr/bin/voltos-startup-chime"
+    install -Dm644 voltos-startup-chime.desktop \
+        "$pkgdir/etc/xdg/autostart/voltos-startup-chime.desktop"
+}
