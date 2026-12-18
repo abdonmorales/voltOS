@@ -1,8 +1,9 @@
 # Moving VoltOS from Arch Linux to FreeBSD
 
-VoltOS plans to move its base from Arch Linux to FreeBSD around **VoltOS
-2.0**. VoltOS 1.0 stays on Arch Linux (with the xnulinux experiment), and
-the Arch release line keeps shipping until 2.0 replaces it. This document is
+VoltOS moves its base from Arch Linux to FreeBSD with **VoltOS 2.0**, due
+in March or April 2027. VoltOS 1.0 (December 31, 2026) stays on Arch Linux
+(with the xnulinux experiment), and the Arch release line keeps shipping
+until 2.0 replaces it. This document is
 the plan for the move and the record of where it stands.
 
 Everything for FreeBSD lives in `freebsd/` and in
@@ -51,43 +52,42 @@ Arch line.
 
 ## Target
 
-- **FreeBSD 16.0**, planned for December 2027, as the base of VoltOS 2.0.
-  Until then the work is done and tested on FreeBSD 15 (15.2 today, released
-  December 2026), which is close enough that moving to 16 is a rebuild.
+VoltOS 2.0 ships on FreeBSD in **March or April 2027** (Abdon, 2026-12-18).
+VoltOS 1.0, on Arch Linux, ships on December 31, 2026.
+
+- **FreeBSD 15.2** (released December 15, 2026; supported until
+  September 30, 2027) is the base of 2.0. 2.0 point releases move to 15.3
+  when it comes out (expected mid-2027) and stay on the 15 branch, which is
+  supported for years. FreeBSD 16.0 (planned for December 2027) is too late
+  for 2.0 and becomes a later major update.
 - **Vanilla FreeBSD** plus VoltOS's overlay, not a derivative such as
   GhostBSD: it gets FreeBSD's security updates and package builds directly,
   and VoltOS already has its own desktop and installer.
 - amd64 and arm64, both Tier 1 on FreeBSD.
 
-## Phases
+## Phases and schedule
+
+About fifteen weeks separate the start of this work from 2.0, so 2.0 is the
+MATE desktop on FreeBSD with the installer, ZFS boot environments, own-key
+Secure Boot and the tool sets. The GNOME 2.32 desktop, the largest single
+piece (about 40 packages, a third of them no longer in FreeBSD's ports),
+follows in a 2.x update.
 
 Each phase lands on `main` behind `freebsd/` and its own workflow, so the
 Arch release line is never blocked. A phase is done when its rows in
 `package-map.tsv` are at phase 0 and CI builds and tests them.
 
-**Phase 0: groundwork (this change).** The package map, the overlay layout,
-the CI workflow, and the first port (`audio/voltos-chime`, which installs the
-same chime the Arch package does).
+| Phase | Done by | What |
+| --- | --- | --- |
+| 0 | December 2026 | Groundwork (this change): the package map, the overlay layout, the CI workflow, the first port (`audio/voltos-chime`, which installs the same chime the Arch package does) |
+| 1 | mid-January 2027 | Build and repository: poudriere builds the overlay for amd64 and arm64 into a signed pkg repository, published the way the `[voltos]` repository is today. The pkg signing key replaces `voltos-keyring`. Base system from pkgbase |
+| 2 | late February 2027 | A bootable VoltOS on FreeBSD: branding, Nimbus themes, MATE with VoltOS's defaults, doas, the boot-environment snapshot wrapper, the live ISO, `voltos-install` and the graphical installer. QEMU smoke tests as on Arch: boot the live desktop, install to ZFS, boot the installed system, roll back a boot environment |
+| 4 | mid-March 2027 | The rest that 2.0 carries: science and engineering tool sets, server services, Apple disks (read-only), OpenOffice. ChatServer (jabberd2, not in ports) and OpenOffice on arm64 are the riskiest and move to 2.x if they are not ready |
+| 5 | release candidate late March, 2.0 by April 2027 | Secure Boot with own keys, a hardware pass on real machines, release notes, and the move for existing users |
+| 3 | after 2.0 (a 2.x update) | GNOME 2.32: the GNOME 2 stack in the overlay, without the logind patches (ConsoleKit2), and `voltos-gnome2` |
 
-**Phase 1: build and repository.** poudriere builds the overlay for amd64 and
-arm64 into a signed pkg repository, published the way the `[voltos]`
-repository is today. The pkg signing key replaces `voltos-keyring`. Base
-system from pkgbase.
-
-**Phase 2: a bootable VoltOS on FreeBSD.** Branding, Nimbus themes, MATE
-with VoltOS's defaults, doas, the boot-environment snapshot wrapper, the
-live ISO, `voltos-install` and the graphical installer on FreeBSD. QEMU
-smoke tests as on Arch: boot the live desktop, install to ZFS, boot the
-installed system, roll back a boot environment.
-
-**Phase 3: GNOME 2.32.** The GNOME 2 stack in the overlay, without the logind
-patches (ConsoleKit2), and `voltos-gnome2`.
-
-**Phase 4: the rest.** Server services (including ChatServer), science and
-engineering tool sets, Apple disks (read-only), OpenOffice.
-
-**Phase 5: 2.0.** Secure Boot with own keys, a hardware pass on
-real machines, release notes, and the move for existing users.
+Phase numbers are kept as they are in `package-map.tsv`; phase 3 now comes
+last.
 
 ## Moving existing installations
 
@@ -113,6 +113,8 @@ These are for Abdon to decide; the plan above assumes the recommendation.
 1. **Base:** vanilla FreeBSD (recommended) or a derivative.
 2. **Existing users:** install into the existing pool as a new boot
    environment (recommended, needs testing) or reinstall only.
+3. **GNOME 2.32 in 2.0 or after it.** Recommended: after it (a 2.x update),
+   so 2.0 can ship in March or April 2027 with MATE as its desktop.
 
 ## Working on it
 

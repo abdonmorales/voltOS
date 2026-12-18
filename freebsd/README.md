@@ -1,7 +1,7 @@
 # VoltOS on FreeBSD (in progress)
 
 The groundwork for moving VoltOS from Arch Linux to FreeBSD, planned for
-VoltOS 2.0. The plan and its status are in
+VoltOS 2.0 (March or April 2027). The plan and its status are in
 [`docs/freebsd-migration.md`](../docs/freebsd-migration.md).
 
 ```

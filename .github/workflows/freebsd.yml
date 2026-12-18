@@ -1,8 +1,8 @@
 name: FreeBSD groundwork
 
-# The groundwork for moving VoltOS from Arch Linux to FreeBSD (planned for
-# 2.0, see docs/freebsd-migration.md). It runs apart from the Arch ISO
-# workflow and never gates an Arch release.
+# The groundwork for moving VoltOS from Arch Linux to FreeBSD (VoltOS 2.0,
+# March or April 2027; see docs/freebsd-migration.md). It runs apart from
+# the Arch ISO workflow and never gates an Arch release.
 
 on:
   push:
