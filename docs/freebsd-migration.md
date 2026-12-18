@@ -32,7 +32,7 @@ The parts that are Linux-specific are underneath.
 | MATE, LightDM, CUPS, Avahi, doas | All in ports (MATE 1.28, `x11/lightdm`, `print/cups`, `net/avahi-app`, `security/doas`) | Small |
 | GNOME 2.32 stack (about 40 packages) | About a third are still in ports at the 2.x version (GTK 2.24, gconf2, libglade2, libgnomecanvas, libwnck 2.30, vte 0.28). The rest are either at GNOME 40+ in ports or were removed (libgnome, libgnomeui, libbonobo, ORBit2, gnome-vfs): VoltOS carries them in its overlay | Large |
 | The installers (`voltos-install`, the text installer, the OpenSolaris gui-install) | Keep the gui-install user interface; add `compat/orchestrator-freebsd.c` beside `orchestrator-linux.c`. `voltos-install` moves from `sgdisk`, `efibootmgr`, `arch-chroot`, `pacman`, `mkinitcpio` to `gpart`, `efibootmgr(8)`, `chroot`, `pkg`, and no initramfs | Large |
-| Secure Boot (`voltos-secureboot`, shim, MOK) | **Not available the same way.** FreeBSD has no Microsoft-signed shim or loader. Machine-owner keys still work: VoltOS can sign `loader.efi` and the kernel with its own key, but a stock PC with Microsoft's keys only will not boot VoltOS with Secure Boot on | Design decision |
+| Secure Boot (`voltos-secureboot`, shim, MOK) | **Not available the same way.** FreeBSD has no Microsoft-signed shim or loader. Machine-owner keys still work: VoltOS can sign `loader.efi` and the kernel with its own key, but a stock PC with Microsoft's keys only will not boot VoltOS with Secure Boot on | Decided: own keys only |
 | MATLAB, Vivado (`voltos-matlab`, `voltos-vivado`) | No FreeBSD builds from MathWorks or AMD. Linux binary compatibility (the Linuxulator) might run MATLAB; Vivado is unlikely. Dropped from the FreeBSD tool sets | Dropped |
 | Apple disks (`hfsprogs`, `apfsprogs`, `linux-apfs-rw-dkms`) | Read-only: `fusefs-hfsfuse`, `libfsapfs` (`fsapfsmount`). No HFS+ or APFS writer on FreeBSD | Reduced |
 | Science and engineering tools | Octave, SciPy, JupyterLab, R, Maxima, Icarus Verilog, Verilator, Yosys, GTKWave, ngspice, OpenOCD, the Arm toolchain are all in ports. LC3Tools needs an overlay port | Small |
@@ -86,7 +86,7 @@ patches (ConsoleKit2), and `voltos-gnome2`.
 **Phase 4: the rest.** Server services (including ChatServer), science and
 engineering tool sets, Apple disks (read-only), OpenOffice.
 
-**Phase 5: 2.0.** Secure Boot (per the decision below), a hardware pass on
+**Phase 5: 2.0.** Secure Boot with own keys, a hardware pass on
 real machines, release notes, and the move for existing users.
 
 ## Moving existing installations
@@ -98,17 +98,20 @@ keep the users' home datasets, leaving the Arch boot environment in place to
 fall back to. This needs testing: pool features enabled by the Linux side
 must all be supported by FreeBSD's OpenZFS, and user IDs must match.
 
+## Decided
+
+- **Secure Boot on 2.0: own keys only** (Abdon, 2026-12-18).
+  `voltos-secureboot` signs `loader.efi` and the kernel with the machine's
+  own key, as it signs ZFSBootMenu today, and the installer says plainly that
+  Secure Boot needs that key enrolled. VoltOS on FreeBSD does not boot with
+  Microsoft's keys alone.
+
 ## Open design decisions
 
 These are for Abdon to decide; the plan above assumes the recommendation.
 
-1. **Secure Boot on 2.0.** Recommended: own keys only (`voltos-secureboot`
-   signs `loader.efi` and the kernel with the machine's own key, as it signs
-   ZFSBootMenu today), and the installer says plainly that Secure Boot needs
-   enrolling VoltOS's key. The alternative is to wait for FreeBSD to ship a
-   Microsoft-signed boot path, which has no date.
-2. **Base:** vanilla FreeBSD (recommended) or a derivative.
-3. **Existing users:** install into the existing pool as a new boot
+1. **Base:** vanilla FreeBSD (recommended) or a derivative.
+2. **Existing users:** install into the existing pool as a new boot
    environment (recommended, needs testing) or reinstall only.
 
 ## Working on it

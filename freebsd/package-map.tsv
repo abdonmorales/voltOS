@@ -91,7 +91,7 @@ voltos-keyring	rewrite	voltos/voltos-keyring	1	pkg repositories are signed with 
 voltos-live	rewrite	voltos/voltos-live	2	rc.d scripts replace the systemd units; devd/polkit rules; live user created at boot
 voltos-matlab	drop	-	4	MathWorks ships no FreeBSD build; at most Linux compat (linuxulator), untested
 voltos-science	rewrite	voltos/voltos-science	4	math/octave, science/py-scipy, devel/py-jupyterlab, math/R, math/maxima in ports
-voltos-secureboot	rewrite	voltos/voltos-secureboot	5	FreeBSD has no Microsoft-signed boot path; own keys only (sign loader.efi), see the Secure Boot decision
+voltos-secureboot	rewrite	voltos/voltos-secureboot	5	FreeBSD has no Microsoft-signed boot path; own keys only (sign loader.efi), own keys only (decided 2026-12-18)
 voltos-server	rewrite	voltos/voltos-server	4	www/apache24, databases/postgresql17-server, mail/dovecot, net/freeradius3 in ports; rc.conf instead of systemctl
 voltos-vivado	drop	-	4	AMD ships no FreeBSD build
 voltos-zfs-snapshots	rewrite	voltos/voltos-zfs-snapshots	2	pkg has no pre-transaction hook like pacman's: use a pkg wrapper or a pkg trigger plus bectl; freebsd-update already creates a BE
