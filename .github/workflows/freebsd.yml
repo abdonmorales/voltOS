@@ -1,0 +1,59 @@
+name: FreeBSD groundwork
+
+# The groundwork for moving VoltOS from Arch Linux to FreeBSD (VoltOS 2.0,
+# March or April 2027; see docs/freebsd-migration.md). It runs apart from
+# the Arch ISO workflow and never gates an Arch release.
+
+on:
+  push:
+    branches: [main, 'dev-*']
+    paths:
+      - 'freebsd/**'
+      - 'packages/**'
+      - 'docs/freebsd-migration.md'
+      - '.github/workflows/freebsd.yml'
+  pull_request:
+    paths:
+      - 'freebsd/**'
+      - 'packages/**'
+      - 'docs/freebsd-migration.md'
+      - '.github/workflows/freebsd.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: freebsd-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package-map:
+    name: Package map covers every Arch package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: freebsd/tools/check-package-map.sh
+
+  ports:
+    name: Overlay ports (FreeBSD 15.2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, lint and install the overlay ports
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: '15.2'
+          copyback: false
+          prepare: |
+            pkg install -y git-tiny portlint
+            # The ports framework only (Mk/, Templates/, Keywords/): the
+            # overlay ports are built against it, their dependencies come
+            # from FreeBSD's package repository.
+            git clone --depth 1 --filter=blob:none --sparse \
+                https://github.com/freebsd/freebsd-ports.git /usr/ports
+            git -C /usr/ports sparse-checkout set Mk Templates Keywords
+          run: |
+            freebsd/tools/test-ports.sh
