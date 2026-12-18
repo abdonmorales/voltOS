@@ -1,21 +1,17 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 
 pkgname=voltos-installer
-pkgver=0.7.0
+pkgver=0.6.0
 pkgrel=1
-pkgdesc="Guided VoltOS installer: ZFS root, boot environments, ZFSBootMenu (experimental: HFS+ root)"
+pkgdesc="Guided VoltOS installer: ZFS root, boot environments, ZFSBootMenu"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
 depends=('bash' 'dialog' 'gptfdisk' 'dosfstools' 'parted' 'rsync' 'squashfs-tools'
-         'arch-install-scripts' 'efibootmgr'
-         'util-linux' 'voltos-doas' 'polkit')
-# The file system the medium installs is its own choice: the ZFS ISO has
-# zfs-utils and ZFSBootMenu (zfsbootmenu-efi on x86_64, zfsbootmenu on
-# AArch64: voltos-zbm), the experimental HFS+ ISO has hfsprogs.
-optdepends=('zfs-utils: ZFS root (the default)'
-            'voltos-zbm: ZFSBootMenu, the ZFS root'"'"'s boot loader'
-            'hfsprogs: experimental HFS+ root')
+         'arch-install-scripts' 'efibootmgr' 'zfs-utils'
+         'util-linux' 'voltos-doas' 'polkit'
+         # ZFSBootMenu: zfsbootmenu-efi (x86_64) or zfsbootmenu (AArch64)
+         'voltos-zbm')
 source=('voltos-install' 'voltos-install-text' 'voltos-finish-install')
 sha256sums=('SKIP' 'SKIP' 'SKIP')
 
