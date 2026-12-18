@@ -964,7 +964,9 @@ int hfsplus_journal_commit(struct super_block *sb)
 		if (!t.n) {
 			jt_free(&t);
 			if (full) {
-				pr_err("journal: a metadata page does not fit a transaction\n");
+				pr_err("journal: a metadata page does not fit a transaction (journal %llu, max %u, header %u, block %u)\n",
+				       j->size, j->maxtrans, j->blhdr_size,
+				       sb->s_blocksize);
 				err = -ENOSPC;
 				j->failed = true;
 				sb->s_flags |= SB_RDONLY;
