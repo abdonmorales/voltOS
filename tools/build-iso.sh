@@ -71,7 +71,7 @@ fi
 if [ "$flavor" = hfsplus ]; then
 	[ "$carch" = x86_64 ] || { echo "build-iso.sh: the hfsplus flavor is x86_64 only" >&2; exit 1; }
 	sed -i -e '/^\(voltos-zfs-snapshots\|voltos-secureboot\)$/d' \
-	    -e '/^# --- ZFS /c # --- HFS+ (experimental flavor; no ZFS) ---\nhfsprogs' \
+	    -e '/^# --- ZFS /c # --- HFS+ (experimental flavor; on a ZFS volume) ---\nhfsprogs' \
 	    "$profile/packages.x86_64"
 	grep -q '^hfsprogs$' "$profile/packages.x86_64" ||
 	    { echo "build-iso.sh: hfsprogs did not make it into the package list" >&2; exit 1; }

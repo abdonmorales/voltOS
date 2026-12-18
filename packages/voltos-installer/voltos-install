@@ -26,11 +26,12 @@
 #                       formatted HFS+ (case-sensitive HFSX) -> /
 #
 # Linux cannot write an HFS+ journal (its driver mounts a journaled volume
-# read-only), so the crash protection comes from underneath: the zvol is
-# sync=always, so ZFS commits every write in the order HFS+ issued it, and a
-# crash leaves the volume as an earlier moment of itself.  The initramfs hook
-# voltos-hfsroot imports the pool and runs fsck.hfsplus when the volume was
-# not unmounted cleanly.  The zvol can also be snapshotted.
+# read-only), so the protection comes from underneath: the zvol is
+# sync=always, so ZFS makes acknowledged writes durable, keeps them in order
+# and checksums them (no torn writes, no loss from a disk cache).  HFS+ still
+# has no journal, so a crash can leave inconsistent metadata: the initramfs
+# hook voltos-hfsroot imports the pool and runs fsck.hfsplus when the volume
+# was not unmounted cleanly.  This is not journal-grade protection.
 #
 # systemd-boot reads the kernel and initramfs from the ESP, which is why it is
 # mounted at /boot.  See NEWS.md for the limits of the kernel's HFS+ driver.
@@ -203,8 +204,8 @@ interactive()
 	if [ "$FILESYSTEM" = hfsplus ]; then
 		dialog --title "Install VoltOS (experimental HFS+ variant)" --yesno \
 "This experimental variant installs VoltOS on an HFS+ root file
-system on top of a ZFS volume (which gives it crash protection;
-Linux cannot write an HFS+ journal).  No boot environments.
+system on top of a ZFS volume (durable, checksummed writes; Linux
+cannot write an HFS+ journal, so a crash is repaired by fsck).
 Use it for trying HFS+, not for data you care about.
 The disk you choose will be ERASED completely.
 
@@ -339,8 +340,8 @@ partition()
 
 # create_hfsplus: the experimental HFS+ root, on a ZFS volume (see the top of
 # this file).  HFSX is case-sensitive, as Linux software expects; no HFS+
-# journal (the driver cannot write one).  sync=always: ZFS applies the writes
-# in order and commits them before they are acknowledged.
+# journal (the driver cannot write one).  sync=always: ZFS commits writes
+# before acknowledging them.
 create_hfsplus()
 {
 	log "Creating ZFS pool $POOL for the HFS+ volume"
@@ -355,11 +356,12 @@ create_hfsplus()
 	    -O mountpoint=none \
 	    "$POOL" "$ZPART"
 	run zpool set cachefile=/etc/zfs/zpool.cache "$POOL"
-	# A sparse volume of 90% of the pool: ZFS needs room of its own.
+	# 80% of the pool, not sparse (so its space is reserved): ZFS needs room
+	# of its own, and HFS+ must never see ENOSPC from below.
 	local avail size
 	avail=$(zfs get -Hp -o value available "$POOL")
-	size=$((avail / 10 * 9 / 1048576 * 1048576))
-	run zfs create -s -V "$size" -b 4k -o sync=always -o logbias=latency \
+	size=$((avail / 10 * 8 / 1048576 * 1048576))
+	run zfs create -V "$size" -b 4k -o sync=always -o logbias=latency \
 	    "$POOL/hfsroot"
 	local i
 	for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -531,12 +533,13 @@ install_hfsroot_hook()
 #!/bin/bash
 # VoltOS: root on HFS+ inside a ZFS volume (voltos-install, FILESYSTEM=hfsplus).
 build() {
-    map add_module zavl znvpair zunicode zcommon zfs spl hfsplus nls_utf8
-    map add_binary zpool zfs fsck.hfsplus seq findmnt udevadm \
-        /lib/udev/vdev_id /lib/udev/zvol_id
+    map add_module zfs hfsplus nls_utf8
+    map add_binary zpool zfs fsck.hfsplus udevadm \
+        /usr/lib/udev/vdev_id /usr/lib/udev/zvol_id
     add_dir /etc/zfs
-    map add_file /lib/udev/rules.d/60-zvol.rules /lib/udev/rules.d/69-vdev.rules \
-        /lib/udev/rules.d/90-zfs.rules /lib/libgcc_s.so.1
+    map add_file /usr/lib/udev/rules.d/60-zvol.rules \
+        /usr/lib/udev/rules.d/69-vdev.rules /usr/lib/udev/rules.d/90-zfs.rules \
+        /usr/lib/libgcc_s.so.1
     [[ -f /etc/zfs/zpool.cache ]] && cp /etc/zfs/zpool.cache "${BUILDROOT}/etc/zfs/zpool.cache.org"
     [[ -f /etc/hostid ]] && add_file /etc/hostid
     add_runscript
@@ -551,6 +554,7 @@ INSTALL
 # WARNING: parsed by ash in busybox at boot time.
 run_hook() {
     [ -n "${voltos_hfsroot}" ] || return 0
+    [ -c /dev/zfs ] || modprobe zfs || { err "voltos-hfsroot: cannot load the zfs module."; return 0; }
     local pool="${voltos_hfsroot%%/*}" dev="/dev/zvol/${voltos_hfsroot}" i flags=""
     [ -f /etc/zfs/zpool.cache.org ] && flags="-c /etc/zfs/zpool.cache.org"
     [ -n "${zfs_force}" ] && flags="${flags} -f"
@@ -558,6 +562,8 @@ run_hook() {
     until zpool list -H "${pool}" >/dev/null 2>&1; do
         [ -c /dev/zfs ] && zpool import ${flags} -N "${pool}" >/dev/null 2>&1 && break
         i=$((i + 1))
+        # The cache's device path may be missing: scan instead.
+        [ "${i}" -ne 5 ] || flags="-d /dev/disk/by-partuuid ${zfs_force:+-f}"
         if [ "${i}" -gt 30 ]; then
             err "voltos-hfsroot: cannot import pool ${pool}."
             return 0
@@ -574,7 +580,7 @@ run_hook() {
     # Not cleanly unmounted (a crash): the kernel would mount it read-only.
     if ! fsck.hfsplus -q "${dev}" >/dev/null 2>&1; then
         msg "voltos-hfsroot: ${dev} was not unmounted cleanly; running fsck.hfsplus."
-        fsck.hfsplus -fy "${dev}" || err "voltos-hfsroot: fsck.hfsplus reported problems."
+        fsck.hfsplus -fy "${dev}" || err "voltos-hfsroot: fsck.hfsplus reported problems; the root may mount read-only. Run fsck.hfsplus from the live medium."
     fi
 }
 HOOK

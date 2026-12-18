@@ -20,15 +20,18 @@ Not released yet.  Experimental work; nothing here has shipped.
   **Journaling:** Linux cannot write an HFS+ journal (its driver mounts a
   journaled volume read-only, and the 2014 replay patches were never merged),
   so the HFS+ volume lives inside a ZFS volume (a zvol, `zroot/hfsroot`,
-  `sync=always`) and the crash protection comes from ZFS. ZFS commits
-  every write in the order HFS+ issued it, so after a crash the volume is
-  as it was at an earlier moment; the boot hook `voltos-hfsroot` imports the
-  pool and runs `fsck.hfsplus` when the volume was not unmounted cleanly
-  (otherwise the driver would mount it read-only). This is crash
-  consistency below the file system, not an HFS+ journal: macOS does not
-  see a journal on the volume, and `sync=always` costs write speed.
-  The volume can be snapshotted with `zfs snapshot`. What else it costs,
-  because of the Linux kernel's HFS+ driver and HFS+ itself:
+  `sync=always`, 80% of the pool, not sparse). ZFS makes acknowledged writes
+  durable and keeps them in order, and checksums them, which removes torn
+  writes and losses from a disk cache. HFS+ itself still has no journal, so a
+  crash can leave inconsistent metadata; the boot hook `voltos-hfsroot`
+  imports the pool and runs `fsck.hfsplus` when the volume was not unmounted
+  cleanly (otherwise the driver would mount it read-only), which usually
+  repairs it. This is not journal-grade protection, `sync=always` costs write
+  speed, and macOS sees no journal (nor can it mount a volume inside a ZFS
+  pool). A snapshot of the mounted volume (`zfs snapshot`) is a crash image
+  and needs `fsck.hfsplus` after a rollback; the `@install` snapshot is
+  clean. The pool is not exported at shutdown, so importing it elsewhere
+  needs `zpool import -f`. What else it costs:
   - **No boot environments or rollback** by booting a snapshot, no
     `voltos-zfs-snapshots`; `voltos-secureboot` (which signs ZFSBootMenu) is
     not in the flavor. The ZFS pool is for the volume only: it is not the
