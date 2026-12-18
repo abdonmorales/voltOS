@@ -904,7 +904,7 @@ install)
 			echo "smoke-qemu.sh: / is not a read-write HFS+ file system" >&2
 			exit 1
 		}
-		if [ "$(guest_sh 'dmesg | grep -c "journal: .* KiB"')" -gt 0 ]; then
+		if [ "$(guest_sh 'cat /sys/module/hfsplus/parameters/journal 2>/dev/null')" = Y ]; then
 			hfs_journaled=1
 		elif [ "$(guest_sh 'zfs get -H -o value sync $(zpool list -H -o name)/hfsroot')" = always ]; then
 			hfs_journaled=0
@@ -949,6 +949,10 @@ install)
 			exit 1
 		}
 		guest_sh 'mount -o remount,rw /' >/dev/null || :
+		guest_sh 'findmnt -no OPTIONS /' | grep -q '^rw' || {
+			echo "smoke-qemu.sh: the journaled root did not remount read-write" >&2
+			exit 1
+		}
 	fi
 	# The installer leaves its log on the installed system (since 0.2.0;
 	# not when SMOKE_UPGRADE installs an earlier release).

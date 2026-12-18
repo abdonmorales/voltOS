@@ -369,7 +369,11 @@ static int hfsplus_reconfigure(struct fs_context *fc)
 		struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
 		struct hfsplus_vh *vhdr = sbi->s_vhdr;
 
-		if (!(vhdr->attributes & cpu_to_be32(HFSPLUS_VOL_UNMNT))) {
+		if (hfsplus_journal_usable(sb)) {
+			/* Journal open since a read-write mount: just go on. */
+			vhdr->attributes &= cpu_to_be32(~HFSPLUS_VOL_UNMNT);
+			vhdr->attributes |= cpu_to_be32(HFSPLUS_VOL_INCNSTNT);
+		} else if (!(vhdr->attributes & cpu_to_be32(HFSPLUS_VOL_UNMNT))) {
 			pr_warn("filesystem was not cleanly unmounted, running fsck.hfsplus is recommended.  leaving read-only.\n");
 			sb->s_flags |= SB_RDONLY;
 			fc->sb_flags |= SB_RDONLY;
@@ -647,6 +651,7 @@ out_close_cat_tree:
 out_close_ext_tree:
 	hfs_btree_close(sbi->ext_tree);
 out_free_vhdr:
+	hfsplus_journal_close(sb);
 	kfree(sbi->s_vhdr_buf);
 	kfree(sbi->s_backup_vhdr_buf);
 out_unload_nls:

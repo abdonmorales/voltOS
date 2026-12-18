@@ -33,7 +33,7 @@ Not released yet.  Experimental work; nothing here has shipped.
   by replaying the journal at the next mount. Limits: file data is not
   journaled; metadata in overflow extents, HFS wrapper volumes and journals
   on another device are not supported (the module then refuses to journal and
-  mounts read-only); transactions are capped at 4 MiB. It is experimental
+  mounts read-only); a commit is capped at 4 MiB or half the journal, and a larger one is split into several transactions (the volume header goes in the last, so a crash between them leaves a consistent but older header). It is experimental
   and runs only on this flavor's kernel build. CI crashes the guest after a
   journal commit and checks the replay and `fsck.hfsplus`.
   **Fallback layout:** where the module is not available, the installer

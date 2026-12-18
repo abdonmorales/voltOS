@@ -91,6 +91,7 @@ struct hfsplus_jnl {
 	u64 size;			/* journal size in bytes */
 	u32 jhdr_size;
 	u32 blhdr_size;
+	u32 maxtrans;			/* bytes per transaction */
 	u32 seq;
 	void *bounce;			/* JNL_IO_CHUNK bytes */
 	void *vh_last;			/* the volume header as last committed */
@@ -269,18 +270,20 @@ static int jnl_replay(struct super_block *sb, struct hfsplus_jnl *j,
 		h->checksum = 0;
 		sum = calc_checksum(hbuf, JNL_BLHDR_CKSUM_LEN);
 		if (sum != stored) {
-			pr_warn("journal: bad block list header at %llu, replay stops\n",
+			pr_warn("journal: bad block list header at %llu\n",
 				tx_start);
+			err = -EINVAL;
 			break;
 		}
 		nblk = SW16(h->num_blocks);
 		maxblk = SW16(h->max_blocks);
 		used = SW32(h->bytes_used);
-		if (!nblk || nblk > maxblk + 1 ||
+		if (!nblk || nblk > maxblk ||
 		    maxblk > j->blhdr_size / sizeof(*bi) - 1 ||
 		    used < (int)j->blhdr_size || used > j->size) {
-			pr_warn("journal: bad block list at %llu, replay stops\n",
+			pr_warn("journal: bad block list at %llu\n",
 				tx_start);
+			err = -EINVAL;
 			break;
 		}
 
@@ -293,8 +296,8 @@ static int jnl_replay(struct super_block *sb, struct hfsplus_jnl *j,
 
 			if (!bsize || bsize % j->jhdr_size ||
 			    bsize > JNL_MAX_TRANS) {
-				pr_warn("journal: bad block size %u, replay stops\n",
-					bsize);
+				pr_warn("journal: bad block size %u\n", bsize);
+				err = -EINVAL;
 				goto done;
 			}
 			if (!dbuf) {
@@ -311,14 +314,22 @@ static int jnl_replay(struct super_block *sb, struct hfsplus_jnl *j,
 				continue;	/* a killed block */
 			if ((SW32(h->flags) & JNL_BLHDR_CHECK_CKSUMS) && cksum &&
 			    calc_checksum(dbuf, bsize) != cksum) {
-				pr_warn("journal: block checksum mismatch at %llu, replay stops\n",
+				pr_warn("journal: block checksum mismatch at %llu\n",
 					tx_start);
+				err = -EINVAL;
+				goto done;
+			}
+			if (bnum < 0 || (u64)bnum > vol_bytes / j->jhdr_size) {
+				pr_warn("journal: block %lld is outside the volume\n",
+					bnum);
+				err = -EINVAL;
 				goto done;
 			}
 			byte = (u64)bnum * j->jhdr_size;
-			if (bnum < 0 || byte + bsize > vol_bytes) {
-				pr_warn("journal: block %lld is outside the volume, replay stops\n",
+			if (byte + bsize > vol_bytes) {
+				pr_warn("journal: block %lld is outside the volume\n",
 					bnum);
+				err = -EINVAL;
 				goto done;
 			}
 			err = jnl_rw_part(sb, byte, dbuf, bsize, REQ_OP_WRITE);
@@ -414,16 +425,16 @@ int hfsplus_journal_open(struct super_block *sb)
 		err = jnl_write_header(sb, j, j->jhdr_size, j->jhdr_size);
 		if (err)
 			goto fail;
-		memset(buf, 0, 512);
+		memset(buf, 0, j->jhdr_size);
 		/* Clear the "needs initialisation" flag. */
 		err = bdev_rw_virt(sb->s_bdev,
 				   sbi->part_start + (jib_byte >> 9), buf,
-				   512, REQ_OP_READ);
+				   j->jhdr_size, REQ_OP_READ);
 		if (!err) {
 			*(__be32 *)buf = cpu_to_be32(flags & ~JIB_NEED_INIT);
 			err = bdev_rw_virt(sb->s_bdev,
 					   sbi->part_start + (jib_byte >> 9),
-					   buf, 512, REQ_OP_WRITE);
+					   buf, j->jhdr_size, REQ_OP_WRITE);
 		}
 		if (err)
 			goto fail;
@@ -431,7 +442,7 @@ int hfsplus_journal_open(struct super_block *sb)
 		goto out;
 	}
 
-	err = jnl_rw_part(sb, off, buf, 512, REQ_OP_READ);
+	err = jnl_rw_part(sb, off, buf, max_t(u32, 512, bdev_logical_block_size(sb->s_bdev)), REQ_OP_READ);
 	if (err)
 		goto fail;
 	h = buf;
@@ -477,6 +488,12 @@ int hfsplus_journal_open(struct super_block *sb)
 		err = -EINVAL;
 		goto fail;
 	}
+	j->maxtrans = min_t(u64, JNL_MAX_TRANS, size / 2 - j->jhdr_size);
+	if (j->maxtrans < 16 * j->blhdr_size) {
+		pr_warn("journal: too small (%llu KiB)\n", size >> 10);
+		err = -EINVAL;
+		goto fail;
+	}
 	sbi->jnl = j;
 
 	if (start != end) {
@@ -514,6 +531,13 @@ fail:
 	kfree(j->vh_last);
 	kfree(j);
 	return err;
+}
+
+bool hfsplus_journal_usable(struct super_block *sb)
+{
+	struct hfsplus_jnl *j = HFSPLUS_SB(sb)->jnl;
+
+	return j && !j->failed;
 }
 
 void hfsplus_journal_close(struct super_block *sb)
@@ -747,7 +771,7 @@ static int jnl_write_trans(struct super_block *sb, struct jtrans *t)
 {
 	struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
 	struct hfsplus_jnl *j = sbi->jnl;
-	u32 per = j->blhdr_size / sizeof(struct jnl_binfo) - 1;
+	u32 per = j->blhdr_size / sizeof(struct jnl_binfo) - 2;
 	size_t total = 0, pos = 0;
 	unsigned int i, g, ngroups = DIV_ROUND_UP(t->n, per);
 	u8 *buf;
@@ -768,7 +792,7 @@ static int jnl_write_trans(struct super_block *sb, struct jtrans *t)
 		size_t used = j->blhdr_size;
 		unsigned int c = min(per, t->n - i), x;
 
-		h->max_blocks = per;
+		h->max_blocks = per + 1;
 		h->num_blocks = c + 1;
 		h->flags = JNL_BLHDR_CHECK_CKSUMS | (g ? 0 : JNL_BLHDR_FIRST);
 		bi[0].bnum = 0;
@@ -877,7 +901,7 @@ int hfsplus_journal_commit(struct super_block *sb)
 			if (!meta[m])
 				continue;
 			gerr = jnl_gather_mapping(sb, meta[m], &t,
-						  JNL_MAX_TRANS);
+						  j->maxtrans);
 			if (gerr == 1) {
 				full = 1;
 				gerr = 0;
@@ -887,7 +911,8 @@ int hfsplus_journal_commit(struct super_block *sb)
 
 		/* The volume header, as sync_fs updates it. */
 		vhdr = sbi->s_vhdr;
-		if (!gerr) {
+		/* The header goes with the last round only. */
+		if (!gerr && !full) {
 			u32 io = hfsplus_min_io_size(sb);
 			u64 byte = ((u64)(sbi->part_start +
 					  HFSPLUS_VOLHEAD_SECTOR) << 9) -
@@ -935,6 +960,12 @@ int hfsplus_journal_commit(struct super_block *sb)
 		}
 		if (!t.n) {
 			jt_free(&t);
+			if (full) {
+				pr_err("journal: a metadata page does not fit a transaction\n");
+				err = -ENOSPC;
+				j->failed = true;
+				sb->s_flags |= SB_RDONLY;
+			}
 			break;
 		}
 		err = jnl_write_trans(sb, &t);

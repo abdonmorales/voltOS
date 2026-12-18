@@ -510,6 +510,7 @@ u32 hfsplus_ext_find_block(struct hfsplus_extent *ext, u32 off);
 /* journal.c (VoltOS) */
 int hfsplus_journal_open(struct super_block *sb);
 void hfsplus_journal_close(struct super_block *sb);
+bool hfsplus_journal_usable(struct super_block *sb);
 int hfsplus_journal_commit(struct super_block *sb);
 bool hfsplus_journal_is_meta(struct inode *inode);
 
