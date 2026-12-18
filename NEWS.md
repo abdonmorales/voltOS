@@ -21,11 +21,13 @@ Not released yet.  Experimental work; nothing here has shipped.
   driver and HFS+ itself:
   - **No journal on a writable volume.** The driver mounts a journaled
     volume read-only, so the root is made unjournaled; a crash or power loss
-    can leave it inconsistent, and nothing repairs it at boot (`fsck.hfsplus`
-    from `hfsprogs` has to be run by hand from the live medium).
+    leaves the volume marked unclean, and the driver then mounts it
+    read-only: the system comes up unusable until `fsck.hfsplus` (from
+    `hfsprogs`) is run on it from the live medium. Nothing repairs it at boot.
+    systemd-tmpfiles rules that set ACLs are skipped.
   - **No boot environments, snapshots or rollback**, no checksums, no
-    compression and no `voltos-zfs-snapshots`; ZFSBootMenu and `voltos-secureboot`
-    (which signs it) are not in the flavor.
+    compression and no `voltos-zfs-snapshots`; `voltos-secureboot`
+    (which signs ZFSBootMenu) and the OpenZFS kernel module are not in the flavor.
   - **No POSIX ACLs**, and extended attributes are limited to the `user.`,
     `trusted.`, `security.` and `osx.` namespaces.
   - **Dates stop in February 2040** (HFS+ keeps 32-bit seconds since 1904),

@@ -13,6 +13,9 @@ on:
       - 'packages/voltos-live/voltos-autoinstall'
       - 'tools/build-iso.sh'
       - 'tools/smoke-qemu.sh'
+      - 'tools/build-packages.sh'
+      - 'tools/install-build-deps.sh'
+      - 'packages/hfsprogs/**'
       - 'archiso/**'
 
 concurrency:
@@ -65,6 +68,7 @@ jobs:
           path: out/*.png
 
       - name: Upload the ISO
+        if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: voltos-hfsplus-x86_64

@@ -10,8 +10,9 @@
 #
 # The hfsplus flavor is experimental and separate from the release path: the
 # same system, installed onto an HFS+ root (systemd-boot) instead of ZFS
-# (ZFSBootMenu).  It has no ZFS packages, no Secure Boot tooling (which signs
-# ZFSBootMenu) and no snapshots; hfsprogs (mkfs.hfsplus) takes their place.
+# (ZFSBootMenu).  It has no OpenZFS module, no Secure Boot tooling (which signs
+# ZFSBootMenu) and no snapshots; hfsprogs (mkfs.hfsplus) is added.  The ZFS
+# userland stays: voltos-installer depends on it.
 #
 # The ISO is for the host's architecture.  archiso/ describes the x86_64
 # medium; for aarch64 (built in tools/alarm-buildroot.sh's root) the profile
@@ -66,7 +67,8 @@ else
 fi
 
 if [ "$flavor" = hfsplus ]; then
-	sed -i -e '/^\(zfs-dkms\|zfs-utils\|zfsbootmenu-efi\|voltos-zfs-snapshots\|voltos-secureboot\)$/d' \
+	[ "$carch" = x86_64 ] || { echo "build-iso.sh: the hfsplus flavor is x86_64 only" >&2; exit 1; }
+	sed -i -e '/^\(zfs-dkms\|voltos-zfs-snapshots\|voltos-secureboot\)$/d' \
 	    -e '/^# --- ZFS /c # --- HFS+ (experimental flavor; no ZFS) ---\nhfsprogs' \
 	    "$profile/packages.x86_64"
 	grep -q '^hfsprogs$' "$profile/packages.x86_64" ||

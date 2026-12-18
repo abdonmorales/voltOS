@@ -393,7 +393,7 @@ copy_system()
 		unsquashfs -f -q -n -p "$(nproc)" -d "$TARGET" "$image" >>"$LOG" 2>&1 ||
 		    log "unsquashfs failed; rsync copies everything"
 	fi
-	# HFS+ keeps no POSIX ACLs (rsync -A would fail on every file).
+	# HFS+ keeps no POSIX ACLs (rsync -A fails on files that have them).
 	local acls=A
 	[ "$FILESYSTEM" = zfs ] || acls=
 	run rsync -a${acls}XHx --numeric-ids --delete \
@@ -422,12 +422,12 @@ copy_system()
 	if [ "$FILESYSTEM" = hfsplus ]; then
 		install -d "$TARGET/mnt/esp"
 		run mount "$ESP" "$TARGET/mnt/esp"
-		cp -rT --no-preserve=mode,ownership,timestamps \
-		    "$TARGET/boot" "$TARGET/mnt/esp" >>"$LOG" 2>&1 || true
+		run cp -rT --no-preserve=mode,ownership,timestamps \
+		    "$TARGET/boot" "$TARGET/mnt/esp"
 		run umount "$TARGET/mnt/esp"
 		rmdir "$TARGET/mnt/esp"
 		find "$TARGET/boot" -mindepth 1 -delete
-		run mount "$ESP" "$TARGET/boot"
+		run mount -o umask=0077 "$ESP" "$TARGET/boot"
 	fi
 
 	# mkarchiso moves the kernels out of /boot and the live medium uses
@@ -527,15 +527,14 @@ HOSTS
 		# from inside the chroot.  No fsck hook: Linux has no fsck for
 		# HFS+ that the initramfs could run.
 		cat >"$TARGET/etc/mkinitcpio.conf.d/voltos.conf" <<'MKINIT'
-MODULES=(hfsplus)
+MODULES=(hfsplus nls_utf8)
 HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems)
 COMPRESSION="zstd"
 MKINIT
-		# ZFS packages of a medium that has them are of no use here
-		# (and voltos-zfs-snapshots would fail in every transaction).
+		# voltos-zfs-snapshots would fail in every transaction here.
 		local zpkgs
 		zpkgs=$(arch-chroot "$TARGET" pacman -Qq voltos-zfs-snapshots \
-		    zfsbootmenu-efi zfsbootmenu zfs-dkms zfs-utils 2>/dev/null || true)
+		    zfs-dkms 2>/dev/null || true)
 		[ -z "$zpkgs" ] || in_target pacman -Rdd --noconfirm $zpkgs
 	else
 		# Initramfs with ZFS: the zfs hook imports the pool and mounts
@@ -631,7 +630,8 @@ install_bootloader_zfs()
 install_bootloader_hfsplus()
 {
 	local esp_uuid kimg pkgbase ucode entries=$TARGET/boot/loader/entries
-	esp_uuid=$(lsblk -dno UUID "$ESP")
+	esp_uuid=$(blkid -s UUID -o value "$ESP")
+	[ -n "$esp_uuid" ] || die "no UUID for the EFI system partition"
 	{
 		echo "PARTUUID=$ROOT_PARTUUID / hfsplus defaults,noatime 0 0"
 		echo "UUID=$esp_uuid /boot vfat umask=0077 0 2"
@@ -826,11 +826,10 @@ stop_target_processes()
 finish_hfsplus()
 {
 	local try
-	umount "$TARGET/boot" >>"$LOG" 2>&1 || true
 	for try in 1 2 3 4 5; do
-		log "+ umount $TARGET"
-		umount "$TARGET" >>"$LOG" 2>&1 && break
-		[ "$try" -lt 5 ] || die "command failed: umount $TARGET"
+		log "+ umount -R $TARGET"
+		umount -R "$TARGET" >>"$LOG" 2>&1 && break
+		[ "$try" -lt 5 ] || die "command failed: umount -R $TARGET"
 		stop_target_processes all
 		sleep 2
 	done

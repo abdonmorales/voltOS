@@ -904,6 +904,10 @@ install)
 			echo "smoke-qemu.sh: / is not a read-write HFS+ file system" >&2
 			exit 1
 		}
+		[ "$(guest_sh 'findmnt -no FSTYPE /boot')" = vfat ] || {
+			echo "smoke-qemu.sh: /boot is not the EFI system partition" >&2
+			exit 1
+		}
 		[ "$(guest_sh 'touch /var/smoke-write && rm /var/smoke-write && echo ok')" = ok ] || {
 			echo "smoke-qemu.sh: cannot write to the HFS+ root" >&2
 			exit 1
