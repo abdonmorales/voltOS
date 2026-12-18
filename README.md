@@ -177,8 +177,8 @@ a journal.
 
 ## Startup chime
 
-The desktop plays a short chime when the session starts. The chime is fixed;
-it cannot be replaced or turned off.
+The desktop plays a short chime when the session starts. The chime is fixed:
+VoltOS has no setting to replace or turn it off.
 
 ## Boot loaders
 

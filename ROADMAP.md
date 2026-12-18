@@ -35,13 +35,16 @@ VoltOS is 1.0 when all of these hold:
 
 Installed systems need no reinstall between releases.
 
-- **0.1 to 0.2 to 0.3 to 1.0:** run `doas pacman -Syu` and reboot. Read the
+- **0.2 to 0.3 to 1.0:** run `doas pacman -Syu` and reboot. (0.1 systems
+  should reinstall or first update to 0.2.) Read the
   "Known issues" of each release in `NEWS.md` first.
 - **x86_64 systems installed before 2026-11-13** have no Arch mirror
   configured; apply the one-line fix in the README's "Updates" section before
   updating.
 - **ZFS systems:** do not hold back `zfs-dkms`. It keeps `linux-lts` within
-  what OpenZFS supports.
+  what OpenZFS supports. If `pacman -Syu` fails on a `linux-lts<` dependency,
+  see "Updates" in the README for the `--ignore linux-lts,linux-lts-headers`
+  workaround.
 
 ## Support policy
 
