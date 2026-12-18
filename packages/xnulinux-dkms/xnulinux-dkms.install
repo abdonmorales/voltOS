@@ -3,7 +3,8 @@ post_install() {
 ==> xnulinux-dkms (experimental) built fki.ko and xnu.ko only.
     Running macOS also needs XNU's kernel collection and a macOS system disk
     made from your own Apple installation; nothing of Apple's is installed.
-    See /usr/share/doc/voltos/xnulinux.md (or docs/xnulinux.md in the source).
+    See https://github.com/abdonmorales/voltOS/blob/main/docs/xnulinux.md
+    Modules are not auto-loaded: fki.ko needs the carve-out parameters at boot.
 MSG
 }
 post_upgrade() { post_install; }

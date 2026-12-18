@@ -13,6 +13,8 @@
 # No Apple binaries are here.  The kernel collection, the XNU build and the
 # macOS system disk come from the user's own installation; see docs/xnulinux.md.
 #
+# pkgver and _commit move together: bump both by hand.
+#
 # Host requirements (checked by the install script, enforced by fki.ko at
 # load): AArch64, 4 KiB pages, 48-bit VA, pointer authentication, Linux at
 # EL1 (not VHE), and a memory carve-out from the kernel command line.
@@ -29,17 +31,23 @@ depends=('dkms' 'linux-lts-headers')
 makedepends=('git')
 source=("xnulinux::git+https://github.com/AFK-surf/xnulinux#commit=${_commit}"
         'dkms.conf' 'xnulinux-dkms.install')
-sha256sums=('SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP')  # git source pinned by commit; local files filled by makepkg -g before release
 install=xnulinux-dkms.install
 
 package() {
     local d="$pkgdir/usr/src/xnulinux-${pkgver}"
     install -d "$d"
     cp -a xnulinux/fki-ko xnulinux/xnu-ko "$d/"
+    # xnu_main.c includes ../xnu-patches/include/linux64_abi.h
+    install -d "$d/xnu-patches"
+    cp -a xnulinux/xnu-patches/include "$d/xnu-patches/"
     rm -rf "$d"/fki-ko/test "$d"/xnu-ko/test
     sed "s/@PKGVER@/${pkgver}/" dkms.conf > "$d/dkms.conf"
     install -Dm644 xnulinux/LICENSES/GPL-2.0-only.txt \
         "$pkgdir/usr/share/licenses/$pkgname/GPL-2.0-only.txt"
+    install -Dm644 xnulinux/LICENSES/Linux-syscall-note.txt \
+        "$pkgdir/usr/share/licenses/$pkgname/Linux-syscall-note.txt"
+    install -Dm644 xnulinux/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.upstream"
     install -Dm644 xnulinux/LICENSES/APSL-2.0.txt \
         "$pkgdir/usr/share/licenses/$pkgname/APSL-2.0.txt"
 }
