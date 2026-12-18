@@ -404,7 +404,9 @@ int hfsplus_journal_open(struct super_block *sb)
 	size = get_unaligned_be64(buf + 44);
 	need_init = flags & JIB_NEED_INIT;
 	if (!(flags & JIB_IN_FS) || (flags & JIB_OTHER_DEV)) {
-		pr_warn("journal: the journal is not inside the volume\n");
+		pr_warn("journal: the journal is not inside the volume (info block %u: flags %#x)\n",
+			jib_blk, flags);
+		pr_warn("journal: info block starts %*ph\n", 48, buf);
 		err = -EOPNOTSUPP;
 		goto fail;
 	}
