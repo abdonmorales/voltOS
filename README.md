@@ -33,7 +33,8 @@ VoltOS is an Arch Linux–based desktop distribution with:
   those licensed to use it.
 
 VoltOS is built for x86_64 (UEFI and BIOS) and, as a newer port, AArch64
-(64-bit ARM with UEFI). The logo is currently Tux.
+(64-bit ARM with UEFI). The logo is currently Tux. See `ROADMAP.md` for
+what 1.0 means, the upgrade guide and the support policy.
 
 ## Status
 
