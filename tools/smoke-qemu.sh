@@ -878,6 +878,7 @@ install)
 		exit 1
 	fi
 	if grep -aq VOLTOS_AUTOINSTALL_FAILED "$tmp/install.log"; then
+		grep -a 'hfsplus\|journal:\|voltos-install\] [A-Za-z]' "$tmp/install.log" | head -n 80 >&2
 		tail -n 60 "$tmp/install.log" >&2
 		exit 1
 	fi

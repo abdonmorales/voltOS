@@ -779,8 +779,11 @@ static int jnl_write_trans(struct super_block *sb, struct jtrans *t)
 	int err;
 
 	total = (size_t)ngroups * j->blhdr_size + t->bytes;
-	if (total + j->jhdr_size >= j->size)
+	if (total + j->jhdr_size >= j->size) {
+		pr_err("journal: transaction of %zu bytes (%u blocks) does not fit the %llu byte journal\n",
+		       total, t->n, j->size);
 		return -ENOSPC;
+	}
 	buf = kvzalloc(total, GFP_NOFS);
 	if (!buf)
 		return -ENOMEM;
