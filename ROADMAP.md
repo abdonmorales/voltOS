@@ -8,7 +8,7 @@ below 1.0 are pre-releases.
 
 | Release | Target | Notes |
 |---|---|---|
-| 0.3.0 | December 2026, before 1.0 | Ships what `NEWS.md` lists; tagged once CI on main is green. |
+| 0.3.0 | By December 20, 2026 (folded into 1.0 if missed) | Ships what `NEWS.md` lists; tagged once CI on main is green. |
 | 1.0 | **December 31, 2026** | The bar below. |
 | 2.0 | March or April 2027 | Scope to be defined after 1.0. |
 
@@ -22,7 +22,12 @@ below 1.0 are pre-releases.
 
 ## The 1.0 bar
 
-VoltOS is 1.0 on December 31, 2026, when all of these hold:
+VoltOS aims to be 1.0 on December 31, 2026. Items 2 and 4 to 5 below gate the
+release. Item 1 (real hardware) gates it only as far as machines are available:
+results not in by about December 28 are published as known issues, and the
+release still ships on the date. Item 3 gates it too.
+
+The bar:
 
 1. **Real hardware.** The x86_64 ISO (UEFI and BIOS) and the AArch64 ISO boot
    and install on real machines, recorded in a hardware matrix with results
@@ -68,7 +73,8 @@ Installed systems need no reinstall between releases.
 
 ## Support policy
 
-- Supported: the latest release and the rolling system after it.
+- Supported: the latest release and the rolling system after it. Upgrades
+  from 0.2.0 and later are supported.
 - Architectures: x86_64 (UEFI and BIOS) is the primary target. AArch64 is a
   newer port, tested in QEMU until issue #4 is done.
 - Pre-releases (0.x) carry no stability promise beyond the above.
