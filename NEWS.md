@@ -57,8 +57,8 @@ Not released yet.  Experimental work; nothing here has shipped.
 
 ## 0.3.0
 
-Not released yet.  Planned work on build reliability and on the ZFS
-packages; nothing here has shipped.
+Released December 19, 2026.  Build reliability, the ZFS packages, and the
+pieces brought over from SunOS.
 
 - **Time limits on the AArch64 boot and install tests.** Each step of the
   AArch64 boot and install tests gets its own time limit.
@@ -68,9 +68,11 @@ packages; nothing here has shipped.
 - **`libcanberra-gtk2` builds reliably.** The package installs without a
   parallel-make race.
 - **Startup chime** (`voltos-chime`, from SunOS). The desktop plays a
-  short chime when it starts. The chime is fixed: it has no per-user replacement or opt-out file, and
-  `voltos-branding`, which every VoltOS system has, depends on it, so it
-  cannot be removed without removing the core system.
+  short chime when it starts. The chime is fixed: VoltOS has no setting
+  to replace or turn it off, and `voltos-branding`, which every VoltOS
+  system has, requires it. The earlier per-user files
+  (`~/.config/voltos/startup-chime.*` and `.noStartupChime`) are ignored
+  from this release on.
 - **Server services, experimental** (`voltos-server`, from SunOS's server
   edition; alpha, as a rolling system is no stable server base).
   Apache with Apple's `mod_bw` (`apache-mod-bw`), PostgreSQL, Dovecot with
