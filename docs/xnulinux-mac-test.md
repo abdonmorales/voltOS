@@ -4,7 +4,7 @@ Plan for the manual boot check (Dec 28-30). Based on upstream's README; not yet 
 
 Why a VM works: upstream boots on an Apple Silicon Mac inside an arm64 Linux VM (`krunkit`, or `tart`, which uses
 Apple's Virtualization.framework). A guest kernel runs at EL1 and a M1-or-later guest sees pointer authentication, which
-are the two things `fki.ko` insists on. This still has to be confirmed in the voltOS guest: `fki.ko` refuses to load
+are two of the things `fki.ko` insists on (it also needs 4K pages, 48-bit VA, no `TCR2_EL1.PIE`, and the carve-out). This still has to be confirmed in the voltOS guest: `fki.ko` refuses to load
 otherwise, and `grep -o paca /proc/cpuinfo` should show it.
 
 ## Needs
@@ -21,6 +21,7 @@ otherwise, and `grep -o paca /proc/cpuinfo` should show it.
 4. `doas pacman -S xnulinux-dkms`; `doas dkms install xnulinux/<version>`; `modinfo fki xnu`.
 5. Build the kernel collection (`scripts/vm-xnu-build.sh`, `vm-xnu-rebuild.sh`) and the PureDarwin disk; start with
    `scripts/xnulinux-boot.sh`.
+   Also check `dmesg`: fki must load without refusing (EL2/VHE, PAC, PIE).
 6. Pass = `xnu.ko` loaded and the hosted console prints Darwin's boot log; the desktop on the Apple path.
 
 ## Open risks
