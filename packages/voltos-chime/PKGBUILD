@@ -1,13 +1,12 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 #
 # The startup chime: played once each time the desktop session starts
-# (from /etc/xdg/autostart). Users replace it with their own
-# ~/.config/voltos/startup-chime.ogg, or turn it off with
-# touch ~/.config/voltos/.noStartupChime.  Carried over from SunOS.
+# (from /etc/xdg/autostart). It is fixed: VoltOS offers no setting to
+# replace or disable it.  Carried over from SunOS.
 
 pkgname=voltos-chime
 pkgver=2026.12
-pkgrel=1
+pkgrel=2
 pkgdesc="VoltOS startup chime"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"

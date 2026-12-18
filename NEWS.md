@@ -81,8 +81,9 @@ packages; nothing here has shipped.
 - **`libcanberra-gtk2` builds reliably.** The package installs without a
   parallel-make race.
 - **Startup chime** (`voltos-chime`, from SunOS). The desktop plays a
-  short chime when it starts. A user's own `~/.config/voltos/startup-chime.*`
-  replaces it, and `~/.config/voltos/.noStartupChime` turns it off.
+  short chime when it starts. The chime is fixed: it has no per-user replacement or opt-out file, and
+  `voltos-branding`, which every VoltOS system has, depends on it, so it
+  cannot be removed without removing the core system.
 - **Server services, experimental** (`voltos-server`, from SunOS's server
   edition; alpha, as a rolling system is no stable server base).
   Apache with Apple's `mod_bw` (`apache-mod-bw`), PostgreSQL, Dovecot with

@@ -33,7 +33,8 @@ VoltOS is an Arch Linux–based desktop distribution with:
   those licensed to use it.
 
 VoltOS is built for x86_64 (UEFI and BIOS) and, as a newer port, AArch64
-(64-bit ARM with UEFI). The logo is currently Tux.
+(64-bit ARM with UEFI). The logo is currently Tux. See `ROADMAP.md` for
+what 1.0 means, the upgrade guide and the support policy.
 
 ## Status
 
@@ -176,9 +177,8 @@ a journal.
 
 ## Startup chime
 
-The desktop plays a short chime when the session starts. Put your own sound
-in `~/.config/voltos/startup-chime.ogg` (or `.flac`, `.wav`) to replace it,
-or turn it off with `touch ~/.config/voltos/.noStartupChime`.
+The desktop plays a short chime when the session starts. The chime is fixed:
+VoltOS has no setting to replace or turn it off.
 
 ## Boot loaders
 
