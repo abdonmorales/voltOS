@@ -71,7 +71,7 @@ About fifteen weeks separate the start of this work from 2.0, so 2.0 is the
 MATE desktop on FreeBSD with the installer, ZFS boot environments, own-key
 Secure Boot and the tool sets. The GNOME 2.32 desktop, the largest single
 piece (about 40 packages, a third of them no longer in FreeBSD's ports),
-follows in a 2.x update.
+follows in a 2.x update (decided, see below).
 
 Each phase lands on `main` behind `freebsd/` and its own workflow, so the
 Arch release line is never blocked. A phase is done when its rows in
@@ -105,6 +105,8 @@ must all be supported by FreeBSD's OpenZFS, and user IDs must match.
   own key, as it signs ZFSBootMenu today, and the installer says plainly that
   Secure Boot needs that key enrolled. VoltOS on FreeBSD does not boot with
   Microsoft's keys alone.
+- **GNOME 2.32 comes after 2.0, in a 2.x update** (Abdon, 2026-12-18).
+  2.0 ships with MATE as its desktop.
 
 ## Open design decisions
 
@@ -113,8 +115,6 @@ These are for Abdon to decide; the plan above assumes the recommendation.
 1. **Base:** vanilla FreeBSD (recommended) or a derivative.
 2. **Existing users:** install into the existing pool as a new boot
    environment (recommended, needs testing) or reinstall only.
-3. **GNOME 2.32 in 2.0 or after it.** Recommended: after it (a 2.x update),
-   so 2.0 can ship in March or April 2027 with MATE as its desktop.
 
 ## Working on it
 
