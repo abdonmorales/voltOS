@@ -11,3 +11,4 @@
 /etc/systemd/logind.conf.d/do-not-suspend.conf
 /usr/share/voltos/live-files
 /etc/systemd/system/graphical.target.wants/voltos-live-ready.service
+/usr/share/voltos/default-filesystem

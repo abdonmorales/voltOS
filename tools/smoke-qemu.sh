@@ -34,6 +34,9 @@
 # machine from its shutdown dialog),
 # SMOKE_EXTRAS=science,engineering (install, with SMOKE_REPO: also choose
 # those tools in the installer, and check that they work),
+# SMOKE_FILESYSTEM=hfsplus (install; for the experimental HFS+ ISO, built
+# with VOLTOS_FLAVOR=hfsplus: install to HFS+ and boot through systemd-boot,
+# then check that / is a read-write HFS+ file system),
 # SMOKE_UPGRADE=1 (install, with SMOKE_REPO and an earlier release's ISO:
 # then update the installed system with pacman -Syu, VoltOS's packages from
 # SMOKE_REPO, and check that it boots again; SMOKE_UPGRADE_WAIT: seconds the
@@ -858,6 +861,8 @@ install)
 		[ "${SMOKE_GNOME2:-0}" != 1 ] || choices="$choices voltos.autoinstall.desktop=gnome2"
 		[ -z "${SMOKE_EXTRAS:-}" ] || choices="$choices voltos.autoinstall.extras=$SMOKE_EXTRAS"
 	fi
+	[ -z "${SMOKE_FILESYSTEM:-}" ] ||
+	    choices="$choices voltos.autoinstall.filesystem=$SMOKE_FILESYSTEM"
 	# shellcheck disable=SC2086
 	qemu_boot "$tmp/install.log" $uefi $(cdrom_args) \
 	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2" \
@@ -891,6 +896,27 @@ install)
 	sleep 10
 	screenshot
 	check_doas
+	if [ "${SMOKE_FILESYSTEM:-}" = hfsplus ]; then
+		# Read-write HFS+ root (mounted without a journal).
+		fs=$(guest_sh 'findmnt -no FSTYPE,OPTIONS /')
+		printf '%s\n' "$fs" | sed 's/^/smoke-qemu.sh: root: /'
+		printf '%s\n' "$fs" | grep -q '^hfsplus rw' || {
+			echo "smoke-qemu.sh: / is not a read-write HFS+ file system" >&2
+			exit 1
+		}
+		[ "$(guest_sh 'zfs get -H -o value sync $(zpool list -H -o name)/hfsroot')" = always ] || {
+			echo "smoke-qemu.sh: the HFS+ volume is not sync=always" >&2
+			exit 1
+		}
+		[ "$(guest_sh 'findmnt -no FSTYPE /boot')" = vfat ] || {
+			echo "smoke-qemu.sh: /boot is not the EFI system partition" >&2
+			exit 1
+		}
+		[ "$(guest_sh 'touch /var/smoke-write && rm /var/smoke-write && echo ok')" = ok ] || {
+			echo "smoke-qemu.sh: cannot write to the HFS+ root" >&2
+			exit 1
+		}
+	fi
 	# The installer leaves its log on the installed system (since 0.2.0;
 	# not when SMOKE_UPGRADE installs an earlier release).
 	[ "${SMOKE_UPGRADE:-0}" = 1 ] ||

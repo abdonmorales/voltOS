@@ -5,15 +5,16 @@
 # optional voltos.autoinstall.reboot=poweroff|yes,
 # voltos.autoinstall.serial=1 (serial console on the installed system),
 # voltos.autoinstall.desktop=gnome2, voltos.autoinstall.extras=science,engineering
-# and voltos.autoinstall.server=<URL> (voltos-install's DESKTOP, SCIENCE,
-# ENGINEERING and VOLTOS_SERVER).
+# voltos.autoinstall.server=<URL> (voltos-install's DESKTOP, SCIENCE,
+# ENGINEERING and VOLTOS_SERVER) and voltos.autoinstall.filesystem=hfsplus
+# (FILESYSTEM: the experimental HFS+ root; zfs by default).
 # Uses throwaway credentials (user "volt", password "volt") meant to be
 # changed at first login - never boot a medium with this option on a
 # machine you care about: it erases <disk> without asking.
 #
 set -e
 disk= after=poweroff cmdline="rw quiet loglevel=3"
-desktop=mate science=no engineering=no server=
+desktop=mate science=no engineering=no server= filesystem=
 # The first serial port: ttyS0 on PCs, ttyAMA0 (PL011) on 64-bit ARM.
 serial=ttyS0
 [ "$(uname -m)" != aarch64 ] || serial=ttyAMA0
@@ -30,6 +31,7 @@ for arg in $(cat /proc/cmdline); do
 		case ,${arg#voltos.autoinstall.extras=}, in *,engineering,*) engineering=yes ;; esac
 		;;
 	voltos.autoinstall.server=*) server=${arg#voltos.autoinstall.server=} ;;
+	voltos.autoinstall.filesystem=*) filesystem=${arg#voltos.autoinstall.filesystem=} ;;
 	esac
 done
 [ -n "$disk" ] || exit 0
@@ -49,6 +51,8 @@ SCIENCE=$science
 ENGINEERING=$engineering
 VOLTOS_SERVER=$server
 CFG
+# Left out when not given: the medium's default (zfs, or the HFS+ flavor's).
+[ -z "$filesystem" ] || echo "FILESYSTEM=$filesystem" >>"$cfg"
 echo "voltos-autoinstall: installing to $disk" >/dev/console
 # Report first, then power off or reboot (only after a successful
 # install): letting voltos-install do it raced the shutdown against the

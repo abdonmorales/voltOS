@@ -13,6 +13,48 @@ for `X.Y.Z` below.
   macOS's kernel (XNU) inside Linux, as a DKMS package. Not in the default
   build or on the ISO; boot untested on VoltOS. Design: `docs/xnulinux.md`.
 
+## 0.4.0
+
+Not released yet.  Experimental work; nothing here has shipped.
+
+- **Experimental HFS+ variant.** A separate ISO flavor
+  (`VOLTOS_FLAVOR=hfsplus tools/build-iso.sh`, CI workflow "VoltOS ISO
+  (experimental HFS+)", `voltos-hfsplus-*.iso`) installs VoltOS on an HFS+
+  root file system (inside a ZFS volume, see Journaling) instead of a ZFS
+  boot environment, booted by systemd-boot. The release ISOs
+  and their ZFS install are unchanged; `voltos-install` takes
+  `FILESYSTEM=hfsplus` (or `voltos.autoinstall.filesystem=hfsplus`), and the
+  flavor makes it the default. The volume is case-sensitive HFS+ (HFSX).
+  **Journaling:** Linux cannot write an HFS+ journal (its driver mounts a
+  journaled volume read-only, and the 2014 replay patches were never merged),
+  so the HFS+ volume lives inside a ZFS volume (a zvol, `zroot/hfsroot`,
+  `sync=always`, 80% of the pool, sparse; when the pool fills up, HFS+ sees write errors). ZFS makes acknowledged writes
+  durable and keeps them in order, and checksums them, which removes torn
+  writes and losses from a disk cache. HFS+ itself still has no journal, so a
+  crash can leave inconsistent metadata; the boot hook `voltos-hfsroot`
+  imports the pool and runs `fsck.hfsplus` when the volume was not unmounted
+  cleanly (otherwise the driver would mount it read-only), which usually
+  repairs it. This is not journal-grade protection, `sync=always` costs write
+  speed, and macOS sees no journal (nor can it mount a volume inside a ZFS
+  pool). A snapshot of the mounted volume (`zfs snapshot`) is a crash image
+  and needs `fsck.hfsplus` after a rollback; the `@install` snapshot is
+  clean. The pool is not exported at shutdown, so importing it elsewhere
+  needs `zpool import -f`. What else it costs:
+  - **No boot environments or rollback** by booting a snapshot, no
+    `voltos-zfs-snapshots`; `voltos-secureboot` (which signs ZFSBootMenu) is
+    not in the flavor. The ZFS pool is for the volume only: it is not the
+    root file system.
+  - **No POSIX ACLs and no copied extended attributes.** The driver keeps
+    only the `user.`, `trusted.`, `security.` and `osx.` namespaces and
+    fails listing them on some files, so installation copies none: file
+    capabilities are not set (`ping` works through `ping_group_range`).
+  - **Dates stop in February 2040** (HFS+ keeps 32-bit seconds since 1904),
+    names are stored decomposed Unicode, and the driver is far less used
+    for a Linux root than ext4, so expect slower metadata and rougher edges.
+  - The ESP is `/boot` (systemd-boot reads the kernel from it), so the
+    kernel and initramfs sit on FAT32.
+  Not for data you care about; use the ZFS ISO for that.
+
 ## 0.3.0
 
 Not released yet.  Planned work on build reliability and on the ZFS
