@@ -1,0 +1,24 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# hfsplus with journal support (replay at mount, write-ahead logging of
+# metadata), as a DKMS module that replaces the kernel's hfsplus.  The sources
+# are Linux's fs/hfsplus (v6.18, GPL-2.0) plus journal.c and its hooks; the
+# journal format is Apple's (TN1150).  See journal.c.
+
+pkgname=hfsplus-journal-dkms
+pkgver=6.18.voltos1
+pkgrel=1
+pkgdesc="HFS+ driver with journal support (experimental), as a DKMS module"
+arch=('any')
+url="https://github.com/abdonmorales/voltOS"
+license=('GPL-2.0-only')
+depends=('dkms')
+source=()
+
+package() {
+    local dest="${pkgdir}/usr/src/hfsplus-journal-6.18-voltos1"
+    install -d "${dest}"
+    # The sources sit next to this PKGBUILD.
+    cd "${startdir}"
+    install -m644 dkms.conf Kbuild *.c *.h "${dest}/"
+}
