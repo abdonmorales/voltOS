@@ -27,7 +27,17 @@ grep -q '^Exec=voltos-startup-chime$' "$desktop"
 command -v canberra-gtk-play >/dev/null ||
     { echo "canberra-gtk-play (the FreeBSD player) is not installed" >&2; exit 1; }
 
-# No display, no sound card in CI: the player fails, but the script must
-# get as far as running it, and must not hang.
-HOME=$(mktemp -d) timeout 30 "$script" || true
+# Run the script with a stand-in player first on PATH, which records what
+# it was asked to play (CI has no display and no sound card).
+stub=$(mktemp -d)
+cat >"$stub/canberra-gtk-play" <<STUB
+#!/bin/sh
+echo "\$*" >"$stub/played"
+STUB
+chmod 755 "$stub/canberra-gtk-play"
+HOME=$stub PATH=$stub:/usr/bin:/bin timeout 30 "$script"
+[ -f "$stub/played" ] || { echo "the script did not run the player" >&2; exit 1; }
+grep -q -- "-f $chime" "$stub/played" ||
+    { echo "the script played '$(cat "$stub/played")', not $chime" >&2; exit 1; }
+rm -rf "$stub"
 echo "voltos-chime: ok"

@@ -41,7 +41,8 @@ The parts that are Linux-specific are underneath.
 | CI on GitHub (QEMU TCG for AArch64, the 6-hour cap) | No FreeBSD runners on GitHub, so builds run in a FreeBSD VM (`vmactions/freebsd-vm`). poudriere fetches FreeBSD's prebuilt packages for every dependency and builds only VoltOS's ports, which also takes the AArch64 builds off the 6-hour edge | Medium |
 
 The per-package detail is in **`freebsd/package-map.tsv`**: one row for each
-directory in `packages/`, with what replaces it on FreeBSD and the phase that
+directory in `packages/` (plus `xnulinux-dkms`, from the 1.0 experiment,
+ahead of its merge), with what replaces it on FreeBSD and the phase that
 does the work. Today: 3 come from the base system, 18 are existing ports, 16
 are ports VoltOS must keep at an older (GNOME 2) version, 15 are new overlay
 ports, 17 are VoltOS's own code to rewrite, and 8 are dropped. CI fails when

@@ -9,9 +9,10 @@ WWW=		https://github.com/abdonmorales/voltOS
 
 LICENSE=	MIT
 
-# canberra-gtk-play plays the chime through OSS, FreeBSD's own sound
-# system; the script prefers pw-play or paplay where they are installed.
-RUN_DEPENDS=	canberra-gtk-play:audio/libcanberra-gtk3
+# canberra-gtk-play (only in the GTK 2 flavour of libcanberra) plays the
+# chime through OSS, FreeBSD's own sound system; the script prefers pw-play
+# or paplay where they are installed.
+RUN_DEPENDS=	canberra-gtk-play:audio/libcanberra-gtk2
 
 NO_ARCH=	yes
 NO_BUILD=	yes

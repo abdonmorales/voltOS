@@ -46,7 +46,7 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           release: '15.2'
-          usesh: true
+          copyback: false
           prepare: |
             pkg install -y git-tiny portlint
             # The ports framework only (Mk/, Templates/, Keywords/): the

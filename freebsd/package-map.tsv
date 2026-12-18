@@ -26,7 +26,7 @@
 arch	action	freebsd	phase	notes
 apache-mod-bw	overlay	voltos/apache-mod-bw	4	Not in ports; carry Apple's mod_bw and the apache24 patch
 apfsprogs	port	filesystems/libfsapfs	4	Read-only APFS via libfsapfs fsapfsmount (FUSE); no mkfs/fsck equivalent
-chatserver	rewrite	voltos/chatserver	4	jabberd2 is not in ports (only ejabberd); port jabberd2, rc.d scripts replace the systemd units, sysusers, tmpfiles
+chatserver	rewrite	voltos/chatserver	4	jabberd2 is not in ports; port jabberd2, rc.d scripts replace the systemd units, sysusers, tmpfiles
 eog2	port-old	voltos/eog2	3	graphics/eog is GNOME 50
 evince2	port-old	voltos/evince2	3	graphics/evince is current GNOME
 file-roller2	port-old	voltos/file-roller2	3	archivers/file-roller is current GNOME
@@ -53,7 +53,7 @@ gtkmm2	port	x11-toolkits/gtkmm24	3	gtkmm 2.4 in ports
 gtksourceview2	port	x11-toolkits/gtksourceview2	3	2.10.5 in ports
 hfsprogs	port	filesystems/hfsfuse	4	Read-only HFS+ via hfsfuse; FreeBSD has no native HFS+ writer (see the 0.4 HFS+ variant)
 lc3tools	overlay	voltos/lc3tools	4	Not in ports; CMake build, should be portable
-lc3tools-gui	overlay	voltos/lc3tools-gui	4	Electron app: needs a FreeBSD Electron (www/electron*) or Linux compat
+lc3tools-gui	overlay	voltos/lc3tools-gui	4	Electron app: needs a FreeBSD Electron (devel/electron4x) or Linux compat
 libart-lgpl	port	graphics/libart_lgpl	3	In ports
 libbonobo	overlay	voltos/libbonobo	3	Removed from ports
 libbonoboui	overlay	voltos/libbonoboui	3	Removed from ports

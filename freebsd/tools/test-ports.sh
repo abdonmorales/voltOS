@@ -24,10 +24,21 @@ for origin in "$@"; do
 	echo "==> $origin"
 	[ -f "$dir/Makefile" ] || { echo "no port at $dir" >&2; exit 1; }
 
-	# Install the dependencies (origin of each *_DEPENDS entry) as packages.
+	# The origin of each *_DEPENDS entry, without a flavour (@...) or a
+	# subpackage (~...).
 	deps=$(make -C "$dir" -V BUILD_DEPENDS -V RUN_DEPENDS -V LIB_DEPENDS |
-	    tr ' ' '\n' | sed -n 's|^[^:]*:\([^:]*\).*|\1|p' | sed "s|^/usr/ports/||" | sort -u)
+	    tr ' ' '\n' | sed -n 's|^[^:]*:\([^:]*\).*|\1|p' |
+	    sed -e "s|^/usr/ports/||" -e 's/[@~].*//' | sort -u)
 	if [ -n "$deps" ]; then
+		# portlint and the ports framework read the dependencies' port
+		# directories: check out their whole categories (master ports
+		# come along) when /usr/ports is a sparse checkout.
+		if [ -d /usr/ports/.git ] &&
+		    git -C /usr/ports sparse-checkout list >/dev/null 2>&1; then
+			# shellcheck disable=SC2046
+			git -C /usr/ports sparse-checkout add \
+			    $(for d in $deps; do echo "${d%%/*}"; done | sort -u)
+		fi
 		echo "--> installing dependencies: $(echo $deps)"
 		# shellcheck disable=SC2086
 		pkg install -y $deps
