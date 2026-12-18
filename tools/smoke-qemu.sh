@@ -904,10 +904,14 @@ install)
 			echo "smoke-qemu.sh: / is not a read-write HFS+ file system" >&2
 			exit 1
 		}
-		[ "$(guest_sh 'zfs get -H -o value sync $(zpool list -H -o name)/hfsroot')" = always ] || {
-			echo "smoke-qemu.sh: the HFS+ volume is not sync=always" >&2
+		if [ "$(guest_sh 'dmesg | grep -c "journal: .* KiB"')" -gt 0 ]; then
+			hfs_journaled=1
+		elif [ "$(guest_sh 'zfs get -H -o value sync $(zpool list -H -o name)/hfsroot')" = always ]; then
+			hfs_journaled=0
+		else
+			echo "smoke-qemu.sh: the HFS+ volume has neither a journal nor sync=always" >&2
 			exit 1
-		}
+		fi
 		[ "$(guest_sh 'findmnt -no FSTYPE /boot')" = vfat ] || {
 			echo "smoke-qemu.sh: /boot is not the EFI system partition" >&2
 			exit 1
@@ -916,6 +920,35 @@ install)
 			echo "smoke-qemu.sh: cannot write to the HFS+ root" >&2
 			exit 1
 		}
+	fi
+	if [ "${SMOKE_FILESYSTEM:-}" = hfsplus ] && [ "${hfs_journaled:-0}" = 1 ]; then
+		# Crash test: let a transaction reach the journal's commit point
+		# but not its home locations, cut the power, and check that the
+		# next mount replays it.
+		guest_sh 'echo Y > /sys/module/hfsplus/parameters/test_skip_home; mkdir -p /var/jtest && for i in 1 2 3 4 5 6 7 8; do : > /var/jtest/f$i; done; sync; echo o > /proc/sysrq-trigger' >/dev/null 2>&1 || :
+		wait_qemu_exit 120
+		# shellcheck disable=SC2086
+		qemu_boot "$tmp/boot2.log" $uefi \
+		    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2"
+		wait_for "$tmp/boot2.log" "$INSTALLED_RE" "$timeout"
+		wait_greeter "$timeout"
+		[ "$(guest_sh 'dmesg | grep -c "journal replayed: [1-9]"')" -gt 0 ] || {
+			echo "smoke-qemu.sh: the journal was not replayed after the crash" >&2
+			guest_sh 'dmesg | grep -i "hfsplus\|journal"' >&2 || :
+			exit 1
+		}
+		[ "$(guest_sh 'ls /var/jtest | wc -l')" = 8 ] || {
+			echo "smoke-qemu.sh: files from the replayed transaction are missing" >&2
+			exit 1
+		}
+		guest_sh 'rm -r /var/jtest; sync' >/dev/null
+		out=$(guest_sh 'mount -o remount,ro / 2>&1; fsck.hfsplus -fn "$(findmnt -no SOURCE /)" 2>&1; echo "rc=$?"')
+		printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: fsck: /'
+		printf '%s\n' "$out" | grep -q '^rc=0$' || {
+			echo "smoke-qemu.sh: fsck.hfsplus found problems after journal replay" >&2
+			exit 1
+		}
+		guest_sh 'mount -o remount,rw /' >/dev/null || :
 	fi
 	# The installer leaves its log on the installed system (since 0.2.0;
 	# not when SMOKE_UPGRADE installs an earlier release).

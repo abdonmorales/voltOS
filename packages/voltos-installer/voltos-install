@@ -18,6 +18,9 @@
 # Solaris/illumos boot environments.  voltos-zfs-snapshots takes a snapshot
 # before every pacman transaction.
 #
+# With the journaling hfsplus module (hfsplus-journal-dkms), HFS+ goes straight
+# on partition 2 and is journaled (mkfs.hfsplus -J).  Without it, as below.
+#
 # FILESYSTEM=hfsplus (experimental; the "hfsplus" flavor of the ISO makes it
 # the default) installs the same system on Apple's HFS+ instead:
 #
@@ -69,6 +72,9 @@ LOG=/var/log/voltos-install.log
 # The file system the medium installs by default (the "hfsplus" flavor of the
 # ISO ships this file; see tools/build-iso.sh).
 DEFAULT_FS_FILE=/usr/share/voltos/default-filesystem
+# 1 when the hfsplus module can journal (hfsplus-journal-dkms): HFS+ goes
+# straight on the partition, with a journal.  Else it sits in a ZFS volume.
+HFS_DIRECT=0
 
 DISK=""
 HOSTNAME_="voltos"
@@ -292,7 +298,11 @@ preflight()
 		    die "fsck.hfsplus (the hfsprogs package) is missing"
 		command -v bootctl >/dev/null || die "bootctl (systemd) is missing"
 		modprobe hfsplus || die "the hfsplus kernel module could not be loaded"
-		modprobe zfs || die "the ZFS kernel module could not be loaded"
+		if modinfo -F parm hfsplus 2>/dev/null | grep -q '^journal:'; then
+			HFS_DIRECT=1
+		else
+			modprobe zfs || die "the ZFS kernel module could not be loaded"
+		fi
 	else
 		[ -f "$ZBM_EFI" ] || [ -x "$LIVE_ROOT/usr/lib/voltos/voltos-zbm-generate" ] ||
 		    die "ZFSBootMenu ($ZBM_EFI, or the zfsbootmenu package) is missing"
@@ -320,8 +330,13 @@ partition()
 	swapoff -a 2>/dev/null || true
 	run wipefs -af "$DISK"
 	run sgdisk --zap-all "$DISK"
-	run sgdisk -n1:1M:+1G -t1:EF00 -c1:VOLTOS_EFI \
-	    -n2:0:0 -t2:BF00 -c2:"$POOL" "$DISK"
+	if [ "$HFS_DIRECT" = 1 ]; then
+		run sgdisk -n1:1M:+1G -t1:EF00 -c1:VOLTOS_EFI \
+		    -n2:0:0 -t2:AF00 -c2:voltos-root "$DISK"
+	else
+		run sgdisk -n1:1M:+1G -t1:EF00 -c1:VOLTOS_EFI \
+		    -n2:0:0 -t2:BF00 -c2:"$POOL" "$DISK"
+	fi
 	run partprobe "$DISK"
 	udevadm settle
 	esp=$(part "$DISK" 1)
@@ -344,6 +359,15 @@ partition()
 # before acknowledging them.
 create_hfsplus()
 {
+	if [ "$HFS_DIRECT" = 1 ]; then
+		# Journaled HFSX straight on the partition.
+		log "Creating the journaled HFS+ root file system"
+		run mkfs.hfsplus -J -s -v voltos "$ZPART"
+		run mount -t hfsplus -o rw,noatime "$ZPART" "$TARGET"
+		ROOT_PARTUUID=$(lsblk -dno PARTUUID "$ZPART")
+		[ -n "$ROOT_PARTUUID" ] || die "no PARTUUID for the root partition"
+		return 0
+	fi
 	log "Creating ZFS pool $POOL for the HFS+ volume"
 	run zgenhostid -f
 	run zpool create -f \
@@ -486,9 +510,11 @@ PRESET
 		    >"$TARGET/etc/gdm/custom.conf"
 	fi
 
-	install -d -m755 "$TARGET/etc/zfs"
-	run cp /etc/hostid "$TARGET/etc/hostid"
-	run cp /etc/zfs/zpool.cache "$TARGET/etc/zfs/zpool.cache"
+	if [ "$HFS_DIRECT" != 1 ]; then
+		install -d -m755 "$TARGET/etc/zfs"
+		run cp /etc/hostid "$TARGET/etc/hostid"
+		run cp /etc/zfs/zpool.cache "$TARGET/etc/zfs/zpool.cache"
+	fi
 	rm -f "$TARGET/etc/machine-id"
 	run systemd-machine-id-setup --root="$TARGET"
 }
@@ -619,10 +645,16 @@ HOSTS
 		# unclean volume and leaves root=/dev/zvol/... to the normal
 		# mount.  hfsplus is listed because autodetect cannot see the
 		# root file system from inside the chroot.
-		install_hfsroot_hook
-		cat >"$TARGET/etc/mkinitcpio.conf.d/voltos.conf" <<'MKINIT'
+		local hooks=voltos-hfsroot
+		if [ "$HFS_DIRECT" = 1 ]; then
+			# The journaling hfsplus module mounts (and replays) it.
+			hooks=
+		else
+			install_hfsroot_hook
+		fi
+		cat >"$TARGET/etc/mkinitcpio.conf.d/voltos.conf" <<MKINIT
 MODULES=(hfsplus nls_utf8)
-HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block voltos-hfsroot filesystems)
+HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block $hooks filesystems)
 COMPRESSION="zstd"
 MKINIT
 		# voltos-zfs-snapshots snapshots a boot environment, which
@@ -727,6 +759,8 @@ install_bootloader_hfsplus()
 	esp_uuid=$(blkid -s UUID -o value "$ESP")
 	[ -n "$esp_uuid" ] || die "no UUID for the EFI system partition"
 	{
+		[ "$HFS_DIRECT" != 1 ] ||
+		    echo "PARTUUID=$ROOT_PARTUUID / hfsplus defaults,noatime 0 0"
 		echo "UUID=$esp_uuid /boot vfat umask=0077 0 2"
 	} >"$TARGET/etc/fstab"
 	# --no-variables: efibootmgr below makes the boot entry (the install
@@ -745,7 +779,11 @@ install_bootloader_hfsplus()
 				[ ! -f "$TARGET/boot/$ucode.img" ] || echo "initrd  /$ucode.img"
 			done
 			echo "initrd  /initramfs-$pkgbase.img"
-			echo "options root=/dev/zvol/$POOL/hfsroot rootfstype=hfsplus voltos_hfsroot=$POOL/hfsroot $CMDLINE"
+			if [ "$HFS_DIRECT" = 1 ]; then
+				echo "options root=PARTUUID=$ROOT_PARTUUID rootfstype=hfsplus $CMDLINE"
+			else
+				echo "options root=/dev/zvol/$POOL/hfsroot rootfstype=hfsplus voltos_hfsroot=$POOL/hfsroot $CMDLINE"
+			fi
 		} >"$entries/voltos-$pkgbase.conf"
 	done
 	ls "$entries"/voltos-*.conf >/dev/null 2>&1 ||
@@ -926,6 +964,10 @@ finish_hfsplus()
 		stop_target_processes all
 		sleep 2
 	done
+	if [ "$HFS_DIRECT" = 1 ]; then
+		log "VoltOS is installed on $DISK."
+		return 0
+	fi
 	run zfs snapshot "$POOL/hfsroot@install"
 	for try in 1 2 3 4 5; do
 		log "+ zpool export $POOL"
@@ -1000,7 +1042,7 @@ start VoltOS; press Escape at its countdown to pick another
 boot environment or roll back to a snapshot."
 		[ "$FILESYSTEM" = zfs ] ||
 		    boot_note="systemd-boot will
-start VoltOS from its HFS+ root on a ZFS volume (experimental)."
+start VoltOS from its HFS+ root (experimental)."
 		[ -z "$MISSING" ] || note="
 
 Not installed: $MISSING

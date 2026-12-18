@@ -117,6 +117,11 @@ static bool journal_enabled = true;
 module_param_named(journal, journal_enabled, bool, 0444);
 MODULE_PARM_DESC(journal, "Replay and write the HFS+ journal (default: yes)");
 
+/* For tests: stop after the commit point, so that only replay can finish. */
+static bool test_skip_home;
+module_param(test_skip_home, bool, 0644);
+MODULE_PARM_DESC(test_skip_home, "Test only: leave committed transactions in the journal");
+
 static u32 calc_checksum(const void *p, size_t len)
 {
 	const u8 *b = p;
@@ -794,6 +799,13 @@ static int jnl_write_trans(struct super_block *sb, struct jtrans *t)
 	err = jnl_write_header(sb, j, j->jhdr_size, end);
 	if (err)
 		return err;
+
+	if (test_skip_home) {
+		pr_warn("journal: test mode: transaction committed, blocks not written\n");
+		j->failed = true;
+		jt_done_folios(t, true);
+		return 0;
+	}
 
 	/* 3. The blocks to their place in the volume. */
 	for (i = 0; i < t->n; i++) {
