@@ -356,12 +356,13 @@ create_hfsplus()
 	    -O mountpoint=none \
 	    "$POOL" "$ZPART"
 	run zpool set cachefile=/etc/zfs/zpool.cache "$POOL"
-	# 80% of the pool, not sparse (so its space is reserved): ZFS needs room
-	# of its own, and HFS+ must never see ENOSPC from below.
+	# 80% of the pool, sparse: a reserved (thick) volume cannot be
+	# snapshotted ("out of space", CI), and the 20% left over is ZFS's room
+	# for snapshots and metadata.
 	local avail size
 	avail=$(zfs get -Hp -o value available "$POOL")
 	size=$((avail / 10 * 8 / 1048576 * 1048576))
-	run zfs create -V "$size" -b 4k -o sync=always -o logbias=latency \
+	run zfs create -s -V "$size" -b 4k -o sync=always -o logbias=latency \
 	    "$POOL/hfsroot"
 	local i
 	for i in 1 2 3 4 5 6 7 8 9 10; do

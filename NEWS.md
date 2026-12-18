@@ -21,7 +21,7 @@ Not released yet.  Experimental work; nothing here has shipped.
   **Journaling:** Linux cannot write an HFS+ journal (its driver mounts a
   journaled volume read-only, and the 2014 replay patches were never merged),
   so the HFS+ volume lives inside a ZFS volume (a zvol, `zroot/hfsroot`,
-  `sync=always`, 80% of the pool, not sparse). ZFS makes acknowledged writes
+  `sync=always`, 80% of the pool, sparse; when the pool fills up, HFS+ sees write errors). ZFS makes acknowledged writes
   durable and keeps them in order, and checksums them, which removes torn
   writes and losses from a disk cache. HFS+ itself still has no journal, so a
   crash can leave inconsistent metadata; the boot hook `voltos-hfsroot`
