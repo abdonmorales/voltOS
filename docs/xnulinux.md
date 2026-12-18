@@ -51,6 +51,15 @@ Licensing mirrors what VoltOS already does with `zfs-dkms`: ship sources, build 
   environment. (Maintainer.)
 - **Installed systems only.** Not on the live ISO. (Maintainer.)
 
+## Schedule (1.0 releases 2026-12-31)
+
+Thirteen days remain, and the work can't be tested on hardware here, so 1.0 ships xnulinux as an experimental, opt-in package:
+
+1. By Dec 22: `xnulinux-dkms` merged (reviewed, AArch64 CI builds the modules).
+2. By Dec 27: host-prep script and the separate ZFSBootMenu entry (`voltos-xnulinux`), PureDarwin as the default demo.
+3. Dec 28-30: manual check on a PAC-capable AArch64 host at EL1, if one is available; otherwise release says "untested boot".
+4. Dec 31: release notes mark it experimental. Anything unfinished moves to 1.1 and does not delay 1.0.
+
 ## Not verified
 
 This was written and packaged without an AArch64 host with PAC at EL1, so the DKMS build against `linux-lts-aarch64`
