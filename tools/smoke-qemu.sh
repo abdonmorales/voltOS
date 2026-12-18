@@ -904,6 +904,10 @@ install)
 			echo "smoke-qemu.sh: / is not a read-write HFS+ file system" >&2
 			exit 1
 		}
+		[ "$(guest_sh 'zfs get -H -o value sync $(zpool list -H -o name)/hfsroot')" = always ] || {
+			echo "smoke-qemu.sh: the HFS+ volume is not sync=always" >&2
+			exit 1
+		}
 		[ "$(guest_sh 'findmnt -no FSTYPE /boot')" = vfat ] || {
 			echo "smoke-qemu.sh: /boot is not the EFI system partition" >&2
 			exit 1

@@ -16,18 +16,23 @@ Not released yet.  Experimental work; nothing here has shipped.
   root file system instead of ZFS, booted by systemd-boot. The release ISOs
   and their ZFS install are unchanged; `voltos-install` takes
   `FILESYSTEM=hfsplus` (or `voltos.autoinstall.filesystem=hfsplus`), and the
-  flavor makes it the default. The volume is case-sensitive HFS+ (HFSX)
-  without a journal. What that costs, because of the Linux kernel's HFS+
-  driver and HFS+ itself:
-  - **No journal on a writable volume.** The driver mounts a journaled
-    volume read-only, so the root is made unjournaled; a crash or power loss
-    leaves the volume marked unclean, and the driver then mounts it
-    read-only: the system comes up unusable until `fsck.hfsplus` (from
-    `hfsprogs`) is run on it from the live medium. Nothing repairs it at boot.
-    systemd-tmpfiles rules that set ACLs are skipped.
-  - **No boot environments, snapshots or rollback**, no checksums, no
-    compression and no `voltos-zfs-snapshots`; `voltos-secureboot`
-    (which signs ZFSBootMenu) and the OpenZFS kernel module are not in the flavor.
+  flavor makes it the default. The volume is case-sensitive HFS+ (HFSX).
+  **Journaling:** Linux cannot write an HFS+ journal (its driver mounts a
+  journaled volume read-only, and the 2014 replay patches were never merged),
+  so the HFS+ volume lives inside a ZFS volume (a zvol, `zroot/hfsroot`,
+  `sync=always`) and the crash protection comes from ZFS. ZFS commits
+  every write in the order HFS+ issued it, so after a crash the volume is
+  as it was at an earlier moment; the boot hook `voltos-hfsroot` imports the
+  pool and runs `fsck.hfsplus` when the volume was not unmounted cleanly
+  (otherwise the driver would mount it read-only). This is crash
+  consistency below the file system, not an HFS+ journal: macOS does not
+  see a journal on the volume, and `sync=always` costs write speed.
+  The volume can be snapshotted with `zfs snapshot`. What else it costs,
+  because of the Linux kernel's HFS+ driver and HFS+ itself:
+  - **No boot environments or rollback** by booting a snapshot, no
+    `voltos-zfs-snapshots`; `voltos-secureboot` (which signs ZFSBootMenu) is
+    not in the flavor. The ZFS pool is for the volume only: it is not the
+    root file system.
   - **No POSIX ACLs**, and extended attributes are limited to the `user.`,
     `trusted.`, `security.` and `osx.` namespaces.
   - **Dates stop in February 2040** (HFS+ keeps 32-bit seconds since 1904),

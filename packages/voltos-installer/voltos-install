@@ -22,12 +22,18 @@
 # the default) installs the same system on Apple's HFS+ instead:
 #
 #   partition 1  1 GiB  EFI system partition (FAT32) -> /boot
-#   partition 2  rest   HFS+ (case-sensitive HFSX, no journal) -> /
+#   partition 2  rest   ZFS pool "zroot" holding one zvol, zroot/hfsroot,
+#                       formatted HFS+ (case-sensitive HFSX) -> /
+#
+# Linux cannot write an HFS+ journal (its driver mounts a journaled volume
+# read-only), so the crash protection comes from underneath: the zvol is
+# sync=always, so ZFS commits every write in the order HFS+ issued it, and a
+# crash leaves the volume as an earlier moment of itself.  The initramfs hook
+# voltos-hfsroot imports the pool and runs fsck.hfsplus when the volume was
+# not unmounted cleanly.  The zvol can also be snapshotted.
 #
 # systemd-boot reads the kernel and initramfs from the ESP, which is why it is
-# mounted at /boot.  There are no boot environments or snapshots, and none of
-# the safety nets of a copy-on-write file system; see NEWS.md for the limits
-# of the kernel's HFS+ driver.
+# mounted at /boot.  See NEWS.md for the limits of the kernel's HFS+ driver.
 #
 # The installed system is a copy of the live system's root image, so
 # installation works offline and installs exactly what was tested on the ISO.
@@ -197,8 +203,9 @@ interactive()
 	if [ "$FILESYSTEM" = hfsplus ]; then
 		dialog --title "Install VoltOS (experimental HFS+ variant)" --yesno \
 "This experimental variant installs VoltOS on an HFS+ root file
-system: no boot environments, no snapshots, no journal and no
-checksums.  Use it for trying HFS+, not for data you care about.
+system on top of a ZFS volume (which gives it crash protection;
+Linux cannot write an HFS+ journal).  No boot environments.
+Use it for trying HFS+, not for data you care about.
 The disk you choose will be ERASED completely.
 
 Continue?" 12 70 || die "installation cancelled"
@@ -280,8 +287,11 @@ preflight()
 	if [ "$FILESYSTEM" = hfsplus ]; then
 		command -v mkfs.hfsplus >/dev/null ||
 		    die "mkfs.hfsplus (the hfsprogs package) is missing"
+		command -v fsck.hfsplus >/dev/null ||
+		    die "fsck.hfsplus (the hfsprogs package) is missing"
 		command -v bootctl >/dev/null || die "bootctl (systemd) is missing"
 		modprobe hfsplus || die "the hfsplus kernel module could not be loaded"
+		modprobe zfs || die "the ZFS kernel module could not be loaded"
 	else
 		[ -f "$ZBM_EFI" ] || [ -x "$LIVE_ROOT/usr/lib/voltos/voltos-zbm-generate" ] ||
 		    die "ZFSBootMenu ($ZBM_EFI, or the zfsbootmenu package) is missing"
@@ -296,7 +306,6 @@ preflight()
 	[[ "$HOSTNAME_" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,62}$ ]] ||
 	    die "invalid host name '$HOSTNAME_'"
 	[ -e "/usr/share/zoneinfo/$TIMEZONE" ] || die "unknown time zone '$TIMEZONE'"
-	[ "$FILESYSTEM" = hfsplus ] && return 0
 	valid_name "$POOL" || die "invalid pool name '$POOL'"
 	zpool list -H "$POOL" >/dev/null 2>&1 &&
 	    die "a pool named $POOL is already imported; export it first"
@@ -310,13 +319,8 @@ partition()
 	swapoff -a 2>/dev/null || true
 	run wipefs -af "$DISK"
 	run sgdisk --zap-all "$DISK"
-	if [ "$FILESYSTEM" = hfsplus ]; then
-		run sgdisk -n1:1M:+1G -t1:EF00 -c1:VOLTOS_EFI \
-		    -n2:0:0 -t2:8300 -c2:voltos-root "$DISK"
-	else
-		run sgdisk -n1:1M:+1G -t1:EF00 -c1:VOLTOS_EFI \
-		    -n2:0:0 -t2:BF00 -c2:"$POOL" "$DISK"
-	fi
+	run sgdisk -n1:1M:+1G -t1:EF00 -c1:VOLTOS_EFI \
+	    -n2:0:0 -t2:BF00 -c2:"$POOL" "$DISK"
 	run partprobe "$DISK"
 	udevadm settle
 	esp=$(part "$DISK" 1)
@@ -333,16 +337,39 @@ partition()
 	ZPART=${ZPART:-$zpart}
 }
 
-# create_hfsplus: the experimental HFS+ root.  HFSX (case-sensitive, as
-# Linux software expects) without a journal: the kernel driver mounts a
-# journaled volume read-only, and a root file system must be writable.
+# create_hfsplus: the experimental HFS+ root, on a ZFS volume (see the top of
+# this file).  HFSX is case-sensitive, as Linux software expects; no HFS+
+# journal (the driver cannot write one).  sync=always: ZFS applies the writes
+# in order and commits them before they are acknowledged.
 create_hfsplus()
 {
-	log "Creating the HFS+ root file system"
-	run mkfs.hfsplus -s -v voltos "$ZPART"
-	run mount -t hfsplus -o rw,noatime "$ZPART" "$TARGET"
-	ROOT_PARTUUID=$(lsblk -dno PARTUUID "$ZPART")
-	[ -n "$ROOT_PARTUUID" ] || die "no PARTUUID for the root partition"
+	log "Creating ZFS pool $POOL for the HFS+ volume"
+	run zgenhostid -f
+	run zpool create -f \
+	    -o ashift=12 \
+	    -o autotrim=on \
+	    -o compatibility=openzfs-2.2-linux \
+	    -O compression=zstd \
+	    -O relatime=on \
+	    -O canmount=off \
+	    -O mountpoint=none \
+	    "$POOL" "$ZPART"
+	run zpool set cachefile=/etc/zfs/zpool.cache "$POOL"
+	# A sparse volume of 90% of the pool: ZFS needs room of its own.
+	local avail size
+	avail=$(zfs get -Hp -o value available "$POOL")
+	size=$((avail / 10 * 9 / 1048576 * 1048576))
+	run zfs create -s -V "$size" -b 4k -o sync=always -o logbias=latency \
+	    "$POOL/hfsroot"
+	local i
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		[ -b "/dev/zvol/$POOL/hfsroot" ] && break
+		udevadm settle
+		sleep 1
+	done
+	[ -b "/dev/zvol/$POOL/hfsroot" ] || die "the volume /dev/zvol/$POOL/hfsroot did not appear"
+	run mkfs.hfsplus -s -v voltos "/dev/zvol/$POOL/hfsroot"
+	run mount -t hfsplus -o rw,noatime "/dev/zvol/$POOL/hfsroot" "$TARGET"
 }
 
 create_pool()
@@ -453,11 +480,9 @@ PRESET
 		    >"$TARGET/etc/gdm/custom.conf"
 	fi
 
-	if [ "$FILESYSTEM" = zfs ]; then
-		install -d -m755 "$TARGET/etc/zfs"
-		run cp /etc/hostid "$TARGET/etc/hostid"
-		run cp /etc/zfs/zpool.cache "$TARGET/etc/zfs/zpool.cache"
-	fi
+	install -d -m755 "$TARGET/etc/zfs"
+	run cp /etc/hostid "$TARGET/etc/hostid"
+	run cp /etc/zfs/zpool.cache "$TARGET/etc/zfs/zpool.cache"
 	rm -f "$TARGET/etc/machine-id"
 	run systemd-machine-id-setup --root="$TARGET"
 }
@@ -498,6 +523,63 @@ enable_voltos_repo()
 	log "Enabled the [voltos] update repository"
 }
 
+# install_hfsroot_hook: the mkinitcpio hook for an HFS+ root on a ZFS volume.
+install_hfsroot_hook()
+{
+	install -d "$TARGET/etc/initcpio/install" "$TARGET/etc/initcpio/hooks"
+	cat >"$TARGET/etc/initcpio/install/voltos-hfsroot" <<'INSTALL'
+#!/bin/bash
+# VoltOS: root on HFS+ inside a ZFS volume (voltos-install, FILESYSTEM=hfsplus).
+build() {
+    map add_module zavl znvpair zunicode zcommon zfs spl hfsplus nls_utf8
+    map add_binary zpool zfs fsck.hfsplus seq findmnt udevadm \
+        /lib/udev/vdev_id /lib/udev/zvol_id
+    add_dir /etc/zfs
+    map add_file /lib/udev/rules.d/60-zvol.rules /lib/udev/rules.d/69-vdev.rules \
+        /lib/udev/rules.d/90-zfs.rules /lib/libgcc_s.so.1
+    [[ -f /etc/zfs/zpool.cache ]] && cp /etc/zfs/zpool.cache "${BUILDROOT}/etc/zfs/zpool.cache.org"
+    [[ -f /etc/hostid ]] && add_file /etc/hostid
+    add_runscript
+}
+help() {
+    echo "Imports the ZFS pool of an HFS+ root volume (kernel parameter"
+    echo "voltos_hfsroot=<pool>/<volume>) and repairs the volume if needed."
+}
+INSTALL
+	cat >"$TARGET/etc/initcpio/hooks/voltos-hfsroot" <<'HOOK'
+#!/bin/ash
+# WARNING: parsed by ash in busybox at boot time.
+run_hook() {
+    [ -n "${voltos_hfsroot}" ] || return 0
+    local pool="${voltos_hfsroot%%/*}" dev="/dev/zvol/${voltos_hfsroot}" i flags=""
+    [ -f /etc/zfs/zpool.cache.org ] && flags="-c /etc/zfs/zpool.cache.org"
+    [ -n "${zfs_force}" ] && flags="${flags} -f"
+    i=0
+    until zpool list -H "${pool}" >/dev/null 2>&1; do
+        [ -c /dev/zfs ] && zpool import ${flags} -N "${pool}" >/dev/null 2>&1 && break
+        i=$((i + 1))
+        if [ "${i}" -gt 30 ]; then
+            err "voltos-hfsroot: cannot import pool ${pool}."
+            return 0
+        fi
+        sleep 1
+    done
+    i=0
+    while [ ! -b "${dev}" ] && [ "${i}" -lt 30 ]; do
+        udevadm settle
+        sleep 1
+        i=$((i + 1))
+    done
+    [ -b "${dev}" ] || { err "voltos-hfsroot: ${dev} did not appear."; return 0; }
+    # Not cleanly unmounted (a crash): the kernel would mount it read-only.
+    if ! fsck.hfsplus -q "${dev}" >/dev/null 2>&1; then
+        msg "voltos-hfsroot: ${dev} was not unmounted cleanly; running fsck.hfsplus."
+        fsck.hfsplus -fy "${dev}" || err "voltos-hfsroot: fsck.hfsplus reported problems."
+    fi
+}
+HOOK
+}
+
 configure()
 {
 	log "Configuring the installed system"
@@ -522,19 +604,21 @@ HOSTS
 	[ -z "$livepkgs" ] || in_target pacman -Rdd --noconfirm $livepkgs
 
 	if [ "$FILESYSTEM" = hfsplus ]; then
-		# Initramfs for an HFS+ root: no zfs hook; the hfsplus module
-		# is listed because autodetect cannot see the root file system
-		# from inside the chroot.  No fsck hook: Linux has no fsck for
-		# HFS+ that the initramfs could run.
+		# Initramfs for an HFS+ root on a ZFS volume: voltos-hfsroot
+		# (written here) imports the pool, runs fsck.hfsplus on an
+		# unclean volume and leaves root=/dev/zvol/... to the normal
+		# mount.  hfsplus is listed because autodetect cannot see the
+		# root file system from inside the chroot.
+		install_hfsroot_hook
 		cat >"$TARGET/etc/mkinitcpio.conf.d/voltos.conf" <<'MKINIT'
 MODULES=(hfsplus nls_utf8)
-HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems)
+HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block voltos-hfsroot filesystems)
 COMPRESSION="zstd"
 MKINIT
-		# voltos-zfs-snapshots would fail in every transaction here.
+		# voltos-zfs-snapshots snapshots a boot environment, which
+		# there is none of here.
 		local zpkgs
-		zpkgs=$(arch-chroot "$TARGET" pacman -Qq voltos-zfs-snapshots \
-		    zfs-dkms 2>/dev/null || true)
+		zpkgs=$(arch-chroot "$TARGET" pacman -Qq voltos-zfs-snapshots 2>/dev/null || true)
 		[ -z "$zpkgs" ] || in_target pacman -Rdd --noconfirm $zpkgs
 	else
 		# Initramfs with ZFS: the zfs hook imports the pool and mounts
@@ -625,15 +709,14 @@ install_bootloader_zfs()
 
 # install_bootloader_hfsplus: systemd-boot on the ESP, which is /boot (the
 # kernels and initramfs images are in it).  One entry per installed kernel;
-# the root file system is named by PARTUUID because the kernel finds HFS+
-# volumes by their volume ID only through blkid, which the initramfs may lack.
+# the root is the ZFS volume, found by name once voltos-hfsroot has imported
+# the pool.
 install_bootloader_hfsplus()
 {
 	local esp_uuid kimg pkgbase ucode entries=$TARGET/boot/loader/entries
 	esp_uuid=$(blkid -s UUID -o value "$ESP")
 	[ -n "$esp_uuid" ] || die "no UUID for the EFI system partition"
 	{
-		echo "PARTUUID=$ROOT_PARTUUID / hfsplus defaults,noatime 0 0"
 		echo "UUID=$esp_uuid /boot vfat umask=0077 0 2"
 	} >"$TARGET/etc/fstab"
 	# --no-variables: efibootmgr below makes the boot entry (the install
@@ -652,7 +735,7 @@ install_bootloader_hfsplus()
 				[ ! -f "$TARGET/boot/$ucode.img" ] || echo "initrd  /$ucode.img"
 			done
 			echo "initrd  /initramfs-$pkgbase.img"
-			echo "options root=PARTUUID=$ROOT_PARTUUID rootfstype=hfsplus $CMDLINE"
+			echo "options root=/dev/zvol/$POOL/hfsroot rootfstype=hfsplus voltos_hfsroot=$POOL/hfsroot $CMDLINE"
 		} >"$entries/voltos-$pkgbase.conf"
 	done
 	ls "$entries"/voltos-*.conf >/dev/null 2>&1 ||
@@ -785,7 +868,7 @@ install_software()
 target_processes()
 {
 	local d pid root ns mountinfo_re="zfs $POOL[/ ]"
-	[ "$FILESYSTEM" = zfs ] || mountinfo_re="hfsplus "
+	[ "$FILESYSTEM" = zfs ] || mountinfo_re="\\(hfsplus\\|zfs\\) "
 	ns=$(readlink /proc/$$/ns/mnt)
 	for d in /proc/[0-9]*; do
 		pid=${d#/proc/}
@@ -821,8 +904,8 @@ stop_target_processes()
 	[ -z "$pids" ] || kill -KILL $pids 2>/dev/null || true
 }
 
-# finish_hfsplus: unmount the ESP and the root (hfsplus has no journal to
-# replay, but its volume header is only marked clean at unmount).
+# finish_hfsplus: unmount the ESP and the root (so that HFS+ marks the volume
+# clean), snapshot the volume and export the pool.
 finish_hfsplus()
 {
 	local try
@@ -830,6 +913,14 @@ finish_hfsplus()
 		log "+ umount -R $TARGET"
 		umount -R "$TARGET" >>"$LOG" 2>&1 && break
 		[ "$try" -lt 5 ] || die "command failed: umount -R $TARGET"
+		stop_target_processes all
+		sleep 2
+	done
+	run zfs snapshot "$POOL/hfsroot@install"
+	for try in 1 2 3 4 5; do
+		log "+ zpool export $POOL"
+		zpool export "$POOL" >>"$LOG" 2>&1 && break
+		[ "$try" -lt 5 ] || die "command failed: zpool export $POOL"
 		stop_target_processes all
 		sleep 2
 	done
@@ -899,7 +990,7 @@ start VoltOS; press Escape at its countdown to pick another
 boot environment or roll back to a snapshot."
 		[ "$FILESYSTEM" = zfs ] ||
 		    boot_note="systemd-boot will
-start VoltOS from its HFS+ root (experimental)."
+start VoltOS from its HFS+ root on a ZFS volume (experimental)."
 		[ -z "$MISSING" ] || note="
 
 Not installed: $MISSING
