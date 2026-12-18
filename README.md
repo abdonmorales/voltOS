@@ -176,9 +176,8 @@ a journal.
 
 ## Startup chime
 
-The desktop plays a short chime when the session starts. Put your own sound
-in `~/.config/voltos/startup-chime.ogg` (or `.flac`, `.wav`) to replace it,
-or turn it off with `touch ~/.config/voltos/.noStartupChime`.
+The desktop plays a short chime when the session starts. The chime is fixed;
+it cannot be replaced or turned off.
 
 ## Boot loaders
 
