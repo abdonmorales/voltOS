@@ -6,6 +6,14 @@ updating with `doas pacman -Syu` and need no reinstall between releases.
 The release workflow takes the notes for a `vX.Y.Z` tag from the section
 for `X.Y.Z` below.
 
+## 1.0 (planned)
+
+- **xnulinux, experimental** (`xnulinux-dkms`, AArch64 only). Runs macOS's
+  kernel (XNU) inside VoltOS's Linux through
+  [xnulinux](https://github.com/AFK-surf/xnulinux). First step: the module
+  sources as a DKMS package, not in the default build or on the ISO. Design
+  and open questions: `docs/xnulinux.md`.
+
 ## 0.3.0
 
 Not released yet.  Planned work on build reliability and on the ZFS
