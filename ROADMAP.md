@@ -4,6 +4,14 @@ VoltOS is a rolling system: installed machines follow `doas pacman -Syu`, and
 each release is a snapshot of the ISOs and of VoltOS's own packages. Releases
 below 1.0 are pre-releases.
 
+## Schedule
+
+| Release | Target | Notes |
+|---|---|---|
+| 0.3.0 | December 2026, before 1.0 | Ships what `NEWS.md` lists; tagged once CI on main is green. |
+| 1.0 | **December 31, 2026** | The bar below. |
+| 2.0 | March or April 2027 | Scope to be defined after 1.0. |
+
 ## Where it stands
 
 - **0.2.0** (released): safer updates, verifiable downloads, GNOME 2.32 and
@@ -11,11 +19,10 @@ below 1.0 are pre-releases.
 - **0.3.0** (next): CI robustness, the SunOS pieces (startup chime, server
   services, Apple disks, Mac QEMU runner), the `zfs-dkms` release gate and
   installer download retries. See `NEWS.md`.
-- **1.0**: the bar below.
 
 ## The 1.0 bar
 
-VoltOS is 1.0 when all of these hold:
+VoltOS is 1.0 on December 31, 2026, when all of these hold:
 
 1. **Real hardware.** The x86_64 ISO (UEFI and BIOS) and the AArch64 ISO boot
    and install on real machines, recorded in a hardware matrix with results
@@ -30,6 +37,19 @@ VoltOS is 1.0 when all of these hold:
    GitHub's 6-hour limit.
 5. **Docs match reality.** README, NEWS, this file and the upgrade guide are
    current.
+
+### What must land for 1.0
+
+Anything not done by about December 28 is cut or documented as a known issue
+rather than moving the date.
+
+- 0.3.0 tagged and published (issue #9).
+- Issue #4: hardware matrix results, with fixes for what breaks. This needs
+  real machines, so it is the item most at risk.
+- Issue #5: the Secure Boot first-boot step removed, simplified or clearly
+  documented.
+- Issue #8: this file, the README and the upgrade guide current.
+- Green tag run for 1.0 with no re-runs.
 
 ## Upgrade guide
 
