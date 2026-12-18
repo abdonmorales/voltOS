@@ -225,6 +225,8 @@ wait_greeter()
 	done
 	echo "smoke-qemu.sh: no greeter session after $1 s" >&2
 	echo "last logind sessions: $out" >&2
+	guest_sh 'findmnt -no FSTYPE,OPTIONS /; systemctl --failed --no-legend; journalctl -b -p warning --no-pager | tail -n 60; dmesg | grep -i "hfsplus\|journal:\|EXT4\|I/O error" | tail -n 30' >&2 || :
+	tail -n 60 "$tmp/boot.log" "$tmp/boot2.log" >&2 2>/dev/null || :
 	return 1
 }
 
