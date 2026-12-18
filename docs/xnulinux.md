@@ -42,12 +42,14 @@ Licensing mirrors what VoltOS already does with `zfs-dkms`: ship sources, build 
    needs PAC hardware at EL1 and the carve-out; QEMU TCG cannot do it, so booting stays a manual/hardware check.
 5. **Display/GPU**: start with CPU rendering (`GPU=off`); the DRM bridge needs virglrenderer/Venus and can follow.
 
-## Open questions (design decisions for the maintainer)
+## Decisions
 
-- Ship the PureDarwin free userland as the default demo, or only Apple's macOS path?
-- Boot-environment interaction: the carve-out is fixed at boot, so every ZFS boot environment pays 8 GB. A separate
-  ZFSBootMenu entry for "VoltOS with xnulinux" would avoid that.
-- Live ISO: no (8 GB reservation, kernel taint). Installed systems only.
+- **Default demo: PureDarwin.** The default hosted system is upstream's free PureDarwin userland (nothing Apple's).
+  Running Apple's macOS is opt-in, with a disk the user makes from their own installation. (Recommended by the
+  assistant; the maintainer's answer to this question is pending.)
+- **Own boot entry.** xnulinux gets its own ZFSBootMenu entry, so the 8 GB carve-out applies only there, not to every boot
+  environment. (Maintainer.)
+- **Installed systems only.** Not on the live ISO. (Maintainer.)
 
 ## Not verified
 
