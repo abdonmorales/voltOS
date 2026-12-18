@@ -37,8 +37,10 @@ Not released yet.  Experimental work; nothing here has shipped.
     `voltos-zfs-snapshots`; `voltos-secureboot` (which signs ZFSBootMenu) is
     not in the flavor. The ZFS pool is for the volume only: it is not the
     root file system.
-  - **No POSIX ACLs**, and extended attributes are limited to the `user.`,
-    `trusted.`, `security.` and `osx.` namespaces.
+  - **No POSIX ACLs and no copied extended attributes.** The driver keeps
+    only the `user.`, `trusted.`, `security.` and `osx.` namespaces and
+    fails listing them on some files, so installation copies none: file
+    capabilities are not set (`ping` works through `ping_group_range`).
   - **Dates stop in February 2040** (HFS+ keeps 32-bit seconds since 1904),
     names are stored decomposed Unicode, and the driver is far less used
     for a Linux root than ext4, so expect slower metadata and rougher edges.

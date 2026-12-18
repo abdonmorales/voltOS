@@ -422,10 +422,13 @@ copy_system()
 		unsquashfs -f -q -n -p "$(nproc)" -d "$TARGET" "$image" >>"$LOG" 2>&1 ||
 		    log "unsquashfs failed; rsync copies everything"
 	fi
-	# HFS+ keeps no POSIX ACLs (rsync -A fails on files that have them).
-	local acls=A
-	[ "$FILESYSTEM" = zfs ] || acls=
-	run rsync -a${acls}XHx --numeric-ids --delete \
+	# HFS+ keeps no POSIX ACLs, and the kernel driver fails to list
+	# extended attributes on its own osx.* names (CI: llistxattr "No data
+	# available"), so rsync copies neither there (file capabilities are
+	# lost; systemd's ping_group_range covers ping).
+	local xattrs=AX
+	[ "$FILESYSTEM" = zfs ] || xattrs=
+	run rsync -a${xattrs}Hx --numeric-ids --delete \
 	    --exclude='/dev/*' --exclude='/proc/*' --exclude='/sys/*' \
 	    --exclude='/run/*' --exclude='/tmp/*' --exclude='/mnt/*' \
 	    --exclude='/var/tmp/*' --exclude='/var/cache/pacman/pkg/*' \
