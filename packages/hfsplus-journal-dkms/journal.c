@@ -93,6 +93,8 @@ struct hfsplus_jnl {
 	u32 blhdr_size;
 	u32 maxtrans;			/* bytes per transaction */
 	u32 jib_blk;			/* the journal info block */
+	bool jib_reported;
+	u32 ncommit;
 	u32 seq;
 	void *bounce;			/* JNL_IO_CHUNK bytes */
 	void *vh_last;			/* the volume header as last committed */
@@ -556,8 +558,7 @@ void hfsplus_journal_claim_blocks(struct super_block *sb)
 	n = hfsplus_block_mark_used(sb, first, last - first);
 	if (n < 0)
 		pr_warn("journal: cannot claim the journal blocks (%d)\n", n);
-	else if (n)
-		pr_info("journal: marked %d journal blocks as used\n", n);
+	pr_err("journal: blocks %u-%u: %d newly marked used\n", first, last - 1, n);
 }
 
 bool hfsplus_journal_usable(struct super_block *sb)
@@ -883,6 +884,29 @@ static int jnl_write_trans(struct super_block *sb, struct jtrans *t)
 	return err;
 }
 
+/* Diagnostic: the journal info block must stay what mkfs made it. */
+static void jnl_check_jib(struct super_block *sb, struct hfsplus_jnl *j)
+{
+	struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
+	u32 io = max_t(u32, 512, bdev_logical_block_size(sb->s_bdev));
+	u8 *b;
+
+	if (j->jib_reported)
+		return;
+	b = kmalloc(io, GFP_NOFS);
+	if (!b)
+		return;
+	if (!bdev_rw_virt(sb->s_bdev, sbi->part_start +
+			  (((u64)j->jib_blk << sbi->alloc_blksz_shift) >> 9),
+			  b, io, REQ_OP_READ) &&
+	    !(get_unaligned_be32(b) & JIB_IN_FS)) {
+		j->jib_reported = true;
+		pr_err("journal: info block %u overwritten after %u commits: %*ph\n",
+		       j->jib_blk, j->ncommit, 16, b);
+	}
+	kfree(b);
+}
+
 /*
  * Write the dirty metadata and the volume header through the journal.
  * Called from sync_fs, fsync, the delayed sync and unmount.
@@ -1022,6 +1046,8 @@ int hfsplus_journal_commit(struct super_block *sb)
 				err = e2;
 		}
 		jt_free(&t);
+		j->ncommit++;
+		jnl_check_jib(sb, j);
 		if (!full)
 			break;
 	}
