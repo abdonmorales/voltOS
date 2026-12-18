@@ -1,0 +1,103 @@
+# VoltOS package map: Arch Linux (packages/) to FreeBSD.
+#
+# One row for each directory in packages/. freebsd/tools/check-package-map.sh
+# fails CI when a package has no row, a row names a package that is gone, or
+# a field is malformed, so the map keeps up with the Arch release line.
+#
+# Columns (tab-separated):
+#   arch       the directory in packages/
+#   action     base     provided by the FreeBSD base system
+#              port     an existing FreeBSD port, used as it is
+#              port-old a FreeBSD port exists, but at a newer major version than
+#                       VoltOS ships (GNOME 2.32 lineage): VoltOS keeps its own
+#                       overlay port at the old version
+#              overlay  new port in VoltOS's overlay (freebsd/ports/)
+#              rewrite  VoltOS code that must be rewritten for FreeBSD
+#              drop     not needed on FreeBSD
+#   freebsd    the FreeBSD port origin or base component, or - for none.
+#              voltos/<name> is an overlay port not written yet (its ports
+#              category is chosen when it is); a written one has its real
+#              origin, under freebsd/ports/
+#   phase      migration phase that does the work, 0 when it is done
+#              (see docs/freebsd-migration.md); - for a dropped package
+#   notes      free text
+#
+# Port origins were checked against the FreeBSD ports tree on 2026-12-18.
+arch	action	freebsd	phase	notes
+apache-mod-bw	overlay	voltos/apache-mod-bw	4	Not in ports; carry Apple's mod_bw and the apache24 patch
+apfsprogs	port	filesystems/libfsapfs	4	Read-only APFS via libfsapfs fsapfsmount (FUSE); no mkfs/fsck equivalent
+chatserver	rewrite	voltos/chatserver	4	jabberd2 is not in ports (only ejabberd); port jabberd2, rc.d scripts replace the systemd units, sysusers, tmpfiles
+eog2	port-old	voltos/eog2	3	graphics/eog is GNOME 50
+evince2	port-old	voltos/evince2	3	graphics/evince is current GNOME
+file-roller2	port-old	voltos/file-roller2	3	archivers/file-roller is current GNOME
+gcalctool2	overlay	voltos/gcalctool2	3	Not in ports
+gconf	port	devel/gconf2	3	gconf2 3.2.6 in ports; check the merge-schema helpers
+gedit2	port-old	voltos/gedit2	3	editors/gedit is current GNOME
+gnome-control-center2	port-old	voltos/gnome-control-center2	3	sysutils/gnome-control-center is current GNOME
+gnome-desktop2	port-old	voltos/gnome-desktop2	3	x11/gnome-desktop is current GNOME
+gnome-media2	overlay	voltos/gnome-media2	3	Not in ports; OSS/sndio instead of PulseAudio where needed
+gnome-menus2	port-old	voltos/gnome-menus2	3	x11/gnome-menus is current GNOME
+gnome-mime-data	port	misc/gnome-mime-data	3	2.18.0 in ports
+gnome-panel2	port-old	voltos/gnome-panel2	3	x11/gnome-panel is 3.58
+gnome-power-manager2	rewrite	voltos/gnome-power-manager2	3	Arch patch targets logind/upower 0.99; FreeBSD needs ConsoleKit2 + upower (sysutils/upower) or acpiconf
+gnome-screensaver2	rewrite	voltos/gnome-screensaver2	3	Arch patch moves it to logind; FreeBSD keeps ConsoleKit2, so the original code path applies again
+gnome-session2	rewrite	voltos/gnome-session2	3	Same as gnome-screensaver2: drop the logind patch, use ConsoleKit2
+gnome-settings-daemon2	port-old	voltos/gnome-settings-daemon2	3	sysutils/gnome-settings-daemon is current GNOME
+gnome-system-monitor2	port-old	voltos/gnome-system-monitor2	3	Needs libgtop on FreeBSD (devel/libgtop exists)
+gnome-terminal2	port-old	voltos/gnome-terminal2	3	x11/gnome-terminal is current GNOME; needs vte 0.28 (x11-toolkits/vte)
+gnome-utils2	port-old	voltos/gnome-utils2	3	deskutils/gnome-utils is a metaport for current GNOME
+gnome-vfs	overlay	voltos/gnome-vfs	3	Removed from ports
+gtk-engine-nimbus	overlay	voltos/gtk-engine-nimbus	2	Not in ports; plain autotools build against x11-toolkits/gtk20
+gtk2	port	x11-toolkits/gtk20	3	2.24.33 in ports; VoltOS's two patches go upstream or into the overlay
+gtkmm2	port	x11-toolkits/gtkmm24	3	gtkmm 2.4 in ports
+gtksourceview2	port	x11-toolkits/gtksourceview2	3	2.10.5 in ports
+hfsprogs	port	filesystems/hfsfuse	4	Read-only HFS+ via hfsfuse; FreeBSD has no native HFS+ writer (see the 0.4 HFS+ variant)
+lc3tools	overlay	voltos/lc3tools	4	Not in ports; CMake build, should be portable
+lc3tools-gui	overlay	voltos/lc3tools-gui	4	Electron app: needs a FreeBSD Electron (www/electron*) or Linux compat
+libart-lgpl	port	graphics/libart_lgpl	3	In ports
+libbonobo	overlay	voltos/libbonobo	3	Removed from ports
+libbonoboui	overlay	voltos/libbonoboui	3	Removed from ports
+libcanberra-gtk2	port	audio/libcanberra-gtk2	3	In ports
+libglade	port	devel/libglade2	3	2.6.4 in ports
+libgnome	overlay	voltos/libgnome	3	Removed from ports
+libgnome-keyring	port	security/libgnome-keyring	3	In ports
+libgnomecanvas	port	graphics/libgnomecanvas	3	2.30.3 in ports
+libgnomekbd2	port-old	voltos/libgnomekbd2	3	x11/libgnomekbd is current GNOME
+libgnomeui	overlay	voltos/libgnomeui	3	Removed from ports
+libgweather2	port-old	voltos/libgweather2	3	net/libgweather is current GNOME
+libsoup2	port	devel/libsoup	3	libsoup 2.x in ports
+libunique	overlay	voltos/libunique	3	Only libunique3 in ports
+libwnck	port	x11-toolkits/libwnck	3	2.30.7 in ports
+linux-apfs-rw-dkms	drop	-	4	Linux kernel module; FreeBSD uses libfsapfs (read-only)
+linux-lts-aarch64	base	kernel (GENERIC, arm64)	1	FreeBSD base ships the kernel for amd64 and arm64
+metacity2	port-old	voltos/metacity2	3	x11-wm/metacity is 3.58
+nautilus2	port-old	voltos/nautilus2	3	x11-fm/nautilus is 47
+ncurses5-compat-libs	drop	-	4	Only for Vivado, which has no FreeBSD build
+nimbus-gtk-theme	overlay	voltos/nimbus-gtk-theme	2	Not in ports; theme files only
+openoffice	port	editors/openoffice-4	4	Apache OpenOffice 4 in ports (amd64); arm64 needs VoltOS's AArch64 bridge port
+orbit2	overlay	voltos/orbit2	3	Removed from ports
+perl-boolean	drop	-	1	Only for ZFSBootMenu's generate-zbm (devel/p5-boolean exists if needed)
+pico	port	editors/pico-alpine	2	pico from Alpine in ports
+voltos-applefs	rewrite	voltos/voltos-applefs	4	Metapackage over hfsfuse + fsapfsmount; mount helpers and fstab docs
+voltos-branding	rewrite	voltos/voltos-branding	2	os-release comes from /etc/rc.d/os-release on FreeBSD; set the name in loader.conf/motd/issue, logo in loader and greeter
+voltos-chime	overlay	audio/voltos-chime	0	Ported: freebsd/ports/audio/voltos-chime (installs the files in packages/voltos-chime)
+voltos-desktop	rewrite	voltos/voltos-desktop	2	MATE 1.28 (x11/mate), lightdm + gtk greeter, CUPS, Avahi; Bluetooth is hcsecd/bluetooth-config, no BlueZ/Blueman
+voltos-doas	port	security/doas	2	doas in ports; keep the sudo shim and doas.conf
+voltos-engineering	rewrite	voltos/voltos-engineering	4	cad/iverilog, cad/verilator, cad/yosys, cad/gtkwave, cad/ngspice_rework, devel/openocd, devel/arm-none-eabi-gcc in ports; lc3tools from the overlay
+voltos-gnome2	rewrite	voltos/voltos-gnome2	3	Session file, defaults and MIME lists carry over; NetworkManager applet has no FreeBSD equivalent (net-mgmt/networkmgr)
+voltos-gui-install	rewrite	voltos/voltos-gui-install	2	Keep the Caiman GTK 3 UI; add compat/orchestrator-freebsd.c (gpart, zpool, bectl, pkg) next to orchestrator-linux.c
+voltos-installer	rewrite	voltos/voltos-installer	2	voltos-install: gpart instead of sgdisk, bectl/loader.efi instead of ZFSBootMenu, efibootmgr(8) from base, pkg instead of pacman
+voltos-keyring	rewrite	voltos/voltos-keyring	1	pkg repositories are signed with a pubkey or fingerprint set, not a GPG keyring
+voltos-live	rewrite	voltos/voltos-live	2	rc.d scripts replace the systemd units; devd/polkit rules; live user created at boot
+voltos-matlab	drop	-	4	MathWorks ships no FreeBSD build; at most Linux compat (linuxulator), untested
+voltos-science	rewrite	voltos/voltos-science	4	math/octave, science/py-scipy, devel/py-jupyterlab, math/R, math/maxima in ports
+voltos-secureboot	rewrite	voltos/voltos-secureboot	5	FreeBSD has no Microsoft-signed boot path; own keys only (sign loader.efi), see the Secure Boot decision
+voltos-server	rewrite	voltos/voltos-server	4	www/apache24, databases/postgresql17-server, mail/dovecot, net/freeradius3 in ports; rc.conf instead of systemctl
+voltos-vivado	drop	-	4	AMD ships no FreeBSD build
+voltos-zfs-snapshots	rewrite	voltos/voltos-zfs-snapshots	2	pkg has no pre-transaction hook like pacman's: use a pkg wrapper or a pkg trigger plus bectl; freebsd-update already creates a BE
+vte-legacy	port	x11-toolkits/vte	3	vte 0.28.2 in ports
+xnulinux-dkms	drop	-	-	Linux kernel module from the 1.0 xnulinux experiment; no FreeBSD counterpart planned
+zfs-dkms	base	OpenZFS (base system)	1	ZFS is in the FreeBSD kernel: the zfs-dkms/linux-lts mismatch goes away
+zfs-utils	base	OpenZFS (base system)	1	zpool/zfs are in base; filesystems/openzfs only for a newer OpenZFS than base
+zfsbootmenu	drop	-	1	FreeBSD's loader.efi boots ZFS and lists boot environments itself
+zfsbootmenu-efi	drop	-	1	Same as zfsbootmenu
