@@ -13,7 +13,8 @@ Not released yet.  Experimental work; nothing here has shipped.
 - **Experimental HFS+ variant.** A separate ISO flavor
   (`VOLTOS_FLAVOR=hfsplus tools/build-iso.sh`, CI workflow "VoltOS ISO
   (experimental HFS+)", `voltos-hfsplus-*.iso`) installs VoltOS on an HFS+
-  root file system instead of ZFS, booted by systemd-boot. The release ISOs
+  root file system (inside a ZFS volume, see Journaling) instead of a ZFS
+  boot environment, booted by systemd-boot. The release ISOs
   and their ZFS install are unchanged; `voltos-install` takes
   `FILESYSTEM=hfsplus` (or `voltos.autoinstall.filesystem=hfsplus`), and the
   flavor makes it the default. The volume is case-sensitive HFS+ (HFSX).
