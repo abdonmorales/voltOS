@@ -2,12 +2,14 @@
 
 pkgname=voltos-branding
 pkgver=2026.11
-pkgrel=5
+pkgrel=6
 pkgdesc="VoltOS identity: os-release, logo and shared defaults (Nimbus, pico as editor)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
-depends=('filesystem' 'nimbus-gtk-theme' 'glib2' 'pico')
+# voltos-chime: the startup chime is part of VoltOS's identity and is a hard
+# dependency of the core system, so it cannot be removed on its own.
+depends=('filesystem' 'nimbus-gtk-theme' 'glib2' 'pico' 'voltos-chime')
 makedepends=('librsvg')
 install=voltos-branding.install
 source=('os-release'
