@@ -92,6 +92,7 @@ struct hfsplus_jnl {
 	u32 jhdr_size;
 	u32 blhdr_size;
 	u32 maxtrans;			/* bytes per transaction */
+	u32 jib_blk;			/* the journal info block */
 	u32 seq;
 	void *bounce;			/* JNL_IO_CHUNK bytes */
 	void *vh_last;			/* the volume header as last committed */
@@ -418,6 +419,7 @@ int hfsplus_journal_open(struct super_block *sb)
 	}
 	j->off = off;
 	j->size = size;
+	j->jib_blk = jib_blk;
 
 	if (need_init) {
 		j->jhdr_size = max_t(u32, 512, bdev_logical_block_size(sb->s_bdev));
@@ -533,6 +535,29 @@ fail:
 	kfree(j->vh_last);
 	kfree(j);
 	return err;
+}
+
+/*
+ * Make sure the journal info block and the journal are marked used in the
+ * allocation file (mkfs.hfsplus on Linux leaves them free, and files would
+ * be written over them).  Call once the allocation file is open.
+ */
+void hfsplus_journal_claim_blocks(struct super_block *sb)
+{
+	struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
+	struct hfsplus_jnl *j = sbi->jnl;
+	u32 first, last;
+	int n;
+
+	if (!j)
+		return;
+	first = j->jib_blk;
+	last = DIV_ROUND_UP_ULL(j->off + j->size, sbi->alloc_blksz);
+	n = hfsplus_block_mark_used(sb, first, last - first);
+	if (n < 0)
+		pr_warn("journal: cannot claim the journal blocks (%d)\n", n);
+	else if (n)
+		pr_info("journal: marked %d journal blocks as used\n", n);
 }
 
 bool hfsplus_journal_usable(struct super_block *sb)

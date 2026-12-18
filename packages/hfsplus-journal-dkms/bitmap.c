@@ -244,3 +244,57 @@ kaboom:
 
 	return -EIO;
 }
+
+/*
+ * Mark a range of blocks as used (the journal's own blocks, which a
+ * volume made without them marked would otherwise hand to files).
+ * Returns how many bits were newly set, or a negative error.
+ */
+int hfsplus_block_mark_used(struct super_block *sb, u32 offset, u32 count)
+{
+	struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
+	struct address_space *mapping = sbi->alloc_file->i_mapping;
+	struct page *page = NULL;
+	__be32 *pptr = NULL;
+	u32 pnr = (u32)-1, i, fixed = 0;
+	int err = 0;
+
+	if (offset + count > sbi->total_blocks)
+		return -ENOENT;
+	mutex_lock(&sbi->alloc_mutex);
+	for (i = offset; i < offset + count; i++) {
+		u32 want = i / PAGE_CACHE_BITS;
+		u32 bit = i & (PAGE_CACHE_BITS - 1);
+		__be32 m = cpu_to_be32(0x80000000U >> (bit % 32));
+
+		if (want != pnr) {
+			if (page) {
+				kunmap_local(pptr);
+				put_page(page);
+			}
+			page = read_mapping_page(mapping, want, NULL);
+			if (IS_ERR(page)) {
+				err = PTR_ERR(page);
+				page = NULL;
+				break;
+			}
+			pptr = kmap_local_page(page);
+			pnr = want;
+		}
+		if (!(pptr[bit / 32] & m)) {
+			pptr[bit / 32] |= m;
+			set_page_dirty(page);
+			fixed++;
+		}
+	}
+	if (page) {
+		kunmap_local(pptr);
+		put_page(page);
+	}
+	if (fixed) {
+		sbi->free_blocks -= min(sbi->free_blocks, fixed);
+		hfsplus_mark_mdb_dirty(sb);
+	}
+	mutex_unlock(&sbi->alloc_mutex);
+	return err ? err : (int)fixed;
+}

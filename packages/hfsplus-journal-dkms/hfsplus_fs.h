@@ -354,6 +354,8 @@ int hfsplus_delete_all_attrs(struct inode *dir, u32 cnid);
 int hfsplus_block_allocate(struct super_block *sb, u32 size, u32 offset,
 			   u32 *max);
 int hfsplus_block_free(struct super_block *sb, u32 offset, u32 count);
+int hfsplus_block_mark_used(struct super_block *sb, u32 offset, u32 count);
+void hfsplus_journal_claim_blocks(struct super_block *sb);
 
 /* btree.c */
 u32 hfsplus_calc_btree_clump_size(u32 block_size, u32 node_size, u64 sectors,
