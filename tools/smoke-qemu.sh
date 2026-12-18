@@ -884,6 +884,8 @@ install)
 		tail -n 60 "$tmp/install.log" >&2
 		exit 1
 	fi
+	[ "${SMOKE_FILESYSTEM:-}" != hfsplus ] ||
+	    grep -a 'hfsplus: ' "$tmp/install.log" | head -n 40 | sed 's/^/smoke-qemu.sh: installer kernel: /' >&2 || :
 	# Processes the installer had to stop to release the pool (none, as a
 	# rule): reported, to find what starts them.
 	grep -a 'Stopping a process left in the target' "$tmp/install.log" |
