@@ -1,8 +1,9 @@
 # VoltOS package map: Arch Linux (packages/) to FreeBSD.
 #
 # One row for each directory in packages/. freebsd/tools/check-package-map.sh
-# fails CI when a package has no row, a row names a package that is gone, or
-# a field is malformed, so the map keeps up with the Arch release line.
+# fails CI when a package has no row or a field is malformed, so the map
+# keeps up with the Arch release line (a row for a package not in packages/
+# is only a warning, so a row can land before its package does).
 #
 # Columns (tab-separated):
 #   arch       the directory in packages/
@@ -48,7 +49,7 @@ gnome-terminal2	port-old	voltos/gnome-terminal2	3	x11/gnome-terminal is current 
 gnome-utils2	port-old	voltos/gnome-utils2	3	deskutils/gnome-utils is a metaport for current GNOME
 gnome-vfs	overlay	voltos/gnome-vfs	3	Removed from ports
 gtk-engine-nimbus	overlay	voltos/gtk-engine-nimbus	2	Not in ports; plain autotools build against x11-toolkits/gtk20
-gtk2	port	x11-toolkits/gtk20	3	2.24.33 in ports; VoltOS's two patches go upstream or into the overlay
+gtk2	port	x11-toolkits/gtk20	2	2.24.33 in ports, needed by the Nimbus engine; VoltOS's two patches go upstream or into the overlay with GNOME 2 (phase 3)
 gtkmm2	port	x11-toolkits/gtkmm24	3	gtkmm 2.4 in ports
 gtksourceview2	port	x11-toolkits/gtksourceview2	3	2.10.5 in ports
 hfsprogs	port	filesystems/hfsfuse	4	Read-only HFS+ via hfsfuse; FreeBSD has no native HFS+ writer (see the 0.4 HFS+ variant)
@@ -57,7 +58,7 @@ lc3tools-gui	overlay	voltos/lc3tools-gui	4	Electron app: needs a FreeBSD Electro
 libart-lgpl	port	graphics/libart_lgpl	3	In ports
 libbonobo	overlay	voltos/libbonobo	3	Removed from ports
 libbonoboui	overlay	voltos/libbonoboui	3	Removed from ports
-libcanberra-gtk2	port	audio/libcanberra-gtk2	3	In ports
+libcanberra-gtk2	port	audio/libcanberra-gtk2	2	In ports; plays the chime (voltos-chime depends on it)
 libglade	port	devel/libglade2	3	2.6.4 in ports
 libgnome	overlay	voltos/libgnome	3	Removed from ports
 libgnome-keyring	port	security/libgnome-keyring	3	In ports
@@ -91,7 +92,7 @@ voltos-keyring	rewrite	voltos/voltos-keyring	1	pkg repositories are signed with 
 voltos-live	rewrite	voltos/voltos-live	2	rc.d scripts replace the systemd units; devd/polkit rules; live user created at boot
 voltos-matlab	drop	-	4	MathWorks ships no FreeBSD build; at most Linux compat (linuxulator), untested
 voltos-science	rewrite	voltos/voltos-science	4	math/octave, science/py-scipy, devel/py-jupyterlab, math/R, math/maxima in ports
-voltos-secureboot	rewrite	voltos/voltos-secureboot	5	FreeBSD has no Microsoft-signed boot path; own keys only (sign loader.efi), own keys only (decided 2026-12-18)
+voltos-secureboot	rewrite	voltos/voltos-secureboot	5	FreeBSD has no Microsoft-signed boot path; own keys only (sign loader.efi; decided 2026-12-18)
 voltos-server	rewrite	voltos/voltos-server	4	www/apache24, databases/postgresql17-server, mail/dovecot, net/freeradius3 in ports; rc.conf instead of systemctl
 voltos-vivado	drop	-	4	AMD ships no FreeBSD build
 voltos-zfs-snapshots	rewrite	voltos/voltos-zfs-snapshots	2	pkg has no pre-transaction hook like pacman's: use a pkg wrapper or a pkg trigger plus bectl; freebsd-update already creates a BE
