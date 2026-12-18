@@ -36,7 +36,13 @@ jobs:
       - name: Build through DKMS, as the ISO does
         run: |
           kver=$(ls /usr/lib/modules | grep -- -lts | sort -V | tail -n 1)
-          install -d /usr/src/hfsplus-journal-6.18-voltos1
-          cp -a packages/hfsplus-journal-dkms/. /usr/src/hfsplus-journal-6.18-voltos1/
-          dkms build -m hfsplus-journal -v 6.18-voltos1 -k "$kver"
+          install -d /usr/src/hfsplus-journal-6.18.voltos1
+          cp -a packages/hfsplus-journal-dkms/. /usr/src/hfsplus-journal-6.18.voltos1/
+          dkms install --no-depmod -m hfsplus-journal -v 6.18.voltos1 -k "$kver"
           dkms status
+
+      - name: Build as the pacman DKMS hook does (name-version from the directory)
+        run: |
+          kver=$(ls /usr/lib/modules | grep -- -lts | sort -V | tail -n 1)
+          dkms remove -m hfsplus-journal -v 6.18.voltos1 --all
+          dkms install --no-depmod hfsplus-journal/6.18.voltos1 -k "$kver"

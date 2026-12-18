@@ -16,7 +16,7 @@ depends=('dkms')
 source=()
 
 package() {
-    local dest="${pkgdir}/usr/src/hfsplus-journal-6.18-voltos1"
+    local dest="${pkgdir}/usr/src/hfsplus-journal-6.18.voltos1"
     install -d "${dest}"
     # The sources sit next to this PKGBUILD.
     cd "${startdir}"
