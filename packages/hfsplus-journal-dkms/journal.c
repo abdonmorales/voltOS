@@ -488,12 +488,6 @@ int hfsplus_journal_open(struct super_block *sb)
 		err = -EINVAL;
 		goto fail;
 	}
-	j->maxtrans = min_t(u64, JNL_MAX_TRANS, size / 2 - j->jhdr_size);
-	if (j->maxtrans < 16 * j->blhdr_size) {
-		pr_warn("journal: too small (%llu KiB)\n", size >> 10);
-		err = -EINVAL;
-		goto fail;
-	}
 	sbi->jnl = j;
 
 	if (start != end) {
@@ -512,6 +506,12 @@ int hfsplus_journal_open(struct super_block *sb)
 			goto fail_jnl;
 	}
 out:
+	j->maxtrans = min_t(u64, JNL_MAX_TRANS, size / 2 - j->jhdr_size);
+	if (j->maxtrans < 16 * j->blhdr_size) {
+		pr_warn("journal: too small (%llu KiB)\n", size >> 10);
+		err = -EINVAL;
+		goto fail_jnl;
+	}
 	j->vh_last = kmemdup(sbi->s_vhdr_buf, hfsplus_min_io_size(sb), GFP_KERNEL);
 	if (!j->vh_last) {
 		err = -ENOMEM;
