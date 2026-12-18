@@ -6,20 +6,27 @@
 #   make iso           build out/voltos-*.iso (needs root)
 #   make smoke         boot the ISO in QEMU (UEFI live desktop)
 #   make smoke-install unattended ZFS install + boot via ZFSBootMenu
+#   make iso-hfsplus   experimental: out/voltos-hfsplus-*.iso (HFS+ root)
+#   make smoke-install-hfsplus  unattended HFS+ install + boot via systemd-boot
 #
 # On any Linux host with Docker:
 #   make docker-iso    run packages + iso inside a privileged archlinux container
 #
 
-ISO = $(lastword $(sort $(wildcard out/voltos-*-x86_64.iso)))
+ISO = $(lastword $(sort $(wildcard out/voltos-[0-9]*-x86_64.iso)))
+ISO_HFSPLUS = $(lastword $(sort $(wildcard out/voltos-hfsplus-[0-9]*-x86_64.iso)))
 
-.PHONY: packages iso smoke smoke-bios smoke-install docker-iso clean
+.PHONY: packages iso iso-hfsplus smoke smoke-bios smoke-install \
+    smoke-install-hfsplus docker-iso clean
 
 packages:
 	tools/build-packages.sh
 
 iso: packages
 	tools/build-iso.sh
+
+iso-hfsplus: packages
+	VOLTOS_FLAVOR=hfsplus tools/build-iso.sh
 
 smoke:
 	tools/smoke-qemu.sh live-uefi $(ISO)
@@ -29,6 +36,9 @@ smoke-bios:
 
 smoke-install:
 	tools/smoke-qemu.sh install $(ISO)
+
+smoke-install-hfsplus:
+	SMOKE_FILESYSTEM=hfsplus tools/smoke-qemu.sh install $(ISO_HFSPLUS)
 
 docker-iso:
 	docker run --rm --privileged -v "$(CURDIR)":/voltos -w /voltos \

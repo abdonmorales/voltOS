@@ -1,0 +1,72 @@
+name: VoltOS ISO (experimental HFS+)
+
+# The experimental HFS+ flavor (VOLTOS_FLAVOR=hfsplus), kept apart from the
+# release workflow: it never publishes anything.  It builds the ISO and
+# installs to HFS+ and boots through systemd-boot.  Run it by hand, or on
+# pull requests that touch what the flavor is made of.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/iso-hfsplus.yml'
+      - 'packages/voltos-installer/**'
+      - 'packages/voltos-live/voltos-autoinstall'
+      - 'tools/build-iso.sh'
+      - 'tools/smoke-qemu.sh'
+      - 'archiso/**'
+
+concurrency:
+  group: iso-hfsplus-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    container:
+      image: archlinux:latest
+      options: --privileged
+    steps:
+      - name: Install git
+        run: |
+          pacman -Syu --noconfirm --needed git
+          git config --global --add safe.directory '*'
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: tools/install-build-deps.sh
+
+      - name: Build packages
+        run: tools/build-packages.sh
+
+      - name: Build the HFS+ ISO
+        id: iso
+        run: VOLTOS_FLAVOR=hfsplus tools/build-iso.sh
+
+      - name: Install to HFS+ and boot through systemd-boot
+        if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
+        run: |
+          iso=$(ls out/voltos-hfsplus-*-x86_64.iso)
+          SMOKE_FILESYSTEM=hfsplus SMOKE_TIMEOUT=1800 \
+            SMOKE_SCREENSHOT=out/installed-hfsplus.png \
+            tools/smoke-qemu.sh install "$iso"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-hfsplus
+          if-no-files-found: ignore
+          path: out/*.png
+
+      - name: Upload the ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: voltos-hfsplus-x86_64
+          if-no-files-found: error
+          path: out/voltos-hfsplus-*-x86_64.iso

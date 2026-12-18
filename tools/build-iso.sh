@@ -5,6 +5,13 @@
 # privileged archlinux container.
 #
 #   tools/build-iso.sh            -> out/voltos-YYYY.MM.DD-<arch>.iso
+#   VOLTOS_FLAVOR=hfsplus tools/build-iso.sh
+#                                 -> out/voltos-hfsplus-YYYY.MM.DD-<arch>.iso
+#
+# The hfsplus flavor is experimental and separate from the release path: the
+# same system, installed onto an HFS+ root (systemd-boot) instead of ZFS
+# (ZFSBootMenu).  It has no ZFS packages, no Secure Boot tooling (which signs
+# ZFSBootMenu) and no snapshots; hfsprogs (mkfs.hfsplus) takes their place.
 #
 # The ISO is for the host's architecture.  archiso/ describes the x86_64
 # medium; for aarch64 (built in tools/alarm-buildroot.sh's root) the profile
@@ -19,6 +26,11 @@ carch=$(uname -m)
 repo=$top/out/repo
 [ "$carch" = x86_64 ] || repo=$top/out/repo-$carch
 work=${VOLTOS_WORK:-$top/work}
+flavor=${VOLTOS_FLAVOR:-}
+case $flavor in
+''|hfsplus) ;;
+*) echo "build-iso.sh: unknown VOLTOS_FLAVOR '$flavor' (hfsplus)" >&2; exit 1 ;;
+esac
 
 [ "$(id -u)" -eq 0 ] || { echo "build-iso.sh: run as root" >&2; exit 1; }
 [ -f "$repo/voltos.db" ] || { echo "build-iso.sh: run build-packages.sh first" >&2; exit 1; }
@@ -51,6 +63,19 @@ else
 	pacman-key --add "$profile/.keyring/$keyrings/voltos.gpg"
 	pacman-key --lsign-key "$(cut -d: -f1 "$profile/.keyring/$keyrings/voltos-trusted")"
 	rm -rf "$profile/.keyring"
+fi
+
+if [ "$flavor" = hfsplus ]; then
+	sed -i -e '/^\(zfs-dkms\|zfs-utils\|zfsbootmenu-efi\|voltos-zfs-snapshots\|voltos-secureboot\)$/d' \
+	    -e '/^# --- ZFS /c # --- HFS+ (experimental flavor; no ZFS) ---\nhfsprogs' \
+	    "$profile/packages.x86_64"
+	grep -q '^hfsprogs$' "$profile/packages.x86_64" ||
+	    { echo "build-iso.sh: hfsprogs did not make it into the package list" >&2; exit 1; }
+	# The installer's default file system (voltos-install) and the name.
+	install -Dm644 /dev/stdin "$profile/airootfs/usr/share/voltos/default-filesystem" <<<hfsplus
+	sed -i -e 's/^iso_name=.*/iso_name="voltos-hfsplus"/' \
+	    -e 's/^iso_application=.*/iso_application="VoltOS Live\/Install Medium (experimental HFS+ flavor)"/' \
+	    "$profile/profiledef.sh"
 fi
 
 case $carch in
@@ -91,7 +116,7 @@ ls -l "$top"/out/*.iso
 
 # GitHub refuses release files of 2 GiB or more; fail here, not hours later
 # when the release job uploads the ISO.
-iso=$(ls -t "$top"/out/voltos-*-"$carch".iso | head -n 1)
+iso=$(ls -t "$top"/out/voltos-${flavor:+$flavor-}[0-9]*-"$carch".iso | head -n 1)
 size=$(stat -c %s "$iso")
 limit=$((2 * 1024 * 1024 * 1024))
 echo "build-iso.sh: $(basename "$iso") is $((size / 1048576)) MiB" \

@@ -6,6 +6,35 @@ updating with `doas pacman -Syu` and need no reinstall between releases.
 The release workflow takes the notes for a `vX.Y.Z` tag from the section
 for `X.Y.Z` below.
 
+## 0.4.0
+
+Not released yet.  Experimental work; nothing here has shipped.
+
+- **Experimental HFS+ variant.** A separate ISO flavor
+  (`VOLTOS_FLAVOR=hfsplus tools/build-iso.sh`, CI workflow "VoltOS ISO
+  (experimental HFS+)", `voltos-hfsplus-*.iso`) installs VoltOS on an HFS+
+  root file system instead of ZFS, booted by systemd-boot. The release ISOs
+  and their ZFS install are unchanged; `voltos-install` takes
+  `FILESYSTEM=hfsplus` (or `voltos.autoinstall.filesystem=hfsplus`), and the
+  flavor makes it the default. The volume is case-sensitive HFS+ (HFSX)
+  without a journal. What that costs, because of the Linux kernel's HFS+
+  driver and HFS+ itself:
+  - **No journal on a writable volume.** The driver mounts a journaled
+    volume read-only, so the root is made unjournaled; a crash or power loss
+    can leave it inconsistent, and nothing repairs it at boot (`fsck.hfsplus`
+    from `hfsprogs` has to be run by hand from the live medium).
+  - **No boot environments, snapshots or rollback**, no checksums, no
+    compression and no `voltos-zfs-snapshots`; ZFSBootMenu and `voltos-secureboot`
+    (which signs it) are not in the flavor.
+  - **No POSIX ACLs**, and extended attributes are limited to the `user.`,
+    `trusted.`, `security.` and `osx.` namespaces.
+  - **Dates stop in February 2040** (HFS+ keeps 32-bit seconds since 1904),
+    names are stored decomposed Unicode, and the driver is far less used
+    for a Linux root than ext4, so expect slower metadata and rougher edges.
+  - The ESP is `/boot` (systemd-boot reads the kernel from it), so the
+    kernel and initramfs sit on FAT32.
+  Not for data you care about; use the ZFS ISO for that.
+
 ## 0.3.0
 
 Not released yet.  Planned work on build reliability and on the ZFS
