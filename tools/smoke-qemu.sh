@@ -996,10 +996,12 @@ install)
 		wait_for "$tmp/fsck.log" "$LIVE_RE" "$timeout"
 		out=$(guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); fsck.hfsplus -fn "$p" 2>&1; echo "rc=$?"')
 		printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: fsck: /'
-		# fsck.hfsplus (hfsprogs 540) reports "Volume header needs minor
-		# repair" for any volume the Linux driver has put hard links on
-		# (it fails reading the primary header with EDEADLK, after every
-		# other check passed); accept that one line, nothing else.
+		# On this volume fsck.hfsplus (hfsprogs 540) passes every check
+		# but ends with "Volume header needs minor repair": with -d it
+		# says it could not read the primary header (EDEADLK, a buffer
+		# its own earlier checks still hold), and the header itself is
+		# clean.  Cause not pinned down (fresh volumes pass); accept
+		# that one line and nothing else.
 		fsck_bad=$(printf '%s\n' "$out" | grep -aE '^\s*(Invalid|Incorrect|Overlapped|Missing|Volume bitmap|Orphan|\(It should)' | grep -av 'Orphaned open unlinked' || :)
 		{ printf '%s\n' "$out" | grep -q '^rc=0$'; } ||
 		{ [ -z "$fsck_bad" ] && printf '%s\n' "$out" | grep -q 'Checking volume information' &&
