@@ -947,17 +947,7 @@ install)
 			exit 1
 		}
 		guest_sh 'rm -r /var/jtest; sync' >/dev/null
-		out=$(guest_sh 'mount -o remount,ro / 2>&1; fsck.hfsplus -fn "$(findmnt -no SOURCE /)" 2>&1; echo "rc=$?"')
-		printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: fsck: /'
-		printf '%s\n' "$out" | grep -q '^rc=0$' || {
-			echo "smoke-qemu.sh: fsck.hfsplus found problems after journal replay" >&2
-			exit 1
-		}
-		guest_sh 'mount -o remount,rw /' >/dev/null || :
-		guest_sh 'findmnt -no OPTIONS /' | grep -q '^rw' || {
-			echo "smoke-qemu.sh: the journaled root did not remount read-write" >&2
-			exit 1
-		}
+		hfs_fsck_pending=1
 	fi
 	# The installer leaves its log on the installed system (since 0.2.0;
 	# not when SMOKE_UPGRADE installs an earlier release).
@@ -994,6 +984,28 @@ install)
 		}
 		echo "smoke-qemu.sh: booted with Secure Boot enforced"
 		screenshot secureboot
+	fi
+
+	# The journaled HFS+ root: shut down cleanly, then check the volume
+	# from the live system (a mounted volume cannot be checked).
+	if [ "${hfs_fsck_pending:-0}" = 1 ]; then
+		guest_sh 'systemctl poweroff' >/dev/null
+		wait_qemu_exit 300
+		# shellcheck disable=SC2086
+		qemu_boot "$tmp/fsck.log" $uefi $(cdrom_args) \
+		    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2" \
+		    -kernel "$tmp/voltos/boot/$arch/vmlinuz-linux-lts" \
+		    -initrd "$tmp/voltos/boot/$arch/initramfs-linux-lts.img" \
+		    -append "archisobasedir=voltos archisolabel=$label console=$console"
+		wait_for "$tmp/fsck.log" 'Reached target .*(Multi-User|Graphical)' "$timeout"
+		out=$(guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); fsck.hfsplus -fn "$p" 2>&1; echo "rc=$?"')
+		printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: fsck: /'
+		printf '%s\n' "$out" | grep -q '^rc=0$' || {
+			echo "smoke-qemu.sh: fsck.hfsplus found problems on the journaled volume" >&2
+			exit 1
+		}
+		guest_sh 'systemctl poweroff' >/dev/null
+		wait_qemu_exit 120
 	fi
 
 	# SMOKE_UPGRADE=1 (needs SMOKE_REPO; <iso> is an earlier release):
