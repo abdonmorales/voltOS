@@ -991,13 +991,9 @@ install)
 	if [ "${hfs_fsck_pending:-0}" = 1 ]; then
 		guest_sh 'systemctl poweroff' >/dev/null
 		wait_qemu_exit 300
-		# shellcheck disable=SC2086
-		qemu_boot "$tmp/fsck.log" $uefi $(cdrom_args) \
-		    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2" \
-		    -kernel "$tmp/voltos/boot/$arch/vmlinuz-linux-lts" \
-		    -initrd "$tmp/voltos/boot/$arch/initramfs-linux-lts.img" \
-		    -append "archisobasedir=voltos archisolabel=$label console=$console"
-		wait_for "$tmp/fsck.log" 'Reached target .*(Multi-User|Graphical)' "$timeout"
+		qemu_boot "$tmp/fsck.log" -boot d -cdrom "$iso" \
+		    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2"
+		wait_for "$tmp/fsck.log" "$LIVE_RE" "$timeout"
 		out=$(guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); fsck.hfsplus -fn "$p" 2>&1; echo "rc=$?"')
 		printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: fsck: /'
 		printf '%s\n' "$out" | grep -q '^rc=0$' || {
