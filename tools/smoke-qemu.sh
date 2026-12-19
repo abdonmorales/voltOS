@@ -997,7 +997,7 @@ install)
 		out=$(guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); fsck.hfsplus -fn "$p" 2>&1; echo "rc=$?"')
 		printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: fsck: /'
 		printf '%s\n' "$out" | grep -q '^rc=0$' || {
-			guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); dd if="$p" bs=512 skip=2 count=1 2>/dev/null | od -Ax -tx1 | head -n 24; echo backup; n=$(blockdev --getsz "$p"); dd if="$p" bs=512 skip=$((n-2)) count=1 2>/dev/null | od -Ax -tx1 | head -n 24; fsck.hfsplus -fndd "$p" 2>&1 | grep -a -i 'invalid\|damaged\|VHB\|VH\|repair' | head -n 60' | sed 's/^/smoke-qemu.sh: vh: /' >&2
+			guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); dd if="$p" bs=512 skip=2 count=1 2>/dev/null | od -Ax -tx1 | head -n 24; echo backup; n=$(blockdev --getsz "$p"); dd if="$p" bs=512 skip=$((n-2)) count=1 2>/dev/null | od -Ax -tx1 | head -n 24; fsck.hfsplus -fnd "$p" 2>&1 | head -n 80' | sed 's/^/smoke-qemu.sh: vh: /' >&2
 			echo "smoke-qemu.sh: fsck.hfsplus found problems on the journaled volume" >&2
 			exit 1
 		}
