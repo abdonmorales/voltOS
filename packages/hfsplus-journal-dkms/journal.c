@@ -93,9 +93,6 @@ struct hfsplus_jnl {
 	u32 blhdr_size;
 	u32 maxtrans;			/* bytes per transaction */
 	u32 jib_blk;			/* the journal info block */
-	bool jib_reported;
-	bool alloc_reported;
-	u32 ncommit;
 	u32 seq;
 	void *bounce;			/* JNL_IO_CHUNK bytes */
 	void *vh_last;			/* the volume header as last committed */
@@ -408,9 +405,8 @@ int hfsplus_journal_open(struct super_block *sb)
 	size = get_unaligned_be64(buf + 44);
 	need_init = flags & JIB_NEED_INIT;
 	if (!(flags & JIB_IN_FS) || (flags & JIB_OTHER_DEV)) {
-		pr_warn("journal: the journal is not inside the volume (info block %u: flags %#x)\n",
+		pr_warn("journal: the journal is not inside the volume (info block %u, flags %#x)\n",
 			jib_blk, flags);
-		pr_warn("journal: info block starts %*ph\n", 48, buf);
 		err = -EOPNOTSUPP;
 		goto fail;
 	}
@@ -559,24 +555,25 @@ void hfsplus_journal_claim_blocks(struct super_block *sb)
 	n = hfsplus_block_mark_used(sb, first, last - first);
 	if (n < 0)
 		pr_warn("journal: cannot claim the journal blocks (%d)\n", n);
-	pr_err("journal: blocks %u-%u: %d newly marked used\n", first, last - 1, n);
+	if (n > 0)
+		pr_info("journal: marked %d journal blocks as used\n", n);
 }
 
-/* Diagnostic: a file must never be given (or free) the journal's blocks. */
-void hfsplus_journal_note_alloc(struct super_block *sb, u32 start, u32 len, bool freed)
+/*
+ * The journal's own files (.journal_info_block and .journal, made by mkfs):
+ * deleting, truncating or renaming them would free the journal's blocks.
+ */
+bool hfsplus_journal_owns(struct inode *inode)
 {
-	struct hfsplus_jnl *j = HFSPLUS_SB(sb)->jnl;
-	u32 jend;
+	struct hfsplus_sb_info *sbi = HFSPLUS_SB(inode->i_sb);
+	struct hfsplus_jnl *j = sbi->jnl;
+	u32 start, jend;
 
-	if (!j || !j->jib_blk || j->alloc_reported)
-		return;
-	jend = DIV_ROUND_UP_ULL(j->off + j->size, HFSPLUS_SB(sb)->alloc_blksz);
-	if (start < jend && start + len > j->jib_blk) {
-		j->alloc_reported = true;
-		pr_err("journal: blocks %u+%u %s overlap the journal (%u-%u)\n",
-		       start, len, freed ? "freed" : "allocated", j->jib_blk, jend - 1);
-		dump_stack_lvl(KERN_ERR);
-	}
+	if (!j || !S_ISREG(inode->i_mode))
+		return false;
+	start = be32_to_cpu(HFSPLUS_I(inode)->first_extents[0].start_block);
+	jend = DIV_ROUND_UP_ULL(j->off + j->size, sbi->alloc_blksz);
+	return start >= j->jib_blk && start < jend;
 }
 
 bool hfsplus_journal_usable(struct super_block *sb)
@@ -902,29 +899,6 @@ static int jnl_write_trans(struct super_block *sb, struct jtrans *t)
 	return err;
 }
 
-/* Diagnostic: the journal info block must stay what mkfs made it. */
-static void jnl_check_jib(struct super_block *sb, struct hfsplus_jnl *j)
-{
-	struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
-	u32 io = max_t(u32, 512, bdev_logical_block_size(sb->s_bdev));
-	u8 *b;
-
-	if (j->jib_reported)
-		return;
-	b = kmalloc(io, GFP_NOFS);
-	if (!b)
-		return;
-	if (!bdev_rw_virt(sb->s_bdev, sbi->part_start +
-			  (((u64)j->jib_blk << sbi->alloc_blksz_shift) >> 9),
-			  b, io, REQ_OP_READ) &&
-	    get_unaligned_be32(b) > 7) {
-		j->jib_reported = true;
-		pr_err("journal: info block %u overwritten after %u commits: %*ph\n",
-		       j->jib_blk, j->ncommit, 16, b);
-	}
-	kfree(b);
-}
-
 /*
  * Write the dirty metadata and the volume header through the journal.
  * Called from sync_fs, fsync, the delayed sync and unmount.
@@ -1064,8 +1038,6 @@ int hfsplus_journal_commit(struct super_block *sb)
 				err = e2;
 		}
 		jt_free(&t);
-		j->ncommit++;
-		jnl_check_jib(sb, j);
 		if (!full)
 			break;
 	}

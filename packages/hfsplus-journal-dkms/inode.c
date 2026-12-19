@@ -260,6 +260,8 @@ static int hfsplus_setattr(struct mnt_idmap *idmap,
 	if (error)
 		return error;
 
+	if ((attr->ia_valid & ATTR_SIZE) && hfsplus_journal_owns(inode))
+		return -EPERM;
 	if ((attr->ia_valid & ATTR_SIZE) &&
 	    attr->ia_size != i_size_read(inode)) {
 		inode_dio_wait(inode);

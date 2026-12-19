@@ -885,7 +885,7 @@ install)
 		exit 1
 	fi
 	[ "${SMOKE_FILESYSTEM:-}" != hfsplus ] ||
-	    { grep -a 'hfsplus: ' "$tmp/install.log" | head -n 12; grep -a -A30 'overlap the journal' "$tmp/install.log" | cut -c1-200; } | head -n 60 | sed 's/^/smoke-qemu.sh: installer kernel: /' >&2 || :
+	    grep -a 'hfsplus: ' "$tmp/install.log" | head -n 12 | sed 's/^/smoke-qemu.sh: installer kernel: /' >&2 || :
 	# Processes the installer had to stop to release the pool (none, as a
 	# rule): reported, to find what starts them.
 	grep -a 'Stopping a process left in the target' "$tmp/install.log" |
@@ -1007,7 +1007,6 @@ install)
 		{ [ -z "$fsck_bad" ] && printf '%s\n' "$out" | grep -q 'Checking volume information' &&
 		    printf '%s\n' "$out" | grep -q 'Volume header needs minor repair' &&
 		    printf '%s\n' "$out" | grep -q '^rc=8$'; } || {
-			guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); dd if="$p" bs=512 skip=2 count=1 2>/dev/null | od -Ax -tx1 | head -n 24; echo backup; n=$(blockdev --getsz "$p"); dd if="$p" bs=512 skip=$((n-2)) count=1 2>/dev/null | od -Ax -tx1 | head -n 24; fsck.hfsplus -fnd "$p" 2>&1 | head -n 80' | sed 's/^/smoke-qemu.sh: vh: /' >&2
 			echo "smoke-qemu.sh: fsck.hfsplus found problems on the journaled volume" >&2
 			exit 1
 		}
