@@ -25,9 +25,22 @@ Not released yet.  Experimental work; nothing here has shipped.
   and their ZFS install are unchanged; `voltos-install` takes
   `FILESYSTEM=hfsplus` (or `voltos.autoinstall.filesystem=hfsplus`), and the
   flavor makes it the default. The volume is case-sensitive HFS+ (HFSX).
-  **Journaling:** Linux cannot write an HFS+ journal (its driver mounts a
+  **True journaling (`hfsplus-journal-dkms`):** the flavor installs a DKMS
+  build of Linux's `hfsplus` driver, with journal replay on mount and
+  write-ahead logging in Apple's journal format (TN1150), and the installer
+  formats the root with `mkfs.hfsplus -J` straight onto a partition (no ZFS
+  volume). Only metadata is journaled (as on macOS), and a crash is repaired
+  by replaying the journal at the next mount. Limits: file data is not
+  journaled; metadata in overflow extents, HFS wrapper volumes and journals
+  on another device are not supported (the module then refuses to journal and
+  mounts read-only); a commit is capped at 4 MiB or half the journal, and a larger one is split into several transactions (the volume header goes in the last, so a crash between them leaves a consistent but older header). It is experimental
+  and runs only on this flavor's kernel build. CI crashes the guest after a
+  journal commit and checks the replay and `fsck.hfsplus`.
+  **Fallback layout:** where the module is not available, the installer
+  uses the zvol layout described next. Linux's own driver cannot write an
+  HFS+ journal (it mounts a
   journaled volume read-only, and the 2014 replay patches were never merged),
-  so the HFS+ volume lives inside a ZFS volume (a zvol, `zroot/hfsroot`,
+  so the HFS+ volume then lives inside a ZFS volume (a zvol, `zroot/hfsroot`,
   `sync=always`, 80% of the pool, sparse; when the pool fills up, HFS+ sees write errors). ZFS makes acknowledged writes
   durable and keeps them in order, and checksums them, which removes torn
   writes and losses from a disk cache. HFS+ itself still has no journal, so a
@@ -46,7 +59,7 @@ Not released yet.  Experimental work; nothing here has shipped.
     root file system.
   - **No POSIX ACLs and no copied extended attributes.** The driver keeps
     only the `user.`, `trusted.`, `security.` and `osx.` namespaces and
-    fails listing them on some files, so installation copies none: file
+    fails listing them on some files, so the copy step (rsync) copies none (`unsquashfs` may still write some): file
     capabilities are not set (`ping` works through `ping_group_range`).
   - **Dates stop in February 2040** (HFS+ keeps 32-bit seconds since 1904),
     names are stored decomposed Unicode, and the driver is far less used

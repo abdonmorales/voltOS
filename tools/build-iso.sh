@@ -70,9 +70,11 @@ fi
 
 if [ "$flavor" = hfsplus ]; then
 	[ "$carch" = x86_64 ] || { echo "build-iso.sh: the hfsplus flavor is x86_64 only" >&2; exit 1; }
-	sed -i -e '/^\(voltos-zfs-snapshots\|voltos-secureboot\)$/d' \
+	sed -i -e '/^\(zfs-dkms\|voltos-zfs-snapshots\|voltos-secureboot\)$/d' \
 	    -e '/^# --- ZFS /c # --- HFS+ (experimental flavor; on a ZFS volume) ---\nhfsprogs' \
 	    "$profile/packages.x86_64"
+	# The journaling hfsplus module (replaces the kernel's) in place of OpenZFS.
+	sed -i 's/^hfsprogs$/hfsprogs\nhfsplus-journal-dkms/' "$profile/packages.x86_64"
 	grep -q '^hfsprogs$' "$profile/packages.x86_64" ||
 	    { echo "build-iso.sh: hfsprogs did not make it into the package list" >&2; exit 1; }
 	# The installer's default file system (voltos-install) and the name.

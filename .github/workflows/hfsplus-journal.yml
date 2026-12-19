@@ -1,0 +1,48 @@
+name: hfsplus-journal module
+
+# Builds the journaling hfsplus module (packages/hfsplus-journal-dkms)
+# against Arch's current linux-lts: fast feedback, before the full ISO build.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packages/hfsplus-journal-dkms/**'
+      - '.github/workflows/hfsplus-journal.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install the kernel headers and a compiler
+        run: pacman -Syu --noconfirm --needed base-devel git linux-lts-headers dkms kmod
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build hfsplus.ko against linux-lts
+        run: |
+          kver=$(ls /usr/lib/modules | grep -- -lts | sort -V | tail -n 1)
+          echo "Building for $kver"
+          cp -a packages/hfsplus-journal-dkms "$RUNNER_TEMP/build"
+          make -C "/usr/lib/modules/$kver/build" M="$RUNNER_TEMP/build" modules
+          modinfo "$RUNNER_TEMP/build/hfsplus.ko" | grep -E 'filename|license|parm'
+
+      - name: Build through DKMS, as the ISO does
+        run: |
+          kver=$(ls /usr/lib/modules | grep -- -lts | sort -V | tail -n 1)
+          install -d /usr/src/hfsplus-journal-6.18.voltos1
+          cp -a packages/hfsplus-journal-dkms/. /usr/src/hfsplus-journal-6.18.voltos1/
+          dkms install --no-depmod -m hfsplus-journal -v 6.18.voltos1 -k "$kver"
+          dkms status
+
+      - name: Build as the pacman DKMS hook does (name-version from the directory)
+        run: |
+          kver=$(ls /usr/lib/modules | grep -- -lts | sort -V | tail -n 1)
+          dkms remove -m hfsplus-journal -v 6.18.voltos1 --all
+          dkms install --no-depmod hfsplus-journal/6.18.voltos1 -k "$kver"
