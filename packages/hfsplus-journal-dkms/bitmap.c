@@ -156,6 +156,7 @@ done:
 	sbi->free_blocks -= *max;
 	hfsplus_mark_mdb_dirty(sb);
 	hfs_dbg("start %u, max %u\n", start, *max);
+	hfsplus_journal_note_alloc(sb, start, *max, false);
 out:
 	mutex_unlock(&sbi->alloc_mutex);
 	return start;
@@ -232,6 +233,7 @@ done:
 out:
 	set_page_dirty(page);
 	kunmap_local(pptr);
+	hfsplus_journal_note_alloc(sb, offset, len, true);
 	sbi->free_blocks += len;
 	hfsplus_mark_mdb_dirty(sb);
 	mutex_unlock(&sbi->alloc_mutex);

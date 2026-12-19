@@ -356,6 +356,7 @@ int hfsplus_block_allocate(struct super_block *sb, u32 size, u32 offset,
 int hfsplus_block_free(struct super_block *sb, u32 offset, u32 count);
 int hfsplus_block_mark_used(struct super_block *sb, u32 offset, u32 count);
 void hfsplus_journal_claim_blocks(struct super_block *sb);
+void hfsplus_journal_note_alloc(struct super_block *sb, u32 start, u32 len, bool freed);
 
 /* btree.c */
 u32 hfsplus_calc_btree_clump_size(u32 block_size, u32 node_size, u64 sectors,
