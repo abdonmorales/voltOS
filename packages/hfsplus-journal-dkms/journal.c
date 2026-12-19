@@ -575,7 +575,7 @@ void hfsplus_journal_note_alloc(struct super_block *sb, u32 start, u32 len, bool
 		j->alloc_reported = true;
 		pr_err("journal: blocks %u+%u %s overlap the journal (%u-%u)\n",
 		       start, len, freed ? "freed" : "allocated", j->jib_blk, jend - 1);
-		dump_stack();
+		dump_stack_lvl(KERN_ERR);
 	}
 }
 
