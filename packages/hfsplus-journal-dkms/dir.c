@@ -366,6 +366,11 @@ static int hfsplus_unlink(struct inode *dir, struct dentry *dentry)
 
 	if (HFSPLUS_IS_RSRC(inode))
 		return -EPERM;
+	/* The journal's own files: deleting them frees the journal's blocks. */
+	if (sbi->jnl && dir->i_ino == HFSPLUS_ROOT_CNID &&
+	    (!strcmp(dentry->d_name.name, ".journal") ||
+	     !strcmp(dentry->d_name.name, ".journal_info_block")))
+		return -EPERM;
 
 	mutex_lock(&sbi->vh_mutex);
 	cnid = (u32)(unsigned long)dentry->d_fsdata;

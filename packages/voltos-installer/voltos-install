@@ -458,6 +458,7 @@ copy_system()
 	    --exclude='/run/*' --exclude='/tmp/*' --exclude='/mnt/*' \
 	    --exclude='/var/tmp/*' --exclude='/var/cache/pacman/pkg/*' \
 	    --exclude='/var/log/*' --exclude='/home/*' \
+	    --exclude='/.journal' --exclude='/.journal_info_block' \
 	    "$LIVE_ROOT"/ "$TARGET"/
 	# What rsync leaves out, the image may hold (logs from building it).
 	find "$TARGET/var/log" "$TARGET/var/cache/pacman/pkg" "$TARGET/var/tmp" \
