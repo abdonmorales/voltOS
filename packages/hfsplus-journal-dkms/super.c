@@ -365,6 +365,20 @@ static int hfsplus_reconfigure(struct fs_context *fc)
 	sync_filesystem(sb);
 	if ((bool)(fc->sb_flags & SB_RDONLY) == sb_rdonly(sb))
 		return 0;
+	if ((fc->sb_flags & SB_RDONLY) && HFSPLUS_SB(sb)->jnl) {
+		/*
+		 * Going read-only (systemd does this to the root file system
+		 * at shutdown, and never unmounts it): leave the volume marked
+		 * clean, through the journal.
+		 */
+		struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
+		struct hfsplus_vh *vhdr = sbi->s_vhdr;
+
+		vhdr->modify_date = hfsp_now2mt();
+		vhdr->attributes |= cpu_to_be32(HFSPLUS_VOL_UNMNT);
+		vhdr->attributes &= cpu_to_be32(~HFSPLUS_VOL_INCNSTNT);
+		return hfsplus_journal_commit(sb);
+	}
 	if (!(fc->sb_flags & SB_RDONLY)) {
 		struct hfsplus_sb_info *sbi = HFSPLUS_SB(sb);
 		struct hfsplus_vh *vhdr = sbi->s_vhdr;
