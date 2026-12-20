@@ -5,7 +5,7 @@
 
 pkgname=hfsprogs
 pkgver=540.1.linux3
-pkgrel=1
+pkgrel=2
 pkgdesc="Create and check Apple HFS+ file systems (mkfs.hfsplus, fsck.hfsplus)"
 arch=('x86_64' 'aarch64')
 url="https://src.fedoraproject.org/rpms/hfsplus-tools"
@@ -18,13 +18,17 @@ source=("https://src.fedoraproject.org/repo/pkgs/hfsplus-tools/diskdev_cmds-${pk
         "https://src.fedoraproject.org/rpms/hfsplus-tools/raw/rawhide/f/hfsplus-tools-learn-to-stdarg.patch"
         "https://src.fedoraproject.org/rpms/hfsplus-tools/raw/rawhide/f/apsl-2.0.txt"
         "https://src.fedoraproject.org/rpms/hfsplus-tools/raw/rawhide/f/hfsplus-tools-sysctl.patch"
-        "ldflags_relro.patch")
+        "ldflags_relro.patch"
+        "journal-info-block-release.patch"
+        "hfsx-root-folder-count.patch")
 sha256sums=('b01b203a97f9a3bf36a027c13ddfc59292730552e62722d690d33bd5c24f5497'
             'd78d883f9b485e58d40820595000a8c20ec12f4aff6ca424368b5d1c04b2fe5e'
             'fb6556be9af656f7a83841db6de92482c697a9d706145d4c6041b5e284bd2820'
             'e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b'
             '2ab3de8bb2d4e18dbda89590e32f0fbdbeb4541875ff5726d68cdc5ba25235b6'
-            '1bc2a40c66c244f6273b3d102d00bbcf16bbbfc1c6dc4e33f3cc890349bb20f4')
+            '1bc2a40c66c244f6273b3d102d00bbcf16bbbfc1c6dc4e33f3cc890349bb20f4'
+            'dc4edce038598c92e074de874a31ad299ad4f93dc5ea381844f10df7e517a91b'
+            'ee47c7f325f33157671c9f5ea7ecd12044780408ac8e9408c3f13b402dc3331c')
 
 prepare() {
   cd "diskdev_cmds-${pkgver}"
@@ -32,11 +36,31 @@ prepare() {
   patch -p1 -i "${srcdir}/hfsplus-tools-learn-to-stdarg.patch"
   patch -p0 -i "${srcdir}/ldflags_relro.patch"
   patch -p1 -i "${srcdir}/hfsplus-tools-sysctl.patch"
+  patch -p1 -i "${srcdir}/journal-info-block-release.patch"
+  patch -p1 -i "${srcdir}/hfsx-root-folder-count.patch"
 }
 
 build() {
   cd "diskdev_cmds-${pkgver}"
+  # fsck_hfs reads one buffer through several struct types (the volume
+  # header is both an HFSMasterDirectoryBlock and an HFSPlusVolumeHeader,
+  # byte-swapped in place).  Built with -O2, LTO and strict aliasing, it
+  # takes a valid header for an invalid one while checking the journal
+  # (and, before journal-info-block-release.patch, kept the header buffer,
+  # so the final check reported "Volume header needs minor repair" on
+  # clean volumes).
+  CFLAGS+=" -fno-strict-aliasing"
   make -f Makefile
+}
+
+check() {
+  # A new journaled, case-sensitive volume must check clean.
+  cd "diskdev_cmds-${pkgver}"
+  rm -f check.img
+  truncate -s 256M check.img
+  newfs_hfs.tproj/newfs_hfs -J -s -v check check.img
+  fsck_hfs.tproj/fsck_hfs -fn check.img
+  rm -f check.img
 }
 
 package() {

@@ -1,0 +1,23 @@
+GetJournalInfoBlock() returned on its error paths without releasing the
+volume header block it holds.  The cache then refuses every later read
+of the header with EDEADLK, and the final check reports "Volume header
+needs minor repair (1, 0)" on a volume whose header is fine.
+
+--- a/fsck_hfs.tproj/dfalib/SVerify1.c
++++ b/fsck_hfs.tproj/dfalib/SVerify1.c
+@@ -237,10 +237,15 @@
+ 
+ 	if (vhp == NULL) {
+ 		result = paramErr;
++		(void)ReleaseVolumeBlock(vcb, &block, rbOptions);
+ 		goto out;
+ 	}
+ 	if ((err = ValidVolumeHeader(vhp)) != noErr) {
+ 		result = err;
++		/* IsJournalEmpty() then calls the journal empty; say why. */
++		if (debug)
++			plog("%s: invalid volume header (%d)\n", __FUNCTION__, err);
++		(void)ReleaseVolumeBlock(vcb, &block, rbOptions);
+ 		goto out;
+ 	}
+ 

@@ -1,0 +1,21 @@
+Set kHFSHasFolderCountMask on the root folder of a case-sensitive (HFSX)
+volume, as Apple's newfs_hfs does.  The Linux port disabled it, which
+leaves the root without a folder count; fsck.hfsplus then reports
+"HasFolderCount flag needs to be set (id = 2)" on every new volume.
+Linux's hfsplus driver keeps the count up to date for such folders.
+
+--- a/newfs_hfs.tproj/makehfs.c
++++ b/newfs_hfs.tproj/makehfs.c
+@@ -1092,12 +1092,9 @@
+ 	cdp = (HFSPlusCatalogFolder *)((UInt8 *)buffer + offset);
+ 	cdp->recordType		= SWAP_BE16 (kHFSPlusFolderRecord);
+ 	/* folder count is only supported on HFSX volumes */
+-#if !LINUX
+-	// FIXME
+ 	if (dp->flags & kMakeCaseSensitive) {
+ 		cdp->flags 		= SWAP_BE16 (kHFSHasFolderCountMask);
+ 	}
+-#endif
+ 	cdp->valence        = SWAP_BE32 (dp->journaledHFS ? 2 : 0);
+ 	cdp->folderID		= SWAP_BE32 (kHFSRootFolderID);
+ 	cdp->createDate		= SWAP_BE32 (dp->createDate);
