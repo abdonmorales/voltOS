@@ -107,6 +107,23 @@ done < <(find "$tmp/esp" \( -name 'vmlinuz-*' -o -name 'memtest86x64.efi' \) -pr
 
 # The certificate users enroll with MokManager.
 openssl x509 -in "$cert" -outform DER -out "$tmp/esp/VOLTOS-SECUREBOOT.cer"
+# Instructions next to the certificate, for whoever lands in MokManager.
+cat >"$tmp/esp/VOLTOS-SECUREBOOT-README.txt" <<'TXT'
+VoltOS and UEFI Secure Boot
+
+If this screen came up in a blue "Perform MOK management" menu, that is
+expected the first time this medium boots with Secure Boot on. Do this once:
+
+  1. Choose "Enroll key from disk".
+  2. Choose the disk named ARCHISO_EFI (the VoltOS medium).
+  3. Choose VOLTOS-SECUREBOOT.cer.
+  4. Choose "Continue", then "Yes" to enroll, then "Reboot".
+
+After the reboot this medium, and later VoltOS releases signed with the same
+key, start normally. To skip this, turn Secure Boot off in the firmware
+settings. Details: ROADMAP.md and README.md ("Secure Boot for the live ISO")
+at https://github.com/abdonmorales/voltOS
+TXT
 
 # --- rebuild the FAT image (a little larger) and the ISO ----------------------
 # (-changes_pending yes: some xorriso versions, Ubuntu 24.04's 1.5.6 among
