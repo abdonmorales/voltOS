@@ -27,7 +27,7 @@ sha256sums=('b01b203a97f9a3bf36a027c13ddfc59292730552e62722d690d33bd5c24f5497'
             'e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b'
             '2ab3de8bb2d4e18dbda89590e32f0fbdbeb4541875ff5726d68cdc5ba25235b6'
             '1bc2a40c66c244f6273b3d102d00bbcf16bbbfc1c6dc4e33f3cc890349bb20f4'
-            '8e80df84f47bc7dae03158d80d4dfa6eee1671a26d22bfd782c3aa0819262f92'
+            'dc4edce038598c92e074de874a31ad299ad4f93dc5ea381844f10df7e517a91b'
             'ee47c7f325f33157671c9f5ea7ecd12044780408ac8e9408c3f13b402dc3331c')
 
 prepare() {
@@ -45,9 +45,10 @@ build() {
   # fsck_hfs reads one buffer through several struct types (the volume
   # header is both an HFSMasterDirectoryBlock and an HFSPlusVolumeHeader,
   # byte-swapped in place).  Built with -O2, LTO and strict aliasing, it
-  # takes a valid header for an invalid one while checking the journal,
-  # keeps the header buffer, and then reports "Volume header needs minor
-  # repair" on clean volumes.
+  # takes a valid header for an invalid one while checking the journal
+  # (and, before journal-info-block-release.patch, kept the header buffer,
+  # so the final check reported "Volume header needs minor repair" on
+  # clean volumes).
   CFLAGS+=" -fno-strict-aliasing"
   make -f Makefile
 }

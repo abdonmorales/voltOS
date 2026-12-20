@@ -37,10 +37,11 @@ Not released yet.  Experimental work; nothing here has shipped.
   and runs only on this flavor's kernel build. CI crashes the guest after a
   journal commit and checks the replay and that `fsck.hfsplus` finds nothing.
   **hfsprogs 540.1.linux3-2:** `fsck.hfsplus` no longer reports "Volume
-  header needs minor repair" on clean volumes (a strict-aliasing miscompile
-  made it hold on to the volume header while checking the journal; it is now
-  built with `-fno-strict-aliasing` and releases the header on every path).
-  That miscompile also skipped the HFSX folder-count check, which hid a
+  header needs minor repair" on clean volumes (a strict-aliasing bug, exposed
+  by `-O2` and LTO, made it hold on to the volume header while checking the
+  journal; it is now built with `-fno-strict-aliasing` and releases the
+  header on every path). The same bug made `fsck.hfsplus -n` on journaled
+  volumes skip the HFSX folder-count check, which hid a
   `mkfs.hfsplus -s` bug, also fixed: the root folder now gets its folder
   count, as on macOS. A volume made with the earlier `mkfs.hfsplus` lacks it;
   `fsck.hfsplus -fy` on the unmounted volume adds it.

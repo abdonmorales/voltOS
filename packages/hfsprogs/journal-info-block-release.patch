@@ -5,7 +5,7 @@ needs minor repair (1, 0)" on a volume whose header is fine.
 
 --- a/fsck_hfs.tproj/dfalib/SVerify1.c
 +++ b/fsck_hfs.tproj/dfalib/SVerify1.c
-@@ -237,10 +237,12 @@
+@@ -237,10 +237,15 @@
  
  	if (vhp == NULL) {
  		result = paramErr;
@@ -14,6 +14,9 @@ needs minor repair (1, 0)" on a volume whose header is fine.
  	}
  	if ((err = ValidVolumeHeader(vhp)) != noErr) {
  		result = err;
++		/* IsJournalEmpty() then calls the journal empty; say why. */
++		if (debug)
++			plog("%s: invalid volume header (%d)\n", __FUNCTION__, err);
 +		(void)ReleaseVolumeBlock(vcb, &block, rbOptions);
  		goto out;
  	}
