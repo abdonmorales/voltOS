@@ -375,9 +375,19 @@ that machines trusting the VoltOS key will boot.
 `tools/sign-iso.sh` turns the built ISO's UEFI boot path into
 Microsoft-signed shim (Fedora's build) -> systemd-boot and kernel signed with
 the VoltOS key. On a PC with Secure Boot on, the first boot stops in shim's
-MokManager: choose *Enroll key from disk*, pick `VOLTOS-SECUREBOOT.cer` from
-the medium, confirm, and reboot. After that the medium (and later releases
-signed with the same key) boots normally. Without the secrets the ISO is
+MokManager (a blue "Perform MOK management" menu). This one-time step is
+unavoidable on stock firmware, unless you put the VoltOS key in the firmware's
+own key database or turn Secure Boot off, until a shim carrying the VoltOS key
+is signed by Microsoft:
+
+1. Choose *Enroll key from disk*.
+2. Choose the disk that holds `VOLTOS-SECUREBOOT.cer` (the VoltOS medium).
+3. Choose `VOLTOS-SECUREBOOT.cer`, then *Continue*, *Yes*, *Reboot*.
+
+The medium also carries these steps as `VOLTOS-SECUREBOOT-README.txt`, for
+reading on another computer (MokManager cannot show it). After that the
+medium (and later releases signed with the same key) boots normally. Turning
+Secure Boot off in the firmware settings skips the step. Without the secrets the ISO is
 unsigned and still boots wherever Secure Boot is off. CI boots the signed
 ISO with Secure Boot enforced (`tools/smoke-qemu.sh live-secureboot`).
 

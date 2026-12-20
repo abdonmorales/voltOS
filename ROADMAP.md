@@ -34,7 +34,10 @@ The bar:
    and fixes (issue #4).
 2. **Secure Boot is smooth.** First boot with Secure Boot on does not require
    a hand-enrolment step in MokManager, or the step is unavoidable and clearly
-   documented in the installer (issue #5). Installed-system keys keep working.
+   documented in the README and in `VOLTOS-SECUREBOOT-README.txt` on the
+   medium (issue #5; for 1.0 this is accepted as documentation only, as
+   MokManager cannot show text). Removing the step needs a shim carrying the
+   VoltOS key signed by Microsoft, which is not planned for 1.0. Installed-system keys keep working.
 3. **Upgrades are safe.** `pacman -Syu` from any release since 0.2.0 does not
    leave a system unbootable; the `zfs-dkms` gate and the upgrade tests in CI
    stay green.
