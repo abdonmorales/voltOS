@@ -22,7 +22,9 @@
 # either in the firmware db or enrolled as a Machine Owner Key.  On first
 # boot shim finds no trusted signature for systemd-boot and starts MokManager
 # (EFI/BOOT/mmx64.efi): choose "Enroll key from disk" and pick
-# VOLTOS-SECUREBOOT.cer from the medium.  Machines with Secure Boot off are
+# VOLTOS-SECUREBOOT.cer from the medium (the steps are also written to
+# VOLTOS-SECUREBOOT-README.txt on the medium, for reading on another
+# computer).  Machines with Secure Boot off are
 # unaffected.
 #
 set -euo pipefail
@@ -111,11 +113,11 @@ openssl x509 -in "$cert" -outform DER -out "$tmp/esp/VOLTOS-SECUREBOOT.cer"
 cat >"$tmp/esp/VOLTOS-SECUREBOOT-README.txt" <<'TXT'
 VoltOS and UEFI Secure Boot
 
-If this screen came up in a blue "Perform MOK management" menu, that is
-expected the first time this medium boots with Secure Boot on. Do this once:
+If booting this medium with Secure Boot on sends you to a blue "Perform MOK
+management" menu, that is expected the first time. Do this once:
 
   1. Choose "Enroll key from disk".
-  2. Choose the disk named ARCHISO_EFI (the VoltOS medium).
+  2. Choose the disk that holds VOLTOS-SECUREBOOT.cer (the VoltOS medium).
   3. Choose VOLTOS-SECUREBOOT.cer.
   4. Choose "Continue", then "Yes" to enroll, then "Reboot".
 
@@ -131,6 +133,10 @@ TXT
 kib=$(( $(du -sk "$tmp/esp" | cut -f1) + 16384 ))
 mkfs.fat -C -n ARCHISO_EFI "$tmp/esp.img" "$kib" >/dev/null
 mcopy -s -i "$tmp/esp.img" "$tmp/esp"/* ::/
+for f in VOLTOS-SECUREBOOT.cer VOLTOS-SECUREBOOT-README.txt; do
+	mdir -i "$tmp/esp.img" "::/$f" >/dev/null 2>&1 ||
+	    { echo "sign-iso.sh: $f is missing from the EFI image" >&2; exit 1; }
+done
 
 rm -f "$out"
 xorriso -indev "$in" -outdev "$out" \
