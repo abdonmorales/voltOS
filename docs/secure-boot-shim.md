@@ -1,12 +1,14 @@
-# A Microsoft-signed shim for VoltOS (issue #5)
+# A Microsoft-signed shim for VoltOS (optional future path)
 
-Goal: remove the one-time MokManager step on the live ISO. Today VoltOS boots
-Fedora's Microsoft-signed shim, which only trusts the VoltOS key after the
-person enrols it. A shim built by VoltOS with the VoltOS certificate embedded
-(`VENDOR_CERT`) and signed by Microsoft would trust it at once.
+**Status: not scheduled.** VoltOS keeps the documented one-time MokManager step
+on the live ISO, in 1.0 as before, and no submission to Microsoft is planned.
+This page records what it would take if that changes.
 
-This is a months-long process with steps only Abdon can do. It will not finish
-before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
+The shim would remove the MokManager step. Today VoltOS boots Fedora's
+Microsoft-signed shim, which only trusts the VoltOS key after the person enrols
+it. A shim built by VoltOS with the VoltOS certificate embedded (`VENDOR_CERT`)
+and signed by Microsoft would trust it at once. It is a months-long process
+with steps only the project owner can do.
 
 ## What the process needs (as of the sources below)
 
@@ -62,9 +64,10 @@ before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
 - Name and publish the security contacts.
 - Submit to Microsoft once the review is accepted.
 
-## Alternatives meanwhile
+## Without a Microsoft-signed shim
 
-- Keep the documented one-time MokManager step (on main, shipping in the next release after 0.3.0).
+- The documented one-time MokManager step stays (on main, shipping in the next
+  release after 0.3.0).
 - For people who want no MokManager step on their own machine: enrol the
   VoltOS certificate in the firmware's key database (db) from Setup Mode.
 
