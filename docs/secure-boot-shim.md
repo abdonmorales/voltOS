@@ -21,8 +21,11 @@ before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
    for company-register details and an EV certificate.
 3. **Security contacts** (a primary and a secondary) with PGP keys; reviewers
    check them by encrypted email.
-4. **Signing key protection.** Microsoft asks for the shim's signing key to
-   be in a FIPS 140-2 Level 2 hardware module, and a revocation mechanism.
+4. **Key protection.** Microsoft's page asks for a FIPS 140-2 Level 2 hardware
+   module for the signing key and a revocation mechanism. It is not clear from
+   the page whether this means the EV certificate used for the submission or
+   VoltOS's own key (which signs systemd-boot and the kernel); ask
+   uefisign@microsoft.com before buying hardware.
 5. **Boot chain answers.** VoltOS uses shim, then systemd-boot, then a signed
    `linux-lts`. The review asks: SBAT entries for every binary (VoltOS's own
    appended to the downstream ones), kernel lockdown under Secure Boot, the
@@ -32,7 +35,7 @@ before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
    Since June 27, 2026, new shims are signed only by the Microsoft UEFI CA
    2023. Microsoft may refuse at its discretion.
 
-## What Claude can do now
+## Steps that can be done in the repository
 
 - Build shim from the release tarball in a reproducible `Dockerfile`, with the
   VoltOS certificate embedded, and check it in `tools/` or a separate
@@ -42,7 +45,7 @@ before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
 - Test the result in the CI Secure Boot boot test, using a test key in place
   of Microsoft's signature, to show that no MokManager stop remains.
 
-## What only Abdon can do
+## Maintainer-only steps
 
 - Decide who the submitting organization is (a legal entity) and whether VoltOS
   can have one.
@@ -53,7 +56,7 @@ before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
 
 ## Alternatives meanwhile
 
-- Keep the documented one-time MokManager step (shipped in 0.3.x).
+- Keep the documented one-time MokManager step (on main, shipping in the next release after 0.3.0).
 - For people who want no MokManager step on their own machine: enrol the
   VoltOS certificate in the firmware's key database (db) from Setup Mode.
 
