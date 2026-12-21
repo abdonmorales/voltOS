@@ -26,14 +26,19 @@ before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
    the page whether this means the EV certificate used for the submission or
    VoltOS's own key (which signs systemd-boot and the kernel); ask
    uefisign@microsoft.com before buying hardware.
-5. **Boot chain answers.** VoltOS uses shim, then systemd-boot, then a signed
-   `linux-lts`. The review asks: SBAT entries for every binary (VoltOS's own
+5. **Boot chain answers.** For the live ISO, VoltOS uses shim, then
+   systemd-boot, then a signed `linux-lts`. Installed systems boot a signed
+   ZFSBootMenu instead, and the HFS+ flavor uses systemd-boot; decide whether
+   the review covers them. The review asks: SBAT entries for every binary (VoltOS's own
    appended to the downstream ones), kernel lockdown under Secure Boot, the
    NX bit question, embedded certificates (RSA 4096 or larger), and why an
    existing distribution's shim cannot be reused.
 6. **Microsoft's signing.** After approval, submit the shim to Microsoft.
    Since June 27, 2026, new shims are signed only by the Microsoft UEFI CA
-   2023. Microsoft may refuse at its discretion.
+   2023. Microsoft may refuse at its discretion. A shim signed only by the
+   2023 CA does not boot on firmware whose key database lacks that CA, so older
+   machines may need the existing Fedora-shim path as a fallback. Decide
+   whether VoltOS ships both shims before relying on the new one.
 
 ## Steps that can be done in the repository
 
@@ -42,8 +47,11 @@ before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
   `voltos-shim` repository for the review.
 - Draft the shim-review answers and the SBAT entries for systemd-boot and the
   kernel, and confirm kernel lockdown and the NX setting.
-- Test the result in the CI Secure Boot boot test, using a test key in place
-  of Microsoft's signature, to show that no MokManager stop remains.
+- Test the result in CI with a test certificate authority in place of
+  Microsoft's. `tools/smoke-qemu.sh live-secureboot` today pre-enrols the
+  VoltOS certificate, so it never reaches MokManager; the new test must start
+  from a variable store holding only the test CA and assert that boot reaches
+  the desktop with no MokManager stop.
 
 ## Maintainer-only steps
 
