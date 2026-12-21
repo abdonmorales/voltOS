@@ -1,0 +1,64 @@
+# A Microsoft-signed shim for VoltOS (issue #5)
+
+Goal: remove the one-time MokManager step on the live ISO. Today VoltOS boots
+Fedora's Microsoft-signed shim, which only trusts the VoltOS key after the
+person enrols it. A shim built by VoltOS with the VoltOS certificate embedded
+(`VENDOR_CERT`) and signed by Microsoft would trust it at once.
+
+This is a months-long process with steps only Abdon can do. It will not finish
+before 1.0 (December 31, 2026); 1.0 ships with the documented MokManager step.
+
+## What the process needs (as of the sources below)
+
+1. **A shim review.** Open an issue in [rhboot/shim-review][review] with a
+   tagged repository holding the exact source and patches, a `Dockerfile`
+   that reproduces the `shim.efi` byte for byte, build logs, the SHA256, and
+   answers to the review template. The reviewers state a wait of two to three
+   months. Shim 16.1 or newer, built from the signed release tarball.
+2. **An organization with a verified Microsoft account.** Submissions go
+   through the Windows Hardware Dev Center (Partner Center). The company name
+   must match the one on the EV code-signing certificate. The review also asks
+   for company-register details and an EV certificate.
+3. **Security contacts** (a primary and a secondary) with PGP keys; reviewers
+   check them by encrypted email.
+4. **Signing key protection.** Microsoft asks for the shim's signing key to
+   be in a FIPS 140-2 Level 2 hardware module, and a revocation mechanism.
+5. **Boot chain answers.** VoltOS uses shim, then systemd-boot, then a signed
+   `linux-lts`. The review asks: SBAT entries for every binary (VoltOS's own
+   appended to the downstream ones), kernel lockdown under Secure Boot, the
+   NX bit question, embedded certificates (RSA 4096 or larger), and why an
+   existing distribution's shim cannot be reused.
+6. **Microsoft's signing.** After approval, submit the shim to Microsoft.
+   Since June 27, 2026, new shims are signed only by the Microsoft UEFI CA
+   2023. Microsoft may refuse at its discretion.
+
+## What Claude can do now
+
+- Build shim from the release tarball in a reproducible `Dockerfile`, with the
+  VoltOS certificate embedded, and check it in `tools/` or a separate
+  `voltos-shim` repository for the review.
+- Draft the shim-review answers and the SBAT entries for systemd-boot and the
+  kernel, and confirm kernel lockdown and the NX setting.
+- Test the result in the CI Secure Boot boot test, using a test key in place
+  of Microsoft's signature, to show that no MokManager stop remains.
+
+## What only Abdon can do
+
+- Decide who the submitting organization is (a legal entity) and whether VoltOS
+  can have one.
+- Obtain the EV code-signing certificate and the Partner Center account, and
+  the hardware module for the key.
+- Name and publish the security contacts.
+- Submit to Microsoft once the review is accepted.
+
+## Alternatives meanwhile
+
+- Keep the documented one-time MokManager step (shipped in 0.3.x).
+- For people who want no MokManager step on their own machine: enrol the
+  VoltOS certificate in the firmware's key database (db) from Setup Mode.
+
+Sources: [shim-review][review], [Microsoft's UEFI signing requirements][ms],
+read December 21, 2026.
+
+[review]: https://github.com/rhboot/shim-review
+[ms]: https://techcommunity.microsoft.com/blog/hardwaredevcenter/updated-uefi-signing-requirements/1062916
