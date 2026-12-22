@@ -8,7 +8,7 @@ below 1.0 are pre-releases.
 
 | Release | Target | Notes |
 |---|---|---|
-| 0.3.0 | December 19, 2026 (a 1.0 prerequisite) | Ships what `NEWS.md` lists; tagged once CI on main is green. |
+| 0.3.0 | Released December 20, 2026 | See `NEWS.md`. |
 | 1.0 | **December 31, 2026** | The bar below. |
 | 2.0 | March or April 2027 | Scope to be defined after 1.0. |
 
@@ -16,7 +16,7 @@ below 1.0 are pre-releases.
 
 - **0.2.0** (released): safer updates, verifiable downloads, GNOME 2.32 and
   MATE, printing, science and engineering tool sets.
-- **0.3.0** (next): CI robustness, the SunOS pieces (startup chime, server
+- **0.3.0** (released): CI robustness, the SunOS pieces (startup chime, server
   services, Apple disks, Mac QEMU runner), the `zfs-dkms` release gate and
   installer download retries. See `NEWS.md`.
 
@@ -53,7 +53,7 @@ The bar:
 Anything not done by about December 28 is cut or documented as a known issue
 rather than moving the date.
 
-- 0.3.0 tagged and published (issue #9).
+- 0.3.0 tagged and published (issue #9): done.
 - Issue #4: hardware matrix results, with fixes for what breaks. This needs
   real machines, so it is the item most at risk.
 - Issue #5: the Secure Boot first-boot step removed, simplified or clearly
@@ -66,7 +66,7 @@ rather than moving the date.
 Installed systems need no reinstall between releases.
 
 - **0.2 to 0.3 to 1.0:** run `doas pacman -Syu` and reboot. (0.1 systems
-  should reinstall or first update to 0.2.) Read the
+  should reinstall.) Read the
   "Known issues" of each release in `NEWS.md` first.
 - **x86_64 systems installed before 2026-11-13** have no Arch mirror
   configured; apply the one-line fix in the README's "Updates" section before
