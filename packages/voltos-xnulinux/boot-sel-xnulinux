@@ -1,0 +1,35 @@
+#!/bin/bash
+#
+# ZFSBootMenu boot-sel.d hook in the "VoltOS (xnulinux)" image: add the
+# words in the chosen boot environment's /etc/voltos/xnulinux/boot.conf to its
+# kernel command line, by way of ZFSBootMenu's own command-line override
+# ($BASE/cmdline).  A boot environment without that file boots as usual.
+
+BASE=${BASE:-/zfsbootmenu}
+ZBM_LIB=${ZBM_LIB:-/lib/zfsbootmenu-core.sh}
+
+# Ours from an earlier try in this menu session, not the user's: forget it.
+if [ -f "$BASE/cmdline" ] && cmp -s "$BASE/cmdline" "$BASE/cmdline.voltos-xnulinux"; then
+	rm -f "$BASE/cmdline"
+fi
+rm -f "$BASE/cmdline.voltos-xnulinux"
+
+conf=$ZBM_SELECTED_MOUNTPOINT/etc/voltos/xnulinux/boot.conf
+[ -r "$conf" ] || exit 0
+# Read, not sourced: the file is from the boot environment.
+extra=$(sed -n 's/^KCL="\([A-Za-z0-9_=. -]*\)"$/\1/p' "$conf" | head -n1)
+[ -n "$extra" ] || exit 0
+
+# shellcheck disable=SC1090,SC1091
+for lib in /etc/zfsbootmenu.conf /lib/kmsg-log-lib.sh; do
+	[ ! -r "$lib" ] || source "$lib" >/dev/null 2>&1 || exit 0
+done
+source "$ZBM_LIB" >/dev/null 2>&1 || exit 0
+
+base=$(load_be_cmdline "$ZBM_SELECTED_BE") || exit 0
+{
+	kcl_tokenize <<<"$base" | kcl_suppress mem nokaslr log_buf_len voltos.xnulinux
+	# shellcheck disable=SC2086
+	printf '%s\n' $extra
+} >"$BASE/cmdline.voltos-xnulinux"
+cp "$BASE/cmdline.voltos-xnulinux" "$BASE/cmdline"

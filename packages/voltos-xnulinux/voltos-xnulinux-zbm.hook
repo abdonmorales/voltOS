@@ -1,0 +1,18 @@
+# Rebuild the xnulinux ZFSBootMenu image with the normal one (only when
+# voltos-xnulinux is enabled).
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/modules/*/vmlinuz
+Target = usr/src/zfs-*/dkms.conf
+Target = usr/src/xnulinux-*/dkms.conf
+Target = usr/share/zfsbootmenu/*
+Target = usr/bin/generate-zbm
+Target = usr/lib/voltos/xnulinux/*
+Target = etc/zfsbootmenu/*
+
+[Action]
+Description = Building the xnulinux ZFSBootMenu image...
+When = PostTransaction
+Exec = /usr/bin/voltos-xnulinux update
