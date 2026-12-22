@@ -350,9 +350,10 @@ screens are kept; what is Solaris-specific underneath was replaced:
   (`openoffice-aarch64.yml`); the ISO workflow publishes the result. It
   is installed from the repository, not the ISO, which has no room for it.
 - **Secure Boot.** Installed systems: firmware -> signed ZFSBootMenu ->
-  signed kernel (ZFSBootMenu's locked-down kernel only kexecs kernels signed
-  by a key in the firmware db, so `voltos-secureboot` signs both). Put the
-  firmware in Setup Mode first. The live ISO: see below.
+  signed kernel. The firmware checks ZFSBootMenu, and `voltos-secureboot`
+  signs both, but do not rely on ZFSBootMenu refusing an unsigned kernel:
+  that needs kernel lockdown, which VoltOS does not turn on (the AArch64
+  kernel is built without it). Put the firmware in Setup Mode first. The live ISO: see below.
 - **Unattended installs.** Booting the live medium with
   `voltos.autoinstall=/dev/DISK` installs to that disk without asking, with
   user `volt` / password `volt`. It exists for CI and mass deployment; never

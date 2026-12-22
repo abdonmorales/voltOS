@@ -7,10 +7,11 @@
 #
 # VoltOS boots firmware -> ZFSBootMenu (EFI) -> kernel in the boot
 # environment (kexec).  With Secure Boot on, the firmware only starts a
-# signed ZFSBootMenu, and ZFSBootMenu's locked-down kernel only kexecs
-# kernels signed by a key in the firmware db.  So both the ZFSBootMenu
-# images on the ESP and every /boot/vmlinuz-* are signed with the machine
-# owner's own key (sbctl), and sbctl's pacman hook re-signs them on update.
+# signed ZFSBootMenu.  Both the ZFSBootMenu images on the ESP and every
+# /boot/vmlinuz-* are signed with the machine owner's own key (sbctl), and
+# sbctl's pacman hook re-signs them on update.  ZFSBootMenu refusing an
+# unsigned kernel would need kernel lockdown, which VoltOS does not turn on
+# (the AArch64 kernel is built without it), so do not rely on that.
 #
 # Microsoft's certificates are enrolled alongside the VoltOS key so GPU
 # option ROMs and other operating systems keep working.

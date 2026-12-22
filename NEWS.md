@@ -8,10 +8,31 @@ for `X.Y.Z` below.
 
 ## 1.0.0
 
+Not released yet.  Planned for December 31, 2026.
+
+The first release VoltOS does not call a pre-release.  Since 0.3.0:
+
+- **Secure Boot on the live medium is documented.** The first boot with
+  Secure Boot on still needs one manual step in shim's MokManager; the steps
+  are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
+- **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
+  driver, and `hfsprogs` no longer reports false errors on clean volumes.
+  Details under 0.4.0; the release ISOs still install to ZFS.
+- **Roadmap, upgrade guide and support policy** in `ROADMAP.md`.
 - **xnulinux, experimental** (`xnulinux-dkms`, AArch64 only). Packages the
   sources of [xnulinux](https://github.com/AFK-surf/xnulinux), which runs
   macOS's kernel (XNU) inside Linux, as a DKMS package. Not in the default
   build or on the ISO; boot untested on VoltOS. Design: `docs/xnulinux.md`.
+
+### Known issues
+
+- **Secure Boot does not lock down the running kernel**, on either
+  architecture. The x86_64 `linux-lts` kernel supports lockdown but it is not
+  switched on; the AArch64 kernel is built without it and without module
+  signing. Secure Boot therefore checks what the firmware starts, but on
+  installed systems do not rely on ZFSBootMenu refusing an unsigned kernel.
+- With Secure Boot on, the live medium needs the one-time MokManager step
+  above.
 
 ## 0.4.0
 
