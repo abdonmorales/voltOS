@@ -36,8 +36,10 @@ The bar:
    a hand-enrolment step in MokManager, or the step is unavoidable and clearly
    documented in the README and in `VOLTOS-SECUREBOOT-README.txt` on the
    medium (issue #5; for 1.0 this is accepted as documentation only, as
-   MokManager cannot show text). Removing the step needs a shim carrying the
-   VoltOS key signed by Microsoft, which is not planned for 1.0. Installed-system keys keep working.
+   MokManager cannot show text). Removing the step would need a shim carrying
+   the VoltOS key signed by Microsoft; no submission is scheduled (see
+   `docs/secure-boot-shim.md`, an optional future path). Installed-system keys
+   keep working.
 3. **Upgrades are safe.** `pacman -Syu` from any release since 0.2.0 does not
    leave a system unbootable; the `zfs-dkms` gate and the upgrade tests in CI
    stay green.
