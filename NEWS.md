@@ -21,12 +21,13 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
   `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+
 ### Known issues
 
 - **Secure Boot does not lock down the running kernel**, on either
-  architecture. The x86_64 `linux-lts` kernel, which the installed system boots, supports lockdown but it is not
-  switched on; the AArch64 kernel is built without it and without module
-  signing. Secure Boot therefore checks what the firmware starts, but on
+  architecture. The x86_64 `linux-lts` kernel, which the installed
+  system boots, supports lockdown but it is not switched on; the AArch64
+  kernel is built without it and without module signing. Secure Boot therefore checks what the firmware starts, but on
   installed systems do not rely on ZFSBootMenu refusing an unsigned kernel.
   (On x86_64, ZFSBootMenu is upstream's prebuilt image with its own kernel;
   whether it locks down is untested.)
