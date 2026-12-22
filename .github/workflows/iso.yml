@@ -215,6 +215,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: voltos-xnulinux tests (memory plan and boot hook)
+        run: tools/test-voltos-xnulinux.sh
+
       - name: Create the Arch Linux ARM build root
         run: |
           sudo apt-get update -q
@@ -290,9 +293,6 @@ jobs:
             pacman -Rns --noconfirm voltos-xnulinux xnulinux-dkms
             pacman -Rns --noconfirm zfsbootmenu perl-boolean zfs-dkms zfs-utils \
               linux-lts-headers linux-lts'
-
-      - name: voltos-xnulinux tests (memory plan and boot hook)
-        run: tools/test-voltos-xnulinux.sh
 
       # Hand the package repository to the ISO and publish jobs.
       - name: Upload the package repository

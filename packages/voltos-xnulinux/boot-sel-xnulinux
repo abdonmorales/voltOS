@@ -8,11 +8,15 @@
 BASE=${BASE:-/zfsbootmenu}
 ZBM_LIB=${ZBM_LIB:-/lib/zfsbootmenu-core.sh}
 
-# Ours from an earlier try in this menu session, not the user's: forget it.
-if [ -f "$BASE/cmdline" ] && cmp -s "$BASE/cmdline" "$BASE/cmdline.voltos-xnulinux"; then
-	rm -f "$BASE/cmdline"
+# Ours from an earlier try in this menu session: put back what was there
+# before it (the user's own command line, or nothing).  No cmp: the menu's
+# initramfs does not have it.
+ours=$BASE/cmdline.voltos-xnulinux
+user=$BASE/cmdline.voltos-user
+if [ -f "$BASE/cmdline" ] && [ -f "$ours" ] && [ "$(cat "$BASE/cmdline")" = "$(cat "$ours")" ]; then
+	if [ -f "$user" ]; then mv "$user" "$BASE/cmdline"; else rm -f "$BASE/cmdline"; fi
 fi
-rm -f "$BASE/cmdline.voltos-xnulinux"
+rm -f "$ours" "$user"
 
 conf=$ZBM_SELECTED_MOUNTPOINT/etc/voltos/xnulinux/boot.conf
 [ -r "$conf" ] || exit 0
@@ -31,5 +35,6 @@ base=$(load_be_cmdline "$ZBM_SELECTED_BE") || exit 0
 	kcl_tokenize <<<"$base" | kcl_suppress mem nokaslr log_buf_len voltos.xnulinux
 	# shellcheck disable=SC2086
 	printf '%s\n' $extra
-} >"$BASE/cmdline.voltos-xnulinux"
-cp "$BASE/cmdline.voltos-xnulinux" "$BASE/cmdline"
+} >"$ours"
+[ ! -f "$BASE/cmdline" ] || cp "$BASE/cmdline" "$user"
+cp "$ours" "$BASE/cmdline"

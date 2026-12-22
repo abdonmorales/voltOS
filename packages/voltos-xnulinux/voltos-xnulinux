@@ -107,7 +107,9 @@ kver()
 # EFI/zbm), from the normal image's settings plus the VoltOS boot hook.
 generate()
 {
-	local dir=${1:-$ESP/EFI/zbm} work hooks
+	local dir=${1:-$ESP/EFI/zbm} work hooks cmdline
+	# The normal image's own command line (consoles and the like), if set.
+	cmdline=$(sed -n 's/^  CommandLine: *//p' /etc/zfsbootmenu/config.yaml 2>/dev/null | head -n1) || cmdline=
 	work=$(mktemp -d)
 	# shellcheck disable=SC2064
 	trap "rm -rf '$work'" RETURN
@@ -132,12 +134,17 @@ EFI:
   Versions: false
   Enabled: true
 Kernel:
-  CommandLine: ro quiet loglevel=0 voltos.xnulinux_menu
+  CommandLine: ${cmdline:-ro quiet loglevel=0} voltos.xnulinux_menu
   Prefix: $NAME
 YAML
 	generate-zbm --config "$work/config.yaml" \
 	    --kernel /boot/vmlinuz-linux-lts --kver "$(kver)"
 	[ -f "$dir/$NAME.EFI" ] || die "generate-zbm made no $dir/$NAME.EFI"
+	# Secure Boot: sign every time, as a rebuilt image is unsigned.
+	if [ "$dir" = "$ESP/EFI/zbm" ] && command -v sbctl >/dev/null 2>&1 &&
+	    { [ -d /var/lib/sbctl/keys ] || [ -d /usr/share/secureboot/keys ]; }; then
+		sbctl sign --save "$dir/$NAME.EFI"
+	fi
 }
 
 # The firmware boot entry's number, if there is one.
@@ -155,18 +162,19 @@ add_entry()
 	disk=$(lsblk -dno PKNAME "$src")
 	part=$(cat "/sys/class/block/${src##*/}/partition")
 	order=$(efibootmgr | sed -n 's/^BootOrder: //p')
-	efibootmgr -q --create --disk "/dev/$disk" --part "$part" \
+	# --create-only: not in the boot order until it is put last, below.
+	efibootmgr -q --create-only --disk "/dev/$disk" --part "$part" \
 	    --label "$LABEL" --loader "\\EFI\\zbm\\$NAME.EFI"
 	num=$(entry)
 	[ -n "$num" ] || die "the firmware did not keep the new boot entry"
-	# --create puts the entry first: put it last, so the default stays.
+	# Last, so the default stays.
 	efibootmgr -q --bootorder "${order:+$order,}$num"
 }
 
 dkms_modules()
 {
 	local src ver
-	src=$(ls -d /usr/src/xnulinux-* 2>/dev/null | tail -n1)
+	src=$(ls -d /usr/src/xnulinux-* 2>/dev/null | tail -n1) || src=
 	[ -n "$src" ] || die "xnulinux-dkms is not installed"
 	ver=${src#/usr/src/xnulinux-}
 	grep -q installed < <(dkms status "xnulinux/$ver" -k "$(kver)") ||
@@ -192,9 +200,6 @@ BOOT
 	systemctl daemon-reload
 	systemctl enable voltos-xnulinux-fki.service
 	generate
-	if command -v sbctl >/dev/null 2>&1 && { [ -d /var/lib/sbctl/keys ] || [ -d /usr/share/secureboot/keys ]; }; then
-		sbctl sign --save "$IMAGE"
-	fi
 	add_entry
 	echo
 	echo "Added the boot entry \"$LABEL\".  The default entry is unchanged."
