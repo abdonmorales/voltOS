@@ -18,6 +18,7 @@ depends=('bash' 'efibootmgr' 'xnulinux-dkms' 'zfsbootmenu')
 source=('voltos-xnulinux' 'boot-sel-xnulinux' 'voltos-xnulinux-fki.service'
         'voltos-xnulinux-zbm.hook')
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+install=voltos-xnulinux.install
 
 package() {
     install -Dm755 voltos-xnulinux "$pkgdir/usr/bin/voltos-xnulinux"

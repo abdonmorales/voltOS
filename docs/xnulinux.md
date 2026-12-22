@@ -1,6 +1,6 @@
 # xnulinux on VoltOS (1.0, experimental)
 
-Status: design and first packaging. Nothing here is on the ISO, in the default package list or in a release.
+Status: experimental packaging, not yet booted on hardware. Nothing here is on the ISO.
 
 ## What xnulinux is
 
@@ -32,20 +32,37 @@ upstream is tested on Ubuntu's 6.8/HWE kernels, so VoltOS's 6.18 is untested. Ho
 
 Licensing mirrors what VoltOS already does with `zfs-dkms`: ship sources, build on the host, never ship `xnu.ko` prebuilt.
 
-## Integration plan
+## What VoltOS ships
 
-1. **Package `xnulinux-dkms`** (this change): `fki.ko` and `xnu.ko` as one DKMS tree pinned to an upstream commit,
-   AArch64 only, no autoinstall (unlike `zfs-dkms`), modules loaded by the boot script rather than `modprobe`, not in `tools/build-packages.sh`'s default order.
-2. **Host prep** (`voltos-xnulinux`, next): a script that checks the requirements above, writes the carve-out into the
-   ZFSBootMenu command line (`org.zfsbootmenu:commandline`) rather than a bootloader file, and installs
-   `xnulinux.service`/`/etc/xnulinux.conf` as upstream does. The Apple kernel collection is linked on the user's machine by
-   upstream's `scripts/apple-kc/link.sh`, which fetches Apple's kernelcache itself; VoltOS never ships or mirrors it.
-   Carve-out values are computed per host from its RAM layout, not copied.
-3. **Kernel kit**: decide whether VoltOS builds upstream's `apple-kc-kit` itself (needs a Darwin toolchain) or consumes
-   upstream's release tarball with a checksum. Recommend consuming the release (pinned sha256).
-4. **Smoke test**: planned: build the DKMS modules in the AArch64 CI job (not wired up yet) and run upstream's user-space tests. Booting XNU
-   needs PAC hardware at EL1 and the carve-out; QEMU TCG cannot do it, so booting stays a manual/hardware check.
-5. **Display/GPU**: start with CPU rendering (`GPU=off`); the DRM bridge needs virglrenderer/Venus and can follow.
+Two opt-in AArch64 packages in the `[voltos]` repository. Neither is on the ISO.
+
+- **`xnulinux-dkms`**: `fki.ko` and `xnu.ko` as one DKMS tree pinned to an upstream commit.
+- **`voltos-xnulinux`**: host preparation.
+
+```
+doas pacman -S voltos-xnulinux
+doas voltos-xnulinux check      # is this machine suitable, and what gets reserved
+doas voltos-xnulinux enable
+doas voltos-xnulinux next && doas reboot
+```
+
+`enable` adds a firmware boot entry, **VoltOS (xnulinux)**, last in the boot order. It starts a second ZFSBootMenu image
+whose boot hook adds the memory reservation to the chosen boot environment's kernel command line. Boot environments and
+rollback work as usual, and the normal entry is unchanged. `fki.ko` is loaded only in such a boot
+(`voltos-xnulinux-fki.service`). `voltos-xnulinux disable` removes all of it.
+
+The reservation is 8156 MiB at the top of the largest RAM range, 1 GiB below its end, computed from `/proc/iomem`. For a
+16 GB VM it gives upstream's own values (`mem=7168M`, `carve_base=0x200000000`).
+
+## Running the hosted system
+
+VoltOS stops at the prepared host. Building the kernel collection, making the disk and starting XNU use upstream's
+scripts from a checkout of xnulinux (PureDarwin: `scripts/mk-puredarwin-disk.sh`, then `scripts/xnulinux-boot.sh`).
+Apple's kernel collection is linked on the user's machine by upstream's `scripts/apple-kc/link.sh`, which fetches Apple's
+kernelcache itself; VoltOS never ships or mirrors it. Start with CPU rendering (`GPU=off`).
+
+CI builds both modules against `linux-lts` and builds the second ZFSBootMenu image. Booting XNU needs PAC hardware at EL1,
+so it stays a manual check.
 
 ## Decisions
 
@@ -60,11 +77,11 @@ Licensing mirrors what VoltOS already does with `zfs-dkms`: ship sources, build 
 The work can't be tested on hardware from the build environment, so 1.0 ships xnulinux as an experimental, opt-in package:
 
 1. By Dec 22: `xnulinux-dkms` merged (reviewed; an AArch64 CI build step added).
-2. By Dec 27: host-prep script and the separate ZFSBootMenu entry (`voltos-xnulinux`), PureDarwin as the default demo.
+2. By Dec 27: `voltos-xnulinux` (host setup and the separate boot entry) and the CI build.
 3. Dec 28-30: boot check in an AArch64 VM on the maintainer's Mac mini (`docs/xnulinux-mac-test.md`); until it runs, the release says "boot untested".
 4. Dec 31: release notes mark it experimental. Anything unfinished moves to 1.1 and does not delay 1.0.
 
 ## Not verified
 
-This was written and packaged without an AArch64 host with PAC at EL1, so the DKMS build against `linux-lts-aarch64`
-and any boot are untested. Upstream's CI builds the modules against Ubuntu's generic arm64 headers.
+No boot has been tried: not the boot entry, the ZFSBootMenu hook on a real menu, the memory reservation across
+ZFSBootMenu's kexec, or XNU itself. `docs/xnulinux-mac-test.md` is the plan for that.

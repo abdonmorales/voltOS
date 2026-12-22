@@ -1,0 +1,4 @@
+# Removing the package takes the boot entry and the memory reservation with it.
+pre_remove() {
+    [ ! -f /etc/voltos/xnulinux/boot.conf ] || voltos-xnulinux disable
+}

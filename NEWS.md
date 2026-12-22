@@ -8,10 +8,11 @@ for `X.Y.Z` below.
 
 ## 1.0.0
 
-- **xnulinux, experimental** (`xnulinux-dkms`, AArch64 only). Packages the
-  sources of [xnulinux](https://github.com/AFK-surf/xnulinux), which runs
-  macOS's kernel (XNU) inside Linux, as a DKMS package. Not in the default
-  build or on the ISO; boot untested on VoltOS. Design: `docs/xnulinux.md`.
+- **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
+  only, opt-in, not on the ISO). Prepares a machine for
+  [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
+  (XNU) inside Linux: DKMS modules, the memory reservation and a separate
+  "VoltOS (xnulinux)" boot entry. Boot untested. See `docs/xnulinux.md`.
 
 ## 0.4.0
 

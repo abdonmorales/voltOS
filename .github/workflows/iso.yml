@@ -270,9 +270,29 @@ jobs:
             mkdir -p /boot/efi/EFI/zbm
             /usr/lib/voltos/voltos-zbm-generate
             ls -l /boot/efi/EFI/zbm /boot/efi/EFI/BOOT
+            # xnulinux (experimental): fki.ko and xnu.ko must build against
+            # linux-lts with DKMS, and the second ZFSBootMenu image must
+            # carry the VoltOS boot hook.  Booting XNU needs real hardware.
+            pacman -U --noconfirm xnulinux-dkms-*.pkg.tar.zst voltos-xnulinux-*.pkg.tar.zst
+            kver=$(basename "$(dirname "$(grep -lx linux-lts /usr/lib/modules/*/pkgbase)")")
+            ver=$(ls -d /usr/src/xnulinux-* | sed s,/usr/src/xnulinux-,,)
+            dkms install "xnulinux/$ver" -k "$kver" --force || {
+              cat /var/lib/dkms/xnulinux/$ver/build/make.log; exit 1; }
+            test "$(modinfo -k "$kver" -F license fki)" = GPL
+            test "$(modinfo -k "$kver" -F license xnu)" = Proprietary
+            voltos-xnulinux generate /tmp/xnu-zbm
+            objcopy -O binary --only-section=.initrd /tmp/xnu-zbm/voltos-xnulinux.EFI /tmp/xnu-initrd
+            grep -q libexec/hooks/boot-sel.d/90-voltos-xnulinux < <(lsinitcpio /tmp/xnu-initrd)
+            objcopy -O binary --only-section=.cmdline /tmp/xnu-zbm/voltos-xnulinux.EFI /tmp/xnu-cmdline
+            grep -q voltos.xnulinux_menu /tmp/xnu-cmdline
+            rm -rf /tmp/xnu-zbm /tmp/xnu-initrd /tmp/xnu-cmdline
             umount /boot/efi
+            pacman -Rns --noconfirm voltos-xnulinux xnulinux-dkms
             pacman -Rns --noconfirm zfsbootmenu perl-boolean zfs-dkms zfs-utils \
               linux-lts-headers linux-lts'
+
+      - name: voltos-xnulinux tests (memory plan and boot hook)
+        run: tools/test-voltos-xnulinux.sh
 
       # Hand the package repository to the ISO and publish jobs.
       - name: Upload the package repository
