@@ -54,7 +54,8 @@ rollback work as usual, and the normal entry is unchanged. `fki.ko` is loaded on
 
 The reservation is 8156 MiB at the top of the largest RAM range, 1 GiB below its end, computed from `/proc/iomem`. For a
 16 GB VM it gives upstream's own values (`mem=7168M`, `carve_base=0x200000000`). The values are fixed at `enable`; run
-`enable` again after the RAM changes. Not checked: whether Secure Boot lockdown loads the locally built modules.
+`enable` again after the RAM changes. The AArch64 kernel has neither lockdown nor
+module signing, so Secure Boot does not block the locally built modules.
 
 ## Running the hosted system
 
