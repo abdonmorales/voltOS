@@ -25,7 +25,8 @@ layout is supported, so a user's macOS disk must match it.
 ## Fit with VoltOS
 
 VoltOS's AArch64 kernel (`linux-lts-aarch64`) config matches what upstream lists: 4 KiB pages, 48-bit VA/PA, pointer
-authentication, CMA, `RANDOMIZE_BASE` off. Not yet checked: stage 1 permission indirection (`TCR2_EL1.PIE`) must be off, and
+authentication, CMA, `RANDOMIZE_BASE` off. `fki.ko` also needs `ZONE_DEVICE` (with memory hotplug), which the VoltOS
+kernel enables from `6.18.60-4`. Not yet checked: stage 1 permission indirection (`TCR2_EL1.PIE`) must be off, and
 upstream is tested on Ubuntu's 6.8/HWE kernels, so VoltOS's 6.18 is untested. Host conditions: Linux at EL1 (not a VHE bare-metal kernel;
 `kvm-arm.mode=nvhe` on a DGX Spark), a PAC-capable CPU, and 16 GB RAM with 8 GB carved out via `mem=`, `carve_base`,
 `carve_mb` on the kernel command line. x86_64 VoltOS cannot run it (XNU here is arm64 only).

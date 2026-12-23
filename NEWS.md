@@ -12,7 +12,8 @@ for `X.Y.Z` below.
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
   (XNU) inside Linux: DKMS modules, the memory reservation and a separate
-  "VoltOS (xnulinux)" boot entry. Boot untested. See `docs/xnulinux.md`.
+  "VoltOS (xnulinux)" boot entry. The AArch64 kernel now has `ZONE_DEVICE`.
+  Boot untested. See `docs/xnulinux.md`.
 
 ## 0.4.0
 

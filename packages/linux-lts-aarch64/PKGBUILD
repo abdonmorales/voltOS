@@ -15,7 +15,7 @@ pkgbase=linux-lts
 pkgname=(linux-lts linux-lts-headers)
 _srcname=linux-6.18
 pkgver=6.18.60
-pkgrel=3
+pkgrel=4
 pkgdesc="The LTS Linux kernel and modules (VoltOS, AArch64 multi-platform)"
 arch=('aarch64')
 url="https://www.kernel.org/"
@@ -53,9 +53,12 @@ prepare() {
     scripts/config --set-str LOCALVERSION "" \
         --enable SYSFB_SIMPLEFB --enable DRM_SIMPLEDRM \
         --module SQUASHFS --enable SQUASHFS_ZSTD --enable SQUASHFS_XZ \
-        --enable EFI_STUB --enable EFI
+        --enable EFI_STUB --enable EFI \
+        --enable MEMORY_HOTPLUG --enable MEMORY_HOTREMOVE --enable ZONE_DEVICE
     make olddefconfig
     diff -u ../config .config || :
+    # xnulinux's fki.ko maps XNU's memory with memremap_pages().
+    grep -qx CONFIG_ZONE_DEVICE=y .config
 
     make -s kernelrelease > version
     echo "Prepared $pkgbase version $(<version)"
