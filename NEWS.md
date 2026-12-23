@@ -8,14 +8,38 @@ for `X.Y.Z` below.
 
 ## 1.0.0
 
-- **xnulinux, experimental** (`xnulinux-dkms`, AArch64 only). Packages the
-  sources of [xnulinux](https://github.com/AFK-surf/xnulinux), which runs
-  macOS's kernel (XNU) inside Linux, as a DKMS package. Not in the default
-  build or on the ISO; boot untested on VoltOS. Design: `docs/xnulinux.md`.
+Not released yet.  Planned for December 31, 2026.
+
+The first release VoltOS does not call a pre-release.  Since 0.3.0:
+
+- **Secure Boot on the live medium is documented.** The first boot with
+  Secure Boot on still needs one manual step in shim's MokManager; the steps
+  are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
+- **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
+  driver; the release ISOs still install to ZFS.
+- **HFS+ tools fixed** (`hfsprogs`). `fsck.hfsplus` no longer reports a false
+  "Volume header needs minor repair" on clean volumes. An HFSX volume made
+  with the earlier `mkfs.hfsplus -s` lacks the root folder count:
+  `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+
+### Known issues
+
+- **Secure Boot does not lock down the running kernel**, on either
+  architecture. The x86_64 `linux-lts` kernel, which the installed
+  system boots, supports lockdown but it is not switched on; the AArch64
+  kernel is built without it and without module signing. Secure Boot therefore checks what the firmware starts, but on
+  installed systems do not rely on ZFSBootMenu refusing an unsigned kernel.
+  (On x86_64, ZFSBootMenu is upstream's prebuilt image with its own kernel;
+  whether it locks down is untested.)
+- With Secure Boot on, the live medium needs the one-time MokManager step
+  above.
+- Not yet verified on a matrix of real machines; AArch64 has been tested in
+  emulation (QEMU) only.
 
 ## 0.4.0
 
-Not released yet.  Experimental work; nothing here has shipped.
+Experimental work, with no release of its own; the HFS+ flavor's ISO is not
+published.
 
 - **Experimental HFS+ variant.** A separate ISO flavor
   (`VOLTOS_FLAVOR=hfsplus tools/build-iso.sh`, CI workflow "VoltOS ISO
@@ -82,6 +106,10 @@ Not released yet.  Experimental work; nothing here has shipped.
 Released December 19, 2026.  Build reliability, the ZFS packages, and the
 pieces brought over from SunOS.
 
+- **xnulinux, experimental** (`xnulinux-dkms`, AArch64 only). Packages the
+  sources of [xnulinux](https://github.com/AFK-surf/xnulinux), which runs
+  macOS's kernel (XNU) inside Linux, as a DKMS package. Not in the default
+  build or on the ISO; boot untested on VoltOS. Design: `docs/xnulinux.md`.
 - **Time limits on the AArch64 boot and install tests.** Each step of the
   AArch64 boot and install tests gets its own time limit.
 - **AArch64 CI split into shorter jobs.** The AArch64 packages, the ISO,
