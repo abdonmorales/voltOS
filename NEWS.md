@@ -21,6 +21,12 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
   `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+- **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
+  only, opt-in, not on the ISO). Prepares a machine for
+  [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
+  (XNU) inside Linux: DKMS modules, the memory reservation and a separate
+  "VoltOS (xnulinux)" boot entry. The AArch64 kernel now has `ZONE_DEVICE`.
+  Boot untested. See `docs/xnulinux.md`.
 
 ### Known issues
 
@@ -35,6 +41,7 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   above.
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
+- xnulinux has not been booted on VoltOS.
 
 ## 0.4.0
 

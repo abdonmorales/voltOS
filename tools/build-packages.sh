@@ -47,6 +47,7 @@ order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus 
        pico ncurses5-compat-libs lc3tools lc3tools-gui voltos-matlab voltos-vivado
        voltos-science voltos-engineering apache-mod-bw chatserver voltos-server
        hfsprogs hfsplus-journal-dkms apfsprogs linux-apfs-rw-dkms voltos-applefs
+       xnulinux-dkms voltos-xnulinux
        voltos-chime voltos-branding voltos-desktop voltos-gnome2 openoffice zfs-utils zfs-dkms
        zfsbootmenu-efi perl-boolean zfsbootmenu
        voltos-zfs-snapshots voltos-secureboot voltos-doas voltos-installer voltos-gui-install

@@ -103,3 +103,4 @@ zfs-utils	base	OpenZFS (base system)	1	zpool/zfs are in base; filesystems/openzf
 zfsbootmenu	drop	-	1	FreeBSD's loader.efi boots ZFS and lists boot environments itself
 zfsbootmenu-efi	drop	-	1	Same as zfsbootmenu
 hfsplus-journal-dkms	drop	-	4	Linux kernel module (journaling hfsplus); not applicable on FreeBSD
+voltos-xnulinux	drop	-	-	sets up a Linux host for the 1.0 xnulinux experiment; no FreeBSD counterpart planned

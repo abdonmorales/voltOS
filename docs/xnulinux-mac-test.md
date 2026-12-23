@@ -16,9 +16,10 @@ otherwise, and `grep -o paca /proc/cpuinfo` should show it.
 ## Steps
 1. Run the voltOS AArch64 ISO in `krunkit` (GPU via Venus) or `tart`; install to ZFS as usual.
 2. Check: `uname -m` = aarch64, `getconf PAGESIZE` = 4096, `grep -c paca /proc/cpuinfo` > 0, 16 GB RAM visible.
-3. Add the carve-out to the ZFSBootMenu command line for the xnulinux entry only (`mem=`, `carve_base`, `carve_mb`,
-   `nokaslr`; sizes from upstream's `scripts/vm-install-fki-service.sh` for a 16 GB guest).
-4. `doas pacman -S xnulinux-dkms`; `doas dkms install xnulinux/<version>`; `modinfo fki xnu`.
+3. `doas pacman -S voltos-xnulinux`; `doas voltos-xnulinux check`.
+4. `doas voltos-xnulinux enable`, then `doas voltos-xnulinux next && doas reboot`. After the reboot,
+   `voltos-xnulinux status` should say the memory is reserved and `fki.ko` is loaded. If the VM's firmware does not keep
+   the boot entry, start `EFI/zbm/voltos-xnulinux.EFI` from the firmware's boot-from-file menu.
 5. Build the kernel collection (`scripts/vm-xnu-build.sh`, `vm-xnu-rebuild.sh`) and the PureDarwin disk; start with
    `scripts/xnulinux-boot.sh`.
    Also check `dmesg`: fki must load without refusing (EL2/VHE, PAC, PIE).

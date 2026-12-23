@@ -1,0 +1,261 @@
+#!/bin/bash
+#
+# voltos-xnulinux: prepare an installed VoltOS (AArch64) system for xnulinux.
+# Experimental.  See docs/xnulinux.md.
+#
+#   voltos-xnulinux check     can this machine run it, and what would be reserved
+#   voltos-xnulinux enable    add the "VoltOS (xnulinux)" firmware boot entry
+#   voltos-xnulinux next      start that entry at the next reboot only
+#   voltos-xnulinux status
+#   voltos-xnulinux disable   take it all away again
+#
+# The entry starts a second ZFSBootMenu image.  Its boot hook adds the memory
+# reservation from the chosen boot environment's /etc/voltos/xnulinux/boot.conf
+# to that environment's kernel command line.  The normal entry is unchanged.
+set -euo pipefail
+
+CONF=${XNU_CONF:-/etc/voltos/xnulinux}
+ESP=/boot/efi
+NAME=voltos-xnulinux
+LABEL="VoltOS (xnulinux)"
+IMAGE=$ESP/EFI/zbm/$NAME.EFI
+HOOK=/usr/lib/voltos/xnulinux/boot-sel-xnulinux
+# xnulinux's carve-out for the hosted kernel, as upstream sizes it (MiB).
+CARVE_MB=8156
+MIN_LINUX_MB=4096
+
+die() { echo "voltos-xnulinux: $*" >&2; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "run as root (doas voltos-xnulinux $1)"; }
+
+# carve_plan IOMEM_FILE: print "carve_base mem_mib".
+# The carve-out is the top of the largest System RAM range, 1 GiB below its
+# end (firmware regions live there), starting on a 1 GiB boundary.  mem= then
+# limits Linux to the RAM below it.  For upstream's 16 GB VM this gives
+# upstream's own values, 0x200000000 and 7168.
+carve_plan()
+{
+	local line range start end best_start=0 best_end=0 ranges=() gib base below=0
+	gib=$((1 << 30))
+	while IFS= read -r line; do
+		case $line in
+		' '*) continue ;;
+		*' : System RAM') ;;
+		*) continue ;;
+		esac
+		range=${line%% : *}
+		start=$((16#${range%-*}))
+		end=$((16#${range#*-} + 1))
+		ranges+=("$start $end")
+		if ((end - start > best_end - best_start)); then
+			best_start=$start
+			best_end=$end
+		fi
+	done <"$1"
+	((best_end > 0)) || { echo "no System RAM ranges (not root?)" >&2; return 1; }
+	base=$(((best_end - gib - CARVE_MB * 1048576) / gib * gib))
+	((base >= best_start)) || { echo "no contiguous ${CARVE_MB} MiB of RAM for XNU" >&2; return 1; }
+	for range in "${ranges[@]}"; do
+		read -r start end <<<"$range"
+		((start < base)) || continue
+		((end <= base)) || end=$base
+		below=$((below + end - start))
+	done
+	((below / 1048576 >= MIN_LINUX_MB)) ||
+	    { echo "only $((below / 1048576)) MiB would be left for Linux" >&2; return 1; }
+	printf '0x%x %d\n' "$base" "$((below / 1048576))"
+}
+
+check()
+{
+	local bad=0
+	fail() { echo "  no: $*"; bad=1; }
+	[ "$(uname -m)" = aarch64 ] || fail "not AArch64"
+	[ "$(getconf PAGESIZE)" = 4096 ] || fail "the kernel does not use 4 KiB pages"
+	grep -qw paca /proc/cpuinfo || fail "the CPU has no pointer authentication"
+	[ -d /sys/firmware/efi ] || fail "not booted with UEFI"
+	[ "$(findmnt -no FSTYPE /)" = zfs ] || fail "the root file system is not ZFS"
+	if grep -q 'VHE mode initialized' < <(dmesg 2>/dev/null); then
+		fail "Linux runs at EL2 (VHE); boot with kvm-arm.mode=nvhe"
+	fi
+	if grep -qwE 'voltos\.xnulinux|mem=[^ ]*' /proc/cmdline; then
+		fail "this boot already limits memory; run from the normal boot entry"
+	elif [ "$(id -u)" -eq 0 ]; then
+		local plan
+		if plan=$(carve_plan /proc/iomem); then
+			echo "  memory: Linux mem=${plan#* }M, XNU ${CARVE_MB} MiB at ${plan% *}"
+		else
+			fail "memory layout"
+		fi
+	else
+		echo "  memory layout: run as root to see it"
+	fi
+	[ "$bad" = 0 ] && echo "  this machine looks suitable (fki.ko checks the CPU again when it loads)"
+	return "$bad"
+}
+
+kver()
+{
+	local d v=
+	for d in /usr/lib/modules/*; do
+		[ "$(cat "$d/pkgbase" 2>/dev/null)" = linux-lts ] && v=${d##*/}
+	done
+	[ -n "$v" ] || die "linux-lts is not installed"
+	echo "$v"
+}
+
+# generate [DIR]: build the second ZFSBootMenu image into DIR (the ESP's
+# EFI/zbm), from the normal image's settings plus the VoltOS boot hook.
+generate()
+{
+	local dir=${1:-$ESP/EFI/zbm} work hooks cmdline
+	# The normal image's own command line (consoles and the like), if set.
+	cmdline=$(sed -n 's/^  CommandLine: *//p' /etc/zfsbootmenu/config.yaml 2>/dev/null | head -n1) || cmdline=
+	work=$(mktemp -d)
+	# shellcheck disable=SC2064
+	trap "rm -rf '$work'" RETURN
+	hooks=$work/hooks
+	mkdir -p "$hooks/boot-sel.d" "$dir"
+	[ ! -d /etc/zfsbootmenu/hooks ] || cp -a /etc/zfsbootmenu/hooks/. "$hooks/"
+	install -m755 "$HOOK" "$hooks/boot-sel.d/90-voltos-xnulinux"
+	{
+		cat /etc/zfsbootmenu/mkinitcpio.conf
+		printf 'zfsbootmenu_hook_root=%q\n' "$hooks"
+	} >"$work/mkinitcpio.conf"
+	cat >"$work/config.yaml" <<YAML
+Global:
+  ManageImages: true
+  BootMountPoint: $ESP
+  InitCPIO: true
+  InitCPIOConfig: $work/mkinitcpio.conf
+Components:
+  Enabled: false
+EFI:
+  ImageDir: $dir
+  Versions: false
+  Enabled: true
+Kernel:
+  CommandLine: ${cmdline:-ro quiet loglevel=0} voltos.xnulinux_menu
+  Prefix: $NAME
+YAML
+	generate-zbm --config "$work/config.yaml" \
+	    --kernel /boot/vmlinuz-linux-lts --kver "$(kver)"
+	[ -f "$dir/$NAME.EFI" ] || die "generate-zbm made no $dir/$NAME.EFI"
+	# Secure Boot: sign every time, as a rebuilt image is unsigned.
+	if [ "$dir" = "$ESP/EFI/zbm" ] && command -v sbctl >/dev/null 2>&1 &&
+	    { [ -d /var/lib/sbctl/keys ] || [ -d /usr/share/secureboot/keys ]; }; then
+		sbctl sign --save "$dir/$NAME.EFI"
+	fi
+}
+
+# The firmware boot entry's number, if there is one.
+entry()
+{
+	efibootmgr | sed -n "s/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} $LABEL\([[:space:]].*\)\{0,1\}\$/\1/p" | head -n1
+}
+
+add_entry()
+{
+	local src disk part order num
+	[ -z "$(entry)" ] || return 0
+	ls "$ESP/EFI" >/dev/null	# wake the automount
+	src=$(findmnt -nvo SOURCE -t vfat "$ESP") || die "$ESP is not mounted"
+	disk=$(lsblk -dno PKNAME "$src")
+	part=$(cat "/sys/class/block/${src##*/}/partition")
+	order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+	# --create-only: not in the boot order until it is put last, below.
+	efibootmgr -q --create-only --disk "/dev/$disk" --part "$part" \
+	    --label "$LABEL" --loader "\\EFI\\zbm\\$NAME.EFI"
+	num=$(entry)
+	[ -n "$num" ] || die "the firmware did not keep the new boot entry"
+	# Last, so the default stays.
+	efibootmgr -q --bootorder "${order:+$order,}$num"
+}
+
+dkms_modules()
+{
+	local src ver
+	src=$(ls -d /usr/src/xnulinux-* 2>/dev/null | tail -n1) || src=
+	[ -n "$src" ] || die "xnulinux-dkms is not installed"
+	ver=${src#/usr/src/xnulinux-}
+	grep -q installed < <(dkms status "xnulinux/$ver" -k "$(kver)") ||
+	    dkms install "xnulinux/$ver" -k "$(kver)"
+}
+
+enable()
+{
+	local plan base mem
+	need_root enable
+	check || die "this machine cannot run xnulinux (see above)"
+	plan=$(carve_plan /proc/iomem)
+	base=${plan% *}
+	mem=${plan#* }
+	dkms_modules
+	mkdir -p "$CONF" /etc/modprobe.d
+	cat >"$CONF/boot.conf" <<BOOT
+# Written by voltos-xnulinux enable.  ZFSBootMenu's xnulinux entry adds these
+# words to the kernel command line of this boot environment.
+KCL="mem=${mem}M nokaslr log_buf_len=128M voltos.xnulinux"
+BOOT
+	echo "options fki carve_base=$base carve_mb=$CARVE_MB" >/etc/modprobe.d/voltos-xnulinux.conf
+	systemctl daemon-reload
+	systemctl enable voltos-xnulinux-fki.service
+	generate
+	add_entry
+	echo
+	echo "Added the boot entry \"$LABEL\".  The default entry is unchanged."
+	echo "Start it once with:  doas voltos-xnulinux next && doas reboot"
+}
+
+next()
+{
+	need_root next
+	local num
+	num=$(entry)
+	[ -n "$num" ] || die "not enabled"
+	efibootmgr -q --bootnext "$num"
+	echo "the next reboot starts \"$LABEL\""
+}
+
+status()
+{
+	if [ -f "$CONF/boot.conf" ]; then
+		echo "enabled: $(sed -n 's/^KCL=//p' "$CONF/boot.conf")"
+	else
+		echo "not enabled"
+	fi
+	if grep -qw voltos.xnulinux /proc/cmdline; then
+		echo "this boot: memory reserved for XNU"
+		if [ -d /sys/module/fki ]; then echo "fki.ko: loaded"; else echo "fki.ko: NOT loaded"; fi
+	else
+		echo "this boot: normal"
+	fi
+}
+
+disable()
+{
+	need_root disable
+	local num
+	num=$(entry)
+	[ -z "$num" ] || efibootmgr -q --bootnum "$num" --delete-bootnum
+	if command -v sbctl >/dev/null 2>&1; then sbctl remove-file "$IMAGE" 2>/dev/null || true; fi
+	ls "$ESP/EFI" >/dev/null 2>&1 || true
+	rm -f "$IMAGE" "${IMAGE%.EFI}-backup.EFI"
+	systemctl disable voltos-xnulinux-fki.service 2>/dev/null || true
+	rm -f /etc/modprobe.d/voltos-xnulinux.conf "$CONF/boot.conf"
+	echo "disabled; a normal boot has all of the machine's memory"
+}
+
+# Sourced by the tests.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+
+case ${1:-status} in
+check) check ;;
+enable) enable ;;
+next) next ;;
+status) status ;;
+disable) disable ;;
+generate) need_root generate; generate "${2:-}" ;;
+# The pacman hook: rebuild the image after kernel or ZFSBootMenu updates.
+update) [ ! -f "$CONF/boot.conf" ] || { ls "$ESP/EFI" >/dev/null && dkms_modules && generate; } ;;
+*) echo "usage: voltos-xnulinux check|enable|next|status|disable" >&2; exit 2 ;;
+esac

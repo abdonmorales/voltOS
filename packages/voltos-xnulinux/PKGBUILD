@@ -1,0 +1,31 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# EXPERIMENTAL (VoltOS 1.0; opt-in, not on the ISO).
+#
+# Host preparation for xnulinux (see docs/xnulinux.md): checks the machine,
+# works out the memory set aside for XNU, and adds a firmware boot entry,
+# "VoltOS (xnulinux)", whose ZFSBootMenu boots the chosen boot environment
+# with that memory reserved.  The normal entry is left alone.
+
+pkgname=voltos-xnulinux
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="VoltOS host setup and boot entry for xnulinux (experimental)"
+arch=('aarch64')
+url="https://github.com/abdonmorales/voltOS"
+license=('MIT')
+depends=('bash' 'efibootmgr' 'xnulinux-dkms' 'zfsbootmenu')
+source=('voltos-xnulinux' 'boot-sel-xnulinux' 'voltos-xnulinux-fki.service'
+        'voltos-xnulinux-zbm.hook')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+install=voltos-xnulinux.install
+
+package() {
+    install -Dm755 voltos-xnulinux "$pkgdir/usr/bin/voltos-xnulinux"
+    install -Dm755 boot-sel-xnulinux "$pkgdir/usr/lib/voltos/xnulinux/boot-sel-xnulinux"
+    install -Dm644 voltos-xnulinux-fki.service \
+        "$pkgdir/usr/lib/systemd/system/voltos-xnulinux-fki.service"
+    # After 96-voltos-zbm-generate: the same triggers, the second image.
+    install -Dm644 voltos-xnulinux-zbm.hook \
+        "$pkgdir/usr/share/libalpm/hooks/97-voltos-xnulinux-zbm.hook"
+}
