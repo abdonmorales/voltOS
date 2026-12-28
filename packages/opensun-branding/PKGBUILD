@@ -2,7 +2,7 @@
 
 pkgname=opensun-branding
 pkgver=2026.11
-pkgrel=11
+pkgrel=12
 pkgdesc="OpenSun OS identity: os-release, logo and shared defaults (Nimbus, pico as editor)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"

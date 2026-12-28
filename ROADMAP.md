@@ -10,7 +10,7 @@ below 1.0 are pre-releases.
 |---|---|---|
 | 0.3.0 | Released December 20, 2026 | See `NEWS.md`. |
 | 1.0 | **Early January 2027** | After a beta. The bar below. |
-| 2.0 | March or April 2027 | Scope to be defined after 1.0. |
+| 2.0 | Around November or December 2027 | Based on illumos, x86_64 only. AArch64 stays on the Arch-based 1.x, which keeps getting updates. |
 
 ## Where it stands
 
@@ -50,8 +50,7 @@ The bar:
 
 ### What must land for 1.0
 
-Anything not done by about December 28 is cut or documented as a known issue
-rather than moving the date.
+1.0 waits for these; what a test could not cover is published as a known issue.
 
 - 0.3.0 tagged and published (issue #9): done.
 - Issue #4: hardware matrix results, with fixes for what breaks. This needs
@@ -67,9 +66,13 @@ Installed systems need no reinstall between releases.
 - **0.2 to 0.3 to 1.0:** run `doas pacman -Syu` and reboot. (0.1 systems
   should reinstall.) Read the
   "Known issues" of each release in `NEWS.md` first.
-- **MATE installations** keep MATE when they update, but it is no longer
-  supported: `/usr/lib/voltos/mate-to-opensun` moves them to OpenSun (see
-  the README).
+- **From VoltOS (before 1.0):** after the update, the conversion goes on in
+  the background and downloads the OpenSun desktop. Wait until `systemctl
+  is-active opensun-convert` no longer says `active`, then reboot. That start
+  replaces MATE with OpenSun and takes longer; do not switch the machine off
+  during it. If you reboot sooner, MATE stays until a later start, which is
+  then the long one. An installation with GNOME Shell keeps its desktops.
+  See "Updates" in the README.
 - **x86_64 systems installed before 2026-11-13** have no Arch mirror
   configured; apply the one-line fix in the README's "Updates" section before
   updating.
