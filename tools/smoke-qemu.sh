@@ -642,6 +642,13 @@ check_upgrade()
 	screenshot upgraded
 	out=$(guest_sh '. /usr/lib/os-release; echo "$PRETTY_NAME"; uname -r')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: upgraded system: /'
+	# It reports this tree's VoltOS version, not the earlier release's.
+	want=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' \
+	    "$(dirname "$0")/../packages/voltos-branding/os-release")
+	printf '%s\n' "$out" | grep -qF "$want" || {
+		echo "smoke-qemu.sh: the upgraded system does not report $want, got: ${out:-nothing}" >&2
+		exit 1
+	}
 }
 
 uefi_args()
