@@ -1,0 +1,40 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# Disks, with the window manager's title bar and a toolbar in place of the
+# GNOME 3 header bars, so that it matches VoltOS's GNOME 2 style desktops
+# (the Nimbus theme styles the rest).  GNOME's release, as Arch ships it,
+# plus voltos-titlebar.patch.
+#
+# It keeps Arch's package name: [voltos] is listed before [extra], so this
+# build wins on the ISO and on installed systems.  46.1 is the last GTK 3
+# release; later ones are GTK 4 and libadwaita, so the version stays here.
+
+pkgname=gnome-disk-utility
+pkgver=46.1
+pkgrel=10
+pkgdesc="Disk Management Utility for GNOME, with VoltOS's GNOME 2 style window"
+arch=('x86_64' 'aarch64')
+url="https://gitlab.gnome.org/GNOME/gnome-disk-utility"
+license=('GPL-2.0-or-later')
+depends=('at-spi2-core' 'cairo' 'dconf' 'gdk-pixbuf2' 'glib2' 'gtk3'
+         'hicolor-icon-theme' 'libcanberra' 'libdvdread' 'libhandy' 'libnotify'
+         'libpwquality' 'libsecret' 'pango' 'parted' 'systemd-libs' 'udisks2' 'xz')
+makedepends=('meson' 'glib2-devel' 'docbook-xsl' 'libxslt' 'appstream' 'systemd')
+source=("https://download.gnome.org/sources/gnome-disk-utility/${pkgver%.*}/gnome-disk-utility-$pkgver.tar.xz"
+        'voltos-titlebar.patch')
+sha256sums=('c24e9439a04d70bcfae349ca134c7005435fe2b6f452114df878bff0b89bbffe'
+            'd98f9bef8e85667bdfe5c2d7883784dabe337525d44a7b712111881985d30e62')
+
+prepare() {
+    cd gnome-disk-utility-$pkgver
+    patch -Np1 -i ../voltos-titlebar.patch
+}
+
+build() {
+    arch-meson gnome-disk-utility-$pkgver build
+    meson compile -C build
+}
+
+package() {
+    meson install -C build --destdir "$pkgdir"
+}
