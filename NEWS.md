@@ -12,6 +12,8 @@ Not released yet.  Planned for December 31, 2026.
 
 The first release VoltOS does not call a pre-release.  Since 0.3.0:
 
+- **The reported version is right again.** 0.3.0 still called itself
+  "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **Secure Boot on the live medium is documented.** The first boot with
   Secure Boot on still needs one manual step in shim's MokManager; the steps
   are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
