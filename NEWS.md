@@ -34,6 +34,8 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   `DESKTOP=mate`. Updating leaves the desktop of an existing installation as
   it is; `/usr/lib/voltos/mate-to-opensun` moves it to OpenSun: it
   installs OpenSun, makes it the login session and then removes MATE.
+  GNOME 3 programs that OpenSun has its own version of (Evince, gedit, Eye
+  of GNOME, File Roller, Nautilus and others) are replaced by those.
   Home directories are left alone, but MATE's panel layout and settings do
   not carry over.
 - **OpenSun no longer leans on MATE.** It shows notifications, asks for

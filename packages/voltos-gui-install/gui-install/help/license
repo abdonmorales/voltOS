@@ -8,8 +8,8 @@ The main parts:
   - The Linux kernel: GNU General Public License, version 2.
   - OpenZFS: Common Development and Distribution License (CDDL) 1.0.
   - ZFSBootMenu: MIT licence.
-  - The MATE desktop, GNOME Flashback and most applications: GNU General
-    Public License and GNU Lesser General Public License.
+  - The OpenSun desktop and most applications: GNU General Public License
+    and GNU Lesser General Public License.
   - This installer: based on the OpenSolaris installer (Caiman) from Sun
     Microsystems and Oracle, CDDL 1.0, with VoltOS's changes under the MIT
     licence.

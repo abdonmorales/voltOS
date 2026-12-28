@@ -398,7 +398,12 @@ check_updates()
 check_live_desktop()
 {
 	local out i
-	out=$(guest_sh 'ls /usr/share/xsessions; pacman -Qq | grep -E "^(mate-|caja|marco$|gnome-flashback)"')
+	# The guest agent can still be starting when the desktop reports ready.
+	for i in $(seq 1 6); do
+		out=$(guest_sh 'ls /usr/share/xsessions; pacman -Qq | grep -E "^(mate-|caja|marco$|gnome-flashback)"')
+		[ -z "$out" ] || break
+		sleep 10
+	done
 	printf 'smoke-qemu.sh: sessions: %s\n' "$(echo $out)"
 	[ "$(echo $out)" = gnome2.desktop ] || {
 		echo "smoke-qemu.sh: OpenSun is not the only desktop on the medium" >&2
@@ -1042,6 +1047,7 @@ install)
 		exit 1
 	}
 	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_printing
+	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_gnome2_installed
 	# Time sync and the monthly scrub (none without a pool: journaled HFS+).
 	if [ "${SMOKE_UPGRADE:-0}" != 1 ]; then
 		units=systemd-timesyncd.service
@@ -1105,8 +1111,6 @@ install)
 		check_upgrade "$SMOKE_REPO"
 		[ "${SMOKE_CONVERT:-0}" != 1 ] || check_convert "$SMOKE_REPO"
 	fi
-
-	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_gnome2_installed
 
 	# SMOKE_GNOME2=1 (needs SMOKE_REPO): log in to OpenSun on the installed
 	# system; ends with the machine powered off.
