@@ -222,7 +222,7 @@ removable()
 # Sessions saved as MATE or Flashback become OpenSun; other choices stay.
 switch_sessions()
 {
-	local f user uid home
+	local f user uid gid home
 	for f in /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/*.conf; do
 		[ -f "$f" ] || continue
 		sed -i -E "s/^([[:space:]]*(user|autologin)-session[[:space:]]*=[[:space:]]*)($OLD_SESSIONS)[[:space:]]*\$/\\1gnome2/" "$f" || return 1
@@ -232,9 +232,11 @@ switch_sessions()
 		sed -i -E "s/^((X)?Session=)($OLD_SESSIONS)\$/\\1gnome2/" "$f" || return 1
 	done
 	# As the user: root does not follow links in a home directory.
-	while IFS=: read -r user _ uid _ _ home _; do
+	# setpriv, not runuser: runuser opens a login session, which during the
+	# boot waits two minutes for systemd each time.
+	while IFS=: read -r user _ uid gid _ home _; do
 		[ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
-		run runuser -u "$user" -- sh -c '
+		run setpriv --reuid "$uid" --regid "$gid" --init-groups sh -c '
 			[ -f "$1/.dmrc" ] && [ -w "$1/.dmrc" ] || exit 0
 			sed -i -E "s/^(Session=)($2)\$/\1gnome2/" "$1/.dmrc"' \
 		    sh "$home" "$OLD_SESSIONS" ||

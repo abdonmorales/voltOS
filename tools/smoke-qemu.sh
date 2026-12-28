@@ -508,6 +508,13 @@ check_live_desktop()
 		sleep 10
 	done
 	printf 'smoke-qemu.sh: sessions: %s\n' "$(echo $out)"
+	# The desktop waits for this service: it must not wait for anything.
+	i=$(guest_sh 't() { systemctl show -P ExecMain$1TimestampMonotonic voltos-live-setup.service; }; echo $((($(t Exit) - $(t Start)) / 1000000))')
+	echo "smoke-qemu.sh: the live user was set up in $i s"
+	[ "${i:-999}" -lt 90 ] || {
+		echo "smoke-qemu.sh: voltos-live-setup.service delays the live desktop" >&2
+		exit 1
+	}
 	[ "$(echo $out)" = gnome2.desktop ] || {
 		echo "smoke-qemu.sh: OpenSun is not the only desktop on the medium" >&2
 		exit 1

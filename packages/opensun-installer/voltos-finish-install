@@ -27,7 +27,7 @@ echo "Installing: $PACKAGES"
 remaining=()
 # Installers from before the packages were renamed wrote voltos-*.
 for p in ${PACKAGES//voltos-/opensun-}; do
-	# --ask=4: yes to removing what GNOME 2 replaces (GNOME Flashback).
+	# --ask=4: yes to removing what a package conflicts with.
 	if pacman -Syu --noconfirm --ask=4 "$p"; then
 		echo "Installed $p"
 		if [ "$p" = opensun-gnome2 ]; then
