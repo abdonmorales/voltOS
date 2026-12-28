@@ -1,0 +1,290 @@
+diff -ruN a/src/disks/gducreateformatdialog.c b/src/disks/gducreateformatdialog.c
+--- a/src/disks/gducreateformatdialog.c	2024-09-03 00:20:26.000000000 +0000
++++ b/src/disks/gducreateformatdialog.c	2026-12-28 10:23:00.538022129 +0000
+@@ -328,6 +328,13 @@
+   const gchar *partition_type = "";
+   GVariantBuilder options_builder;
+ 
++  if (response_id == GTK_RESPONSE_DELETE_EVENT)
++    {
++      /* closed from the title bar: cancel, whatever the page */
++      cancel_cb (dialog, data);
++      return;
++    }
++
+   if (response_id != GTK_RESPONSE_APPLY)
+     {
+       /* step back or cancel */
+diff -ruN a/src/disks/gduwindow.c b/src/disks/gduwindow.c
+--- a/src/disks/gduwindow.c	2024-09-03 00:20:26.000000000 +0000
++++ b/src/disks/gduwindow.c	2026-12-28 10:23:00.539940887 +0000
+@@ -42,7 +42,7 @@
+ 
+ struct _GduWindow
+ {
+-  HdyApplicationWindow parent_instance;
++  GtkApplicationWindow parent_instance;
+ 
+   GduApplication *application;
+   UDisksClient *client;
+@@ -172,7 +172,7 @@
+ 
+ typedef struct
+ {
+-  HdyApplicationWindowClass parent_class;
++  GtkApplicationWindowClass parent_class;
+ } GduWindowClass;
+ 
+ enum
+@@ -351,7 +351,7 @@
+                                   const gchar *uri,
+                                   gpointer     user_data);
+ 
+-G_DEFINE_TYPE (GduWindow, gdu_window, HDY_TYPE_APPLICATION_WINDOW);
++G_DEFINE_TYPE (GduWindow, gdu_window, GTK_TYPE_APPLICATION_WINDOW);
+ 
+ static const GActionEntry actions[] = {
+ 	{ "go-back", on_go_back },
+@@ -1002,6 +1002,23 @@
+   update_all (window, FALSE);
+ }
+ 
++/* The window manager draws the title bar: name the selected device there. */
++static void
++set_window_title (GduWindow   *window,
++                  const gchar *description,
++                  const gchar *devices)
++{
++  g_autofree gchar *title = NULL;
++
++  /* a drive without a medium may have no device */
++  if (devices != NULL && *devices != '\0')
++    title = g_strdup_printf ("%s — %s", description, devices);
++  else
++    title = g_strdup (description);
++
++  gtk_window_set_title (GTK_WINDOW (window), title);
++}
++
+ static void
+ create_header (GduWindow *window)
+ {
+@@ -1009,8 +1026,8 @@
+   GError **error0 = NULL;
+   GError **error1 = NULL;
+ 
+-  window->right_header = GTK_WIDGET (gtk_builder_get_object (window->builder, "disks-main-headerbar"));
+-  window->left_header = GTK_WIDGET (gtk_builder_get_object (window->builder, "disks-side-headerbar"));
++  window->right_header = GTK_WIDGET (gtk_builder_get_object (window->builder, "disks-main-toolbar"));
++  window->left_header = GTK_WIDGET (gtk_builder_get_object (window->builder, "disks-side-toolbar"));
+ 
+   window->devtab_drive_menu_button = GTK_WIDGET (gtk_builder_get_object (window->builder, "drive-menu-button"));
+   window->devtab_app_menu_button = GTK_WIDGET (gtk_builder_get_object (window->builder, "app-menu-button"));
+@@ -1030,34 +1047,6 @@
+ }
+ 
+ static void
+-gdu_window_update_decoration_layout (GObject     *object,
+-                                     GParamSpec  *pspec,
+-                                     GduWindow   *window)
+-{
+-  gchar *layout_desc;
+-  gchar **tokens;
+-
+-  g_object_get (gtk_settings_get_default (),
+-                "gtk-decoration-layout", &layout_desc,
+-                NULL);
+-
+-  tokens = g_strsplit (layout_desc, ":", 2);
+-  if (tokens)
+-    {
+-      gchar *layout_headerbar;
+-
+-      layout_headerbar = g_strdup_printf ("%c%s", ':', tokens[1]);
+-      hdy_header_bar_set_decoration_layout (HDY_HEADER_BAR (window->right_header), layout_headerbar);
+-      hdy_header_bar_set_decoration_layout (HDY_HEADER_BAR (window->left_header), tokens[0]);
+-
+-      g_free (layout_headerbar);
+-      g_strfreev (tokens);
+-    }
+-
+-  g_free (layout_desc);
+-}
+-
+-static void
+ gdu_window_constructed (GObject *object)
+ {
+   GduWindow *window = GDU_WINDOW (object);
+@@ -1098,7 +1087,7 @@
+   gtk_container_add (GTK_CONTAINER (window), window->main_box);
+   g_object_unref (window->main_box);
+ 
+-  /* build the headerbar */
++  /* build the toolbars */
+   create_header (window);
+ 
+   gtk_widget_show_all (window->left_header);
+@@ -1108,14 +1097,6 @@
+   gtk_window_set_default_size (GTK_WINDOW (window), 900, 600);
+   gtk_window_set_position (GTK_WINDOW (window), GTK_WIN_POS_CENTER);
+ 
+-  /* build the decorations */
+-  gdu_window_update_decoration_layout (NULL, NULL, window);
+-
+-  g_signal_connect (gtk_settings_get_default (),
+-                    "notify::gtk-decoration-layout",
+-                    G_CALLBACK (gdu_window_update_decoration_layout),
+-                    window);
+-
+   /* set up mnemonic */
+   gtk_window_add_mnemonic (GTK_WINDOW (window),
+                            'd',
+@@ -2048,8 +2029,7 @@
+       g_free (s);
+     }
+ 
+-  hdy_header_bar_set_title (HDY_HEADER_BAR (window->right_header), udisks_object_info_get_description (info));
+-  hdy_header_bar_set_subtitle (HDY_HEADER_BAR (window->right_header), str->str);
++  set_window_title (window, udisks_object_info_get_description (info), str->str);
+ 
+   g_string_free (str, TRUE);
+ 
+@@ -2268,8 +2248,7 @@
+   info = udisks_client_get_object_info (window->client, object);
+   device_desc = get_device_file_for_display (block);
+ 
+-  hdy_header_bar_set_title (HDY_HEADER_BAR (window->right_header), udisks_object_info_get_description (info));
+-  hdy_header_bar_set_subtitle (HDY_HEADER_BAR (window->right_header), device_desc);
++  set_window_title (window, udisks_object_info_get_description (info), device_desc);
+ 
+   gtk_widget_show (window->devtab_drive_menu_button);
+ 
+@@ -2324,8 +2303,7 @@
+   info = udisks_client_get_object_info (window->client, object);
+   device_desc = get_device_file_for_display (block);
+ 
+-  hdy_header_bar_set_title (HDY_HEADER_BAR (window->right_header), udisks_object_info_get_description (info));
+-  hdy_header_bar_set_subtitle (HDY_HEADER_BAR (window->right_header), device_desc);
++  set_window_title (window, udisks_object_info_get_description (info), device_desc);
+ 
+   gtk_widget_show (window->devtab_drive_menu_button);
+ 
+@@ -2844,8 +2822,7 @@
+ static void
+ update_empty_page (GduWindow *window)
+ {
+-  hdy_header_bar_set_title (HDY_HEADER_BAR (window->right_header), NULL);
+-  hdy_header_bar_set_subtitle (HDY_HEADER_BAR (window->right_header), NULL);
++  gtk_window_set_title (GTK_WINDOW (window), _("Disks"));
+   gtk_widget_hide (window->devtab_drive_menu_button);
+   /* Disable hidden menus */
+   g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (window), "open-drive-menu")), FALSE);
+diff -ruN a/src/disks/ui/create-format.ui b/src/disks/ui/create-format.ui
+--- a/src/disks/ui/create-format.ui	2024-09-03 00:20:26.000000000 +0000
++++ b/src/disks/ui/create-format.ui	2026-12-28 10:09:05.729519193 +0000
+@@ -7,7 +7,7 @@
+     <property name="can_focus">False</property>
+     <property name="resizable">False</property>
+     <property name="modal">True</property>
+-    <property name="use-header-bar">1</property>
++    <property name="use-header-bar">0</property>
+     <property name="window_position">center-on-parent</property>
+     <property name="type_hint">dialog</property>
+     <child internal-child="vbox">
+@@ -42,8 +42,5 @@
+         </child>
+       </object>
+     </child>
+-    <child type="titlebar">
+-      <placeholder/>
+-    </child>
+   </object>
+ </interface>
+diff -ruN a/src/disks/ui/disks.ui b/src/disks/ui/disks.ui
+--- a/src/disks/ui/disks.ui	2024-09-03 00:20:26.000000000 +0000
++++ b/src/disks/ui/disks.ui	2026-12-28 10:23:00.540807290 +0000
+@@ -2,9 +2,16 @@
+ <!-- Generated with glade 3.16.0 on Sat Jan 18 15:34:43 2014 -->
+ <interface>
+   <!-- interface-requires gtk+ 3.10 -->
+-  <object class="HdyApplicationWindow" id="disks-window">
++  <!-- the two toolbars sit side by side: keep them the same height -->
++  <object class="GtkSizeGroup" id="toolbar-size-group">
++    <property name="mode">vertical</property>
++    <widgets>
++      <widget name="disks-side-toolbar"/>
++      <widget name="disks-main-toolbar"/>
++    </widgets>
++  </object>
++  <object class="GtkApplicationWindow" id="disks-window">
+     <property name="can_focus">False</property>
+-    <property name="border_width">12</property>
+     <property name="default_width">400</property>
+     <property name="default_height">500</property>
+     <child>
+@@ -23,10 +30,13 @@
+                 <property name="visible">True</property>
+                 <property name="orientation">vertical</property>
+                 <child>
+-                  <object class="HdyHeaderBar" id="disks-side-headerbar">
++                  <object class="GtkBox" id="disks-side-toolbar">
++                    <property name="spacing">6</property>
++                    <style>
++                      <class name="toolbar"/>
++                      <class name="primary-toolbar"/>
++                    </style>
+                     <property name="can_focus">False</property>
+-                    <property name="title" translatable="yes">Disks</property>
+-                    <property name="show-close-button">True</property>
+                     <child>
+                       <object class="GtkMenuButton" id="app-menu-button">
+                         <property name="visible">True</property>
+@@ -83,9 +93,13 @@
+                 <property name="visible">True</property>
+                 <property name="orientation">vertical</property>
+                 <child>
+-                  <object class="HdyHeaderBar" id="disks-main-headerbar">
++                  <object class="GtkBox" id="disks-main-toolbar">
++                    <property name="spacing">6</property>
++                    <style>
++                      <class name="toolbar"/>
++                      <class name="primary-toolbar"/>
++                    </style>
+                     <property name="can_focus">False</property>
+-                    <property name="show-close-button">True</property>
+                     <child>
+                       <object class="GtkButton" id="disks-back-button">
+                         <property name="visible" bind-source="main-leaflet" bind-property="folded" bind-flags="sync-create"/>
+@@ -1109,10 +1123,4 @@
+       </object>
+     </child>
+   </object>
+-  <object class="HdyHeaderGroup">
+-    <headerbars>
+-      <headerbar name="disks-side-headerbar"/>
+-      <headerbar name="disks-main-headerbar"/>
+-    </headerbars>
+-  </object>
+ </interface>
+diff -ruN a/src/disks/ui/resize-dialog.ui b/src/disks/ui/resize-dialog.ui
+--- a/src/disks/ui/resize-dialog.ui	2024-09-03 00:20:26.000000000 +0000
++++ b/src/disks/ui/resize-dialog.ui	2026-12-28 10:09:05.729852189 +0000
+@@ -19,7 +19,7 @@
+     <property name="title" translatable="yes">Resize Volume</property>
+     <property name="resizable">False</property>
+     <property name="modal">True</property>
+-    <property name="use-header-bar">1</property>
++    <property name="use-header-bar">0</property>
+     <property name="window_position">center-on-parent</property>
+     <property name="type_hint">dialog</property>
+     <child internal-child="vbox">
+@@ -258,9 +258,6 @@
+         </child>
+       </object>
+     </child>
+-    <child type="titlebar">
+-      <placeholder/>
+-    </child>
+   </object>
+   <object class="GtkAdjustment" id="size-adjustment">
+     <property name="upper">100</property>

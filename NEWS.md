@@ -12,6 +12,9 @@ Not released yet.  Planned for December 31, 2026.
 
 The first release VoltOS does not call a pre-release.  Since 0.3.0:
 
+- **Disks looks like the rest of the desktop.** It has the window manager's
+  title bar and a toolbar instead of the GNOME 3 header bars
+  (`gnome-disk-utility`, VoltOS's build of 46.1).
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **Secure Boot on the live medium is documented.** The first boot with
