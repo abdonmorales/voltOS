@@ -19,7 +19,6 @@ if [ ! -r "$PENDING" ]; then
 fi
 
 PACKAGES=""
-DESKTOP=mate
 # shellcheck disable=SC1090
 . "$PENDING"
 [ -n "$PACKAGES" ] || { rm -f "$PENDING"; echo "Nothing to finish."; exit 0; }
@@ -44,10 +43,10 @@ done
 
 if [ "${#remaining[@]}" -eq 0 ]; then
 	rm -f "$PENDING"
-	echo "Done.  Log out and in again (or restart) to use the new desktop."
+	echo "Done.  Log out and in again (or restart) to use it."
 else
-	printf '# Written by voltos-finish-install; voltos-finish-install installs these.\nPACKAGES="%s"\nDESKTOP=%s\n' \
-	    "${remaining[*]}" "$DESKTOP" >"$PENDING"
+	printf '# Written by voltos-finish-install; voltos-finish-install installs these.\nPACKAGES="%s"\n' \
+	    "${remaining[*]}" >"$PENDING"
 	echo "Not installed: ${remaining[*]}.  Check the connection and run again:  doas voltos-finish-install" >&2
 	exit 1
 fi

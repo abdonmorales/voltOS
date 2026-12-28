@@ -23,8 +23,8 @@ _enable_timesync() {
 # /usr/lib/voltos/mate-to-opensun is what moves it to OpenSun.
 _keep_mate() {
 	[ -e usr/share/xsessions/mate.desktop ] || return 0
-	grep -rqs '^[[:space:]]*user-session=' etc/lightdm/lightdm.conf \
-	    etc/lightdm/lightdm.conf.d && return 0
+	grep -qs '^[[:space:]]*user-session[[:space:]]*=' etc/lightdm/lightdm.conf \
+	    etc/lightdm/lightdm.conf.d/*.conf && return 0
 	mkdir -p etc/lightdm/lightdm.conf.d
 	printf '# Written by opensun-desktop: this installation has MATE\n[Seat:*]\nuser-session=mate\n' \
 	    >etc/lightdm/lightdm.conf.d/60-voltos-desktop.conf

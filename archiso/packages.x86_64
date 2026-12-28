@@ -79,6 +79,7 @@ exfatprogs
 btrfs-progs
 xfsprogs
 ntfs-3g
+ntfsprogs
 efibootmgr
 rsync
 squashfs-tools

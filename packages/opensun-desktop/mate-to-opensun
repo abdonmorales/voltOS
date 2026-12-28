@@ -16,8 +16,9 @@
 # /var/log/mate-to-opensun.log.
 #
 # MATE is removed last, once OpenSun is installed and checked, so stopping
-# anywhere leaves a desktop that works.  Either step can be run again and
-# goes on from the state it finds.  Home directories are left alone, except
+# anywhere leaves a desktop that works.  Either step can be run again:
+# $STATE holds what a run that was cut short needs to finish, from before the
+# first change until everything is done.  Home directories are left alone, except
 # for the name of the session in ~/.dmrc.  pacman's hook
 # (opensun-zfs-snapshots) snapshots the system before each change.
 #
@@ -27,6 +28,7 @@ export LC_ALL=C
 DESKTOP_PKG=opensun-gnome2
 STATE=/var/lib/voltos/mate-to-opensun
 LOG=/var/log/mate-to-opensun.log
+LOCK=/var/lib/pacman/db.lck
 OLD_SESSIONS='mate|gnome-flashback-[a-z]+'
 
 # MATE as VoltOS shipped it, and the rest of Arch's mate and mate-extra
@@ -42,7 +44,7 @@ MATE=(atril caja caja-extensions-common caja-image-converter
       mate-settings-daemon mate-system-monitor mate-terminal mate-themes
       mate-user-share mate-utils mozo pluma python-caja gnome-flashback)
 
-say() { echo "mate-to-opensun: $*"; }
+say() { echo "mate-to-opensun: $*" | tee -a "$LOG"; }
 die() { say "$*" >&2; exit 1; }
 
 # By exact name: pacman -Q NAME also finds packages that provide it.
@@ -71,24 +73,88 @@ offline_config()
 	    -e '/^\[options\]/a XferCommand = /usr/bin/false' /etc/pacman.conf >"$conf"
 }
 
-# clear_interrupted: clean up after a pacman that a power cut stopped.  No
-# pacman runs this early at boot, so its lock is stale; and a package it was
-# writing has an entry without a description, which pacman takes for an
-# installed package.
+# save NAME: write standard input to $STATE/NAME, whole or not at all.  Not for
+# the end of a pipeline, where "die" would not end the script.
+save()
+{
+	mkdir -p "$STATE" && cat >"$STATE/.$1" && sync "$STATE/.$1" && mv "$STATE/.$1" "$STATE/$1" &&
+	    sync "$STATE" || die "cannot write $STATE"
+}
+
+# change ARGUMENT...: pacman, marked as this script's own while it runs.  The
+# mark stays if pacman leaves something to clean up: its lock when it is
+# killed, or an unfinished entry when the disk is full.
+change()
+{
+	local status
+	save running </dev/null
+	run pacman "$@"
+	status=$?
+	[ -e "$LOCK" ] || new_unfinished | grep -q . || rm -f "$STATE/running"
+	return "$status"
+}
+
+# finish: forget the state, "begun" first: the rest means nothing without it.
+finish()
+{
+	rm -f "$STATE/begun"
+	rm -rf "$STATE"
+}
+
+# Entries of pacman's database that lack a part: packages that pacman was
+# stopped in the middle of writing or removing.
+unfinished()
+{
+	local d
+	for d in /var/lib/pacman/local/*/; do
+		[ -s "${d}desc" ] && [ -e "${d}files" ] || basename "$d"
+	done
+}
+
+# Those that were not there before this script's first change.  (Before
+# "begun" there is only the download, which writes none.)
+new_unfinished()
+{
+	[ ! -e "$STATE/begun" ] || unfinished | grep -vxF -f "$STATE/unfinished"
+}
+
+# Before the first change: what is there already, to tell it from what this
+# script leaves behind.
+begin()
+{
+	[ ! -e "$STATE/begun" ] || return 0
+	save orphans < <(pacman -Qdtq | sort)
+	save explicit < <(pacman -Qqe | sort)
+	save unfinished < <(unfinished)
+	save begun </dev/null
+}
+
+# clear_interrupted: clean up after this script's own pacman, stopped by a
+# power cut: its lock, and the packages it had not finished (pacman takes
+# those for installed).  Another pacman's remains are not touched.
 clear_interrupted()
 {
 	local d
-	[ -e /var/lib/pacman/db.lck ] || return 0
-	pgrep -x 'pacman|packagekitd' >/dev/null && exit 75
-	for d in /var/lib/pacman/local/*/; do
-		[ -s "${d}desc" ] && continue
-		say "dropping pacman's unfinished entry $(basename "$d")" >&2
-		rm -rf -- "$d"
+	[ -e "$LOCK" ] || [ -e "$STATE/running" ] || return 0
+	if pgrep -x 'pacman|packagekitd' >/dev/null; then
+		say "pacman is running; not now"
+		exit 75
+	fi
+	if [ ! -e "$STATE/running" ]; then
+		say "pacman was interrupted earlier ($LOCK); repair that first" >&2
+		exit 75
+	fi
+	new_unfinished | while IFS= read -r d; do
+		say "dropping pacman's unfinished entry $d"
+		rm -rf -- "/var/lib/pacman/local/${d:?}"
 	done
-	rm -f /var/lib/pacman/db.lck
+	rm -f "$LOCK"
+	sync
+	rm -f "$STATE/running"
 }
 
-# OpenSun is installed and can start.
+# OpenSun is installed and can start: its programs, and what pacman's hooks
+# make after installing it (settings schemas, GTK 2's input modules).
 opensun_works()
 {
 	local p
@@ -97,6 +163,14 @@ opensun_works()
 	for p in gnome-session metacity gnome-panel nautilus; do
 		p=$(command -v "$p") || return 1
 		! ldd "$p" 2>/dev/null | grep -q 'not found' || return 1
+	done
+	[ -s /usr/lib/gtk-2.0/2.10.0/immodules.cache ] || return 1
+	for p in /desktop/gnome/session/required_components/panel \
+	    /apps/gnome_settings_daemon/plugins/xsettings/active \
+	    /apps/metacity/general/num_workspaces; do
+		[ -n "$(gconftool-2 --direct \
+		    --config-source xml:readonly:/etc/gconf/gconf.xml.defaults \
+		    --get "$p" 2>/dev/null)" ] || return 1
 	done
 }
 
@@ -147,42 +221,82 @@ switch_sessions()
 	done < <(getent passwd)
 }
 
+# What to fetch and install: OpenSun and, after a run that was cut short, its
+# whole transaction again, also the parts that are installed by now.
+targets()
+{
+	echo "$DESKTOP_PKG"
+	[ ! -e "$STATE/installing" ] ||
+	    pacman -Slq | grep -xF -f "$STATE/installing" | grep -vxF "$DESKTOP_PKG" | sort -u
+}
+
 do_download()
 {
-	run pacman -Sw --noconfirm --ask=4 "$DESKTOP_PKG" || {
+	local list
+	clear_interrupted
+	mapfile -t list < <(targets)
+	change -Sw --noconfirm --ask=4 "${list[@]}" || {
 		say "could not download $DESKTOP_PKG; see $LOG" >&2
 		exit 75
 	}
+	[ -e "$STATE/begun" ] || finish
 	say "OpenSun is downloaded"
+}
+
+# install_opensun: from the cache.  After a run that was cut short, files that
+# pacman does not know of are overwritten, and the hooks, which only see the
+# packages of one transaction, run for all of them.
+install_opensun()
+{
+	local list before options=()
+	offline_config
+	mapfile -t list < <(targets)
+	change --config "$conf" -Sw --noconfirm --ask=4 "${list[@]}" || {
+		say "OpenSun is not downloaded yet"
+		[ -e "$STATE/installing" ] || finish
+		exit 75
+	}
+	if [ -e "$STATE/installing" ]; then
+		options=(--asdeps --overwrite '*')
+		save explicit < <(pacman -Qqe | sort -u - "$STATE/explicit")
+	else
+		save installing < <(pacman --config "$conf" -Sp --print-format %n \
+		    "$DESKTOP_PKG" 2>>"$LOG")
+		grep -qxF "$DESKTOP_PKG" "$STATE/installing" ||
+		    die "could not list OpenSun's packages; MATE is unchanged.  See $LOG"
+	fi
+	say "installing OpenSun"
+	before=$(pacman -Q)
+	# --ask=4: yes to removing what it conflicts with (GNOME Flashback).
+	if ! change --config "$conf" -S --noconfirm --ask=4 "${options[@]}" "${list[@]}"; then
+		# If nothing was changed, the next run starts afresh.
+		[ -e "$STATE/running" ] || [ "${#options[@]}" -gt 0 ] ||
+		    [ "$(pacman -Q)" != "$before" ] || finish
+		die "could not install OpenSun; MATE stays.  See $LOG"
+	fi
+	mapfile -t list < <(pacman -Qq | grep -xF -f "$STATE/explicit")
+	change -D --asexplicit "$DESKTOP_PKG" "${list[@]}" ||
+	    die "could not mark OpenSun as wanted; MATE stays.  See $LOG"
+	opensun_works || die "OpenSun is installed but incomplete; MATE stays.  See $LOG"
+	sync
+	rm -f "$STATE/installing"
+}
+
+# remove PKG...: with what only they needed.  Changed files in /etc stay, as
+# .pacsave.  pacman also reports success when it was interrupted.
+remove()
+{
+	change -Rs --noconfirm "$@" &&
+	    ! pacman -Qq | grep -qxF -f <(printf '%s\n' "$@")
 }
 
 do_switch()
 {
-	local pkgs overwrite=()
+	local pkgs
 	clear_interrupted
-	if ! opensun_works || [ -e "$STATE/installing" ]; then
-		offline_config
-		run pacman --config "$conf" -Sw --noconfirm --ask=4 "$DESKTOP_PKG" || {
-			say "OpenSun is not downloaded yet"
-			exit 75
-		}
-		# A run cut short leaves files pacman does not know of yet.
-		[ ! -e "$STATE/installing" ] || overwrite=(--overwrite '*')
-		mkdir -p "$STATE" || die "cannot write $STATE"
-		[ -e "$STATE/orphans" ] || pacman -Qdtq | sort >"$STATE/orphans"
-		: >"$STATE/installing" || die "cannot write $STATE"
-		sync
-		say "installing OpenSun"
-		# --ask=4: yes to removing what it conflicts with (GNOME Flashback).
-		run pacman --config "$conf" -S --noconfirm --ask=4 "${overwrite[@]}" "$DESKTOP_PKG" || {
-			# Without its lock, pacman gave up in good order (it was not
-			# killed) and left no files behind to overwrite next time.
-			[ -e /var/lib/pacman/db.lck ] || rm -f "$STATE/installing"
-			die "could not install OpenSun; MATE is unchanged.  See $LOG"
-		}
-		opensun_works || die "OpenSun is installed but incomplete; MATE stays.  See $LOG"
-		sync
-		rm -f "$STATE/installing"
+	begin
+	if [ -e "$STATE/installing" ] || ! opensun_works; then
+		install_opensun
 	fi
 
 	switch_sessions || die "could not change the login session; MATE stays"
@@ -191,20 +305,19 @@ do_switch()
 	mapfile -t pkgs < <(removable)
 	if [ "${#pkgs[@]}" -gt 0 ]; then
 		say "removing MATE (${#pkgs[@]} packages)"
-		# -s: and what only they needed.  Changed files in /etc stay, as
-		# .pacsave.
-		run pacman -Rs --noconfirm "${pkgs[@]}" ||
+		remove "${pkgs[@]}" ||
 		    die "OpenSun is in place, but MATE could not be removed.  See $LOG"
-		opensun_works || die "OpenSun is incomplete after removing MATE.  See $LOG"
 	fi
 	# What only the replaced GNOME 3 packages needed: the packages that are
 	# orphans now and were not before.
-	if [ -e "$STATE/orphans" ]; then
-		mapfile -t pkgs < <(pacman -Qdtq | sort | comm -13 "$STATE/orphans" -)
-		[ "${#pkgs[@]}" -eq 0 ] || run pacman -Rs --noconfirm "${pkgs[@]}" ||
+	mapfile -t pkgs < <(pacman -Qdtq | sort | comm -13 "$STATE/orphans" -)
+	if [ "${#pkgs[@]}" -gt 0 ]; then
+		remove "${pkgs[@]}" ||
 		    say "some packages nothing needs any more are left; see $LOG" >&2
 	fi
-	rm -rf "$STATE"
+	opensun_works || die "OpenSun is incomplete after removing MATE.  See $LOG"
+	[ ! -e "$STATE/running" ] || die "pacman did not finish.  See $LOG"
+	finish
 	say "this installation now uses OpenSun"
 }
 
@@ -214,8 +327,12 @@ download|switch) ;;
 *) echo "usage: mate-to-opensun download|switch" >&2; exit 2 ;;
 esac
 
-# With $STATE there, an earlier switch has not cleaned up yet.
-if [ -z "$(old_packages)" ] && [ ! -e "$STATE" ]; then
+# A lock of this script's own must not stay, whatever comes next.
+[ ! -e "$STATE/running" ] || clear_interrupted
+
+# A single MATE program (Atril, say) that someone installed is not MATE.
+if [ ! -e "$STATE/begun" ] && ! installed mate-session-manager &&
+    ! installed mate-panel && ! installed gnome-flashback; then
 	say "no MATE here; nothing to do"
 	exit 0
 fi
