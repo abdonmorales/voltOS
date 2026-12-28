@@ -241,15 +241,18 @@ drop_pacnew()
 
 # keep_explicit: the new packages came as dependencies.  Those whose old
 # package the user (or the installer) asked for must not look unneeded once
-# it is gone.
+# it is gone.  Nor those whose old package pacman lost track of (the power went
+# off while it was being replaced), as nothing tells any more.  And not this
+# program, which nothing needs from here on.
 keep_explicit()
 {
-	local name new=()
-	while read -r name _; do
-		pacman -Qqe "$name" >/dev/null 2>&1 && new+=("opensun-${name#voltos-}")
-	done < <(installed)
-	# And this program: it is on the list of unneeded packages from here on.
-	run_pacman -D --asexplicit opensun-convert "${new[@]}" >/dev/null
+	local new old keep=()
+	while read -r new; do
+		old=voltos-${new#opensun-}
+		pacman -Qq "$old" >/dev/null 2>&1 &&
+		    ! pacman -Qqe "$old" >/dev/null 2>&1 || keep+=("$new")
+	done < <(pacman -Qq | grep '^opensun-')
+	run_pacman -D --asexplicit "${keep[@]}" >/dev/null
 }
 
 # rename_packages: everything up to the desktop.  Nothing to do when the empty

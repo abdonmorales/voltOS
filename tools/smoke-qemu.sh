@@ -741,7 +741,16 @@ u=$1
 case $u in
 */abdonmorales/voltOS/releases/download/repo-*) u=http://10.0.2.2:8089/${u##*/} ;;
 esac
-exec curl -fsSL --retry 3 -C - -o "$2" "$u"
+# A mirror that does not answer: wait, and ask again (Arch Linux ARM sends each
+# request to one of its mirrors).  22: the server says no, as for the
+# signatures that Arch does not publish.
+for wait in 15 30 60 120 0; do
+	curl -fsSL --retry 3 --connect-timeout 30 -C - -o "$2" "$u"
+	rc=$?
+	case $rc in 0|22) exit "$rc" ;; esac
+	sleep "$wait"
+done
+exit "$rc"
 XFER
 		chmod 755 /usr/local/bin/smoke-xfer
 		sed -i "s|^\[options\]|&\nXferCommand = /usr/local/bin/smoke-xfer %u %o|" /etc/pacman.conf
