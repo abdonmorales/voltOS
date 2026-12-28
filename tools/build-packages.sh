@@ -154,7 +154,7 @@ for pkg in "${order[@]}"; do
 	# Fetch the sources first, trying again when a server drops the
 	# connection; if all tries fail, the build below reports it.
 	for wait in 20 60 0; do
-		(cd "$dir" && as_builder makepkg --nodeps --verifysource \
+		(cd "$dir" && as_builder makepkg --nodeps --verifysource --force \
 		    --noconfirm $pgp) && break
 		sleep "$wait"
 	done
