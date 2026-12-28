@@ -1,0 +1,24 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "FirefoxHome": {
+      "SponsoredTopSites": false,
+      "SponsoredStories": false
+    },
+    "FirefoxSuggest": {
+      "SponsoredSuggestions": false,
+      "OnlineEnabled": false
+    },
+    "Preferences": {
+      "browser.newtabpage.activity-stream.telemetry.privatePing.enabled": {
+        "Value": false,
+        "Status": "default"
+      },
+      "browser.tabs.crashReporting.sendReport": {
+        "Value": false,
+        "Status": "default"
+      }
+    }
+  }
+}

@@ -11,7 +11,7 @@
 
 pkgname=voltos-vivado
 pkgver=1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Install AMD Vivado with AMD's installer, with the libraries and USB cable rules it needs"
 arch=('x86_64')
 url="https://github.com/abdonmorales/voltOS"

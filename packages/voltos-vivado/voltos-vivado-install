@@ -101,4 +101,6 @@ Categories=Development;Electronics;
 DESKTOP
 fi
 say "Vivado is installed ($vivado).  Start it from the menu.
+Vivado sends usage data to AMD.  AMD lets only GOLD licenses turn that off
+(type telemetry_data -disable in Vivado's Tcl Console).
 Plug in your board after logging in again if it was connected during installation."
