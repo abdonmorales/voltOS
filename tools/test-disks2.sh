@@ -26,13 +26,37 @@ gcc -Wall -Wno-deprecated-declarations -o /usr/local/bin/disks2-op "$top/tools/d
     -DGDU_API_IS_SUBJECT_TO_CHANGE $(pkg-config --cflags --libs gdu)
 
 loops=()
+# Prints what the kernel made of a loop device or its partitions: RAID arrays
+# and unlocked volumes, as md127 or dm-0.
+holders() {     # device
+    local base=${1#/dev/}
+    find "/sys/block/$base/holders" "/sys/block/$base/$base"p*/holders \
+        -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort -u || :
+}
+# Whether a RAID array consists only of this script's loop devices.
+is_our_array() {    # device
+    local slave found=
+    for slave in "/sys/block/${1#/dev/}"/slaves/*; do
+        [ -e "$slave" ] || return 1
+        [[ " ${loops[*]} " == *" /dev/${slave##*/} "* ]] || return 1
+        found=1
+    done
+    [ -n "$found" ]
+}
 cleanup() {
     cp /tmp/udisks2.log /tmp/palimpsest.log "$out/" 2>/dev/null || :
-    local l
+    local l h
     umount /run/media/*/disks2-* /media/disks2-* 2>/dev/null || :
-    cryptsetup close "$(ls /dev/mapper 2>/dev/null | grep -m1 '^luks-')" 2>/dev/null || :
-    mdadm --stop /dev/md/disks2 2>/dev/null || :
-    for l in "${loops[@]}"; do losetup -d "$l" 2>/dev/null || :; done
+    for l in "${loops[@]}"; do
+        swapoff "$l"p* 2>/dev/null || :
+        for h in $(holders "$l"); do
+            case $h in
+            dm-*) cryptsetup close "$(cat "/sys/block/$h/dm/name")" 2>/dev/null || : ;;
+            md*)  ! is_our_array "/dev/$h" || mdadm --stop "/dev/$h" 2>/dev/null || : ;;
+            esac
+        done
+        losetup -d "$l" 2>/dev/null || :
+    done
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -59,7 +83,9 @@ new_disk() {    # name size
 # array made of them.
 op() {          # device operation args...
     local base
-    if [ "$1" != "${md:-none}" ]; then
+    if [ "$1" = "${md:-none}" ]; then
+        is_our_array "$1" || { echo "not our array: $1" >&2; exit 1; }
+    else
         [[ $1 =~ ^(/dev/loop[0-9]+)(p[0-9]+)?$ ]] || { echo "not a loop device: $1" >&2; exit 1; }
         base=${BASH_REMATCH[1]}
         [[ $(losetup -n -O BACK-FILE "$base") == "$work"/* ]] || { echo "not ours: $1" >&2; exit 1; }
@@ -86,6 +112,7 @@ is() {          # device blkid-tag value
 fails() { ! "$@"; }
 linux=0FC63DAF-8483-4772-8E79-3D69D8477DE4
 windows=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
+esp=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 
 new_disk a 2G
 a=$disk
@@ -103,7 +130,9 @@ exec 7<"$(findmnt -n -o TARGET "$p")"
 check "open files are found" bash -c "disks2-op '$p' open-files | grep -q '^$$ '"
 check "busy volume is not unmounted" fails op "$p" unmount
 check "mounted volume is not formatted" fails op "$p" format ext4 no
+check "mounted partition is not deleted" fails op "$p" delete
 exec 7<&-
+check "partition is still in the table" is "$p" PART_ENTRY_NUMBER 1
 check "is still ext4" is "$p" LABEL disks2-ext4
 check "unmount" op "$p" unmount
 check "is unmounted" fails grep -q "^$p " /proc/mounts
@@ -113,10 +142,22 @@ check "change partition type and name" op "$p" modify $windows newname required
 check "type is changed" is "$p" PART_ENTRY_TYPE "${windows,,}"
 check "name is changed" is "$p" PART_ENTRY_NAME newname
 check "flag is set" is "$p" PART_ENTRY_FLAGS 0x1
+# Its type says that firmware boots from it, whatever is on it.
+check "make it an EFI system partition" op "$p" modify $esp esp ""
+check "format it" op "$p" format vfat ESP
+check "it stays one" is "$p" PART_ENTRY_TYPE "${esp,,}"
+check "make it a Windows partition again" op "$p" modify $windows newname ""
 for fs in vfat exfat ntfs xfs btrfs swap ext2 ext3; do
     check "format $fs" op "$p" format "$fs" disks2
     check "result is $fs" is "$p" TYPE "$fs"
 done
+check "format swap again" op "$p" format swap disks2
+swapon "$p"
+check "active swap is not deleted" fails op "$p" delete
+swapoff "$p"
+check "encrypt the partition" op "$p" format ext4 disks2-inner disks2-test-passphrase
+check "unlocked partition is not deleted" fails op "$p" delete
+check "lock the partition" op "$p" lock
 check "second partition" op "$a" partition 1200000000 500000000 $linux two ext4 two
 check "delete first partition" op "$p" delete
 check "first partition is gone" fails test -e "$p"
@@ -140,9 +181,31 @@ check "second logical partition" op "$a" partition 400000000 300000000 0x83 "" e
 check "partition after it" op "$a" partition 1200000000 300000000 0x0c "" vfat THREE
 check "set boot flag" op "${a}p2" modify 0x0c "" boot
 check "boot flag is set" is "${a}p2" PART_ENTRY_FLAGS 0x80
+check "extended partition with logical ones is not deleted" fails op "${a}p1" delete
+check "logical partitions are still there" is "${a}p6" LABEL two
 check "delete a logical partition" op "${a}p5" delete
 check "the other logical partition is untouched" is "${a}p5" LABEL two
 check "the other partition is untouched" is "${a}p2" LABEL THREE
+
+# The application offers all the free space, starting at the first byte
+size=$(blockdev --getsize64 "$a")
+check "new MBR table" op "$a" table mbr
+check "partition on the whole disk" op "$a" partition 0 "$size" 0x83 "" ext4 whole
+check "it has a file system" is "$p" LABEL whole
+check "it starts after 1 MiB" is "$p" PART_ENTRY_OFFSET 2048
+check "delete it" op "$p" delete
+check "extended partition on the whole disk" op "$a" partition 0 "$size" 0x05 "" "" ""
+check "logical partition at its start" op "$a" partition 1048576 500000000 0x83 "" ext4 one
+end=$(( $(cat "/sys/class/block/${a#/dev/}p5/start") * 512 + $(blockdev --getsize64 "${a}p5") ))
+check "logical partition in the rest" op "$a" partition "$end" $((size - end)) 0x83 "" ext4 two
+check "first logical partition is untouched" is "${a}p5" LABEL one
+check "second logical partition has a file system" is "${a}p6" LABEL two
+# The second one becomes p5 when the first is deleted.
+export DISKS2_MEANWHILE="disks2-op ${a}p5 delete"
+check "deleting the wrong logical partition is refused" fails op "${a}p5" delete
+unset DISKS2_MEANWHILE
+check "the second logical partition is still there" is "${a}p5" LABEL two
+check "nothing fits after it" fails op "$a" partition $((size - 1048576)) 1048576 0x83 "" "" ""
 
 # Measuring must not change anything on the disk
 new_disk b 1G
@@ -172,8 +235,14 @@ d=$disk
 new_disk e 1G
 e=$disk
 check "create RAID 1" op "$c" md-create raid1 disks2 "$c" "$d"
-check "RAID 1 running" grep -q '^md.*raid1' /proc/mdstat
-md=/dev/$(sed -n 's/^\(md[0-9]*\) .*raid1.*/\1/p' /proc/mdstat | head -n 1)
+# Leaves the array made of $c and $d in $md.
+find_array() {
+    md=/dev/$(holders "$c" | grep -m 1 '^md') &&
+        [ "/dev/$(holders "$d" | grep -m 1 '^md')" = "$md" ] && is_our_array "$md" ||
+        { echo "FAIL  the array is not there" | tee -a "$out/results.txt"; exit 1; }
+}
+find_array
+check "it is a RAID 1" grep -q raid1 "/sys/block/${md#/dev/}/md/level"
 members() { [ "$(ls "/sys/block/${md#/dev/}/slaves" | wc -l)" = "$1" ]; }
 check "array is listed" bash -c "disks2-op list | grep -F '$md '"
 check "format the array" op "$md" format ext4 onraid
@@ -187,9 +256,17 @@ check "removed disk is blank" bash -c "! blkid -p '$e'"
 check "stop RAID 1" op "$md" md-stop
 check "stopped array is listed" bash -c "disks2-op list | grep -i 'RAID-1'"
 check "start RAID 1" op "$c" md-start "$c" "$d"
-md=/dev/$(sed -n 's/^\(md[0-9]*\) .*raid1.*/\1/p' /proc/mdstat | head -n 1)
+find_array
 check "array kept its data" is "$md" LABEL onraid
 check "stop it again" op "$md" md-stop
+check "partition for an array" op "$e" table gpt
+check "partition is made" op "$e" partition 1048576 500000000 $linux "" "" ""
+mdadm --create /dev/md/disks2-one --run --force --level=1 --raid-devices=1 "${e}p1" ||
+    { echo "FAIL  can't make an array of a partition"; exit 1; }
+check "partition in an array is not deleted" fails op "${e}p1" delete
+check "it is still in the table" is "${e}p1" PART_ENTRY_NUMBER 1
+mdadm --stop /dev/md/disks2-one
+check "partition is deleted after that" op "${e}p1" delete
 
 # The application itself: it starts, lists the disks and stays up.
 export DISPLAY=:9 DBUS_SESSION_BUS_ADDRESS=unix:path=$work/session

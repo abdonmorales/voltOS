@@ -3,6 +3,9 @@
  *
  *   disks2-op list
  *   disks2-op DEVICE OPERATION [ARGUMENT...]
+ *
+ * If DISKS2_MEANWHILE is set, that shell command runs between finding the
+ * device and the operation, like a change while a dialog is open.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,8 +94,12 @@ on_open_files (GduDevice *device, GList *processes, GError *error, gpointer data
 static void
 on_benchmark (GduDevice *device, GPtrArray *reads, GPtrArray *writes, GPtrArray *seeks, GError *error, gpointer data)
 {
-        if (error == NULL)
+        if (error == NULL) {
                 printf ("%u reads, %u writes, %u seeks\n", reads->len, writes->len, seeks->len);
+                g_ptr_array_unref (reads);
+                g_ptr_array_unref (writes);
+                g_ptr_array_unref (seeks);
+        }
         done (NULL, error);
 }
 
@@ -137,6 +144,36 @@ object_paths (char **files)
         return ret;
 }
 
+static void
+on_meanwhile_exited (GPid pid, gint wait_status, gpointer data)
+{
+        g_spawn_close_pid (pid);
+        /* the changes arrive a little later */
+        g_timeout_add_seconds (2, (GSourceFunc) g_main_loop_quit, loop);
+}
+
+static gboolean
+run_meanwhile (const char *command)
+{
+        char *command_argv[] = { "sh", "-c", (char *) command, NULL };
+        char **environment = g_environ_unsetenv (g_get_environ (), "DISKS2_MEANWHILE");
+        GError *error = NULL;
+        GPid pid;
+        gboolean ret;
+
+        ret = g_spawn_async (NULL, command_argv, environment,
+                             G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD, NULL, NULL, &pid, &error);
+        g_strfreev (environment);
+        if (!ret) {
+                fprintf (stderr, "%s\n", error->message);
+                g_error_free (error);
+                return FALSE;
+        }
+        g_child_watch_add (pid, on_meanwhile_exited, NULL);
+        g_main_loop_run (loop);
+        return TRUE;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -175,6 +212,8 @@ main (int argc, char **argv)
                 fprintf (stderr, "no device %s\n", argv[1]);
                 return 1;
         }
+        if (g_getenv ("DISKS2_MEANWHILE") != NULL && !run_meanwhile (g_getenv ("DISKS2_MEANWHILE")))
+                return 1;
         op = argv[2];
         args = argv + 3;
         n = argc - 3;

@@ -36,9 +36,9 @@ source=("$_ubuntu/gnome-disk-utility_$pkgver.orig.tar.gz"
         gdu-connect-to-server-stub.c)
 # The first from gnome-disk-utility_2.32.1-0ubuntu4.dsc.
 sha256sums=('f04c9e5fb960e05924289ef79da44ec39852714a9a0329e05e352dfd1b7dda55'
-            '6934584bdfb93a8ef18c76e742a38abee1c39d8fcab0e5d2d19b324ed26de78d'
-            '16a21d1bcc4ae984099f848a9f267178379db1e1e99e1bdbab20b4b8eedeef33'
-            '67969ad8b1f96d081e7217014f47f3532bab49a89e6ffecb0e4aa191cc2dacc4'
+            '0b0f07b0e1b27a26496d253dd2f700807e57293415ec21ce16cbb0fa7a2886fa'
+            '2694d5b25c71d1ee72e70db5d1533bb02fe420d88a42ea8f6fe598de07f876ce'
+            '5b499f587ab7d3a4b49e7b8e6aa80f1f1c92a73db7a47713a5a909e160b5d1bd'
             '58142103dc9a8e46d7ccb99576fcfcf7ec1e982c27e7ba483d9b57c01695f1f7')
 
 prepare() {

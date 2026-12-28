@@ -197,6 +197,12 @@ GPtrArray     *_gdu_ud_snapshot_get_devices (GduUdSnapshot *snapshot);
 DeviceProperties *_gdu_ud_device_properties_new   (GduUdSnapshot *snapshot,
                                                    const gchar   *object_path);
 void              _gdu_ud_device_properties_free  (DeviceProperties *props);
+
+/* Object paths are used again: when a logical partition is deleted, the next one takes over its path.
+ * This differs for such a device, but not when a device is formatted or partitioned.
+ */
+gchar            *_gdu_ud_snapshot_get_identity   (GduUdSnapshot *snapshot,
+                                                   const gchar   *object_path);
 /* These ignore the job_* members / compare only the job_* members */
 gboolean          _gdu_ud_device_properties_equal (const DeviceProperties *a,
                                                    const DeviceProperties *b);
@@ -210,7 +216,9 @@ typedef struct _GduUdProxy GduUdProxy;
 
 GduUdProxy *_gdu_ud_proxy_new  (GduPool      *pool,
                                 UDisksClient *client,
-                                const gchar  *object_path);
+                                const gchar  *object_path,
+                                const gchar  *identity);
+const gchar *_gdu_ud_proxy_get_identity (GduUdProxy *proxy);
 /* Operations that are still running keep what they need */
 void        _gdu_ud_proxy_free (GduUdProxy *proxy);
 
