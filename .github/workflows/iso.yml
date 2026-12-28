@@ -596,6 +596,6 @@ jobs:
           awk -v v="$ver" '$1 == "##" { f = ($2 == v) ; next } f' source/NEWS.md >notes.md
           [ -s notes.md ] || echo "No section for $ver in NEWS.md." >notes.md
           gh release create "$GITHUB_REF_NAME" $pre --title "VoltOS $GITHUB_REF_NAME" \
-            --notes "$(cat notes.md)"$'\n\n---\n\n'"VoltOSVoltOS for x86_64 (UEFI and BIOS) and AArch64 (64-bit ARM with UEFI). Turn Secure Boot off to boot them; after installing you can turn it on with voltos-secureboot enable. AArch64 is newer and less tested. Check downloads against SHA256SUMS and SHA256SUMS-aarch64, whose signatures (.asc) are by the VoltOS signing key, fingerprint 5580 7487 EFAB 5F26 D4A3 2EFF 48A0 A16B EDE3 47A7." \
+            --notes "$(cat notes.md)"$'\n\n---\n\n'"VoltOS for x86_64 (UEFI and BIOS) and AArch64 (64-bit ARM with UEFI). Turn Secure Boot off to boot them; after installing you can turn it on with voltos-secureboot enable. AArch64 is newer and less tested. Check downloads against SHA256SUMS and SHA256SUMS-aarch64, whose signatures (.asc) are by the VoltOS signing key, fingerprint 5580 7487 EFAB 5F26 D4A3 2EFF 48A0 A16B EDE3 47A7." \
             --generate-notes artifacts/voltos-*.iso artifacts/SHA256SUMS artifacts/SHA256SUMS-aarch64 \
             $(ls artifacts/SHA256SUMS*.asc artifacts/voltos-signing-key.asc 2>/dev/null)
