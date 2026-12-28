@@ -56,8 +56,9 @@ new_disk() {    # name size
 # Refuses anything but a loop device backed by one of this script's files,
 # or a partition of one.
 obj() {         # /dev/loopN[pM] -> udisks object path
-    local base=${1%p[0-9]*}
-    [[ $base =~ ^/dev/loop[0-9]+$ ]] || { echo "not a loop device: $1" >&2; exit 1; }
+    local base
+    [[ $1 =~ ^(/dev/loop[0-9]+)(p[0-9]+)?$ ]] || { echo "not a loop device: $1" >&2; exit 1; }
+    base=${BASH_REMATCH[1]}
     [[ $(losetup -n -O BACK-FILE "$base") == "$work"/* ]] || { echo "not ours: $1" >&2; exit 1; }
     echo "/org/freedesktop/UDisks/devices/${1#/dev/}"
 }
