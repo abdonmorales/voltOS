@@ -1,0 +1,754 @@
+Understand, or at least ignore, what current terminal programs send
+(found with Claude Code in gnome-terminal 2.32).
+
+- Escape sequences VTE does not know are dropped instead of printed.
+- 24-bit colour (38;2 and 48;2, also the colon forms) becomes the nearest
+  of the 256 colours.  Styled underlines become plain underlines.
+- DECSCUSR cursor shapes and synchronized output (mode 2026).
+- A character followed by U+FE0F is two columns wide.
+
+diff --git a/src/vte-private.h b/src/vte-private.h
+index 0bc4e5f..582ffb6 100644
+--- a/src/vte-private.h
++++ b/src/vte-private.h
+@@ -274,6 +274,10 @@ struct _VteTerminalPrivate {
+ 	gboolean text_inserted_flag;
+ 	gboolean text_deleted_flag;
+ 	gboolean bracketed_paste_mode;
++	gboolean synchronized_output;	/* DEC private mode 2026 */
++	gint64 sync_deadline;		/* when to stop holding updates */
++	int cursor_style;		/* DECSCUSR, 0 if unset */
++	gboolean profile_cursor_blinks;
+ 
+ 	/* Scrolling options. */
+ 	gboolean scroll_background;
+@@ -423,6 +427,7 @@ gboolean _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
+ void _vte_terminal_scroll_region(VteTerminal *terminal,
+ 				 long row, glong count, glong delta);
+ void _vte_terminal_set_default_attributes(VteTerminal *terminal);
++void _vte_terminal_set_cursor_style(VteTerminal *terminal, int style);
+ void _vte_terminal_clear_tabstop(VteTerminal *terminal, int column);
+ gboolean _vte_terminal_get_tabstop(VteTerminal *terminal, int column);
+ void _vte_terminal_set_tabstop(VteTerminal *terminal, int column);
+diff --git a/src/vte.c b/src/vte.c
+index b5cad02..55579cd 100644
+--- a/src/vte.c
++++ b/src/vte.c
+@@ -30,6 +30,7 @@
+ 
+ #include "vte.h"
+ #include "vte-private.h"
++#include "vteemoji.h"
+ #include "vte-gtk-compat.h"
+ 
+ #ifdef HAVE_WCHAR_H
+@@ -445,7 +446,8 @@ _vte_invalidate_cells(VteTerminal *terminal,
+ 			"Invalidating pixels at (%d,%d)x(%d,%d).\n",
+ 			rect.x, rect.y, rect.width, rect.height);
+ 
+-	if (terminal->pvt->active != NULL) {
++	if (terminal->pvt->active != NULL ||
++	    terminal->pvt->synchronized_output) {
+ 		terminal->pvt->update_regions = g_slist_prepend (
+ 				terminal->pvt->update_regions,
+ 				gdk_region_rectangle (&rect));
+@@ -512,7 +514,8 @@ _vte_invalidate_all(VteTerminal *terminal)
+ 	rect.height = allocation.height;
+ 	terminal->pvt->invalidated_all = TRUE;
+ 
+-	if (terminal->pvt->active != NULL) {
++	if (terminal->pvt->active != NULL ||
++	    terminal->pvt->synchronized_output) {
+ 		terminal->pvt->update_regions = g_slist_prepend (NULL,
+ 				gdk_region_rectangle (&rect));
+ 		/* Wait a bit before doing any invalidation, just in
+@@ -3206,6 +3209,46 @@ _vte_terminal_cursor_down (VteTerminal *terminal)
+ 	}
+ }
+ 
++/* Turn the one-column cell at @col, just left of the cursor, into a
++ * two-column one and move the cursor past it. */
++static void
++vte_terminal_widen_cell (VteTerminal *terminal, VteRowData *row, long col)
++{
++	VteScreen *screen = terminal->pvt->screen;
++	VteCell *cell, fragment;
++	long col2;
++
++	cell = _vte_row_data_get_writable (row, col);
++	cell->attr.columns = 2;
++	fragment = *cell;
++	fragment.attr.fragment = 1;
++
++	if (screen->insert_mode) {
++		_vte_row_data_insert (row, col + 1, &fragment);
++	} else {
++		_vte_row_data_fill (row, &basic_cell.cell, col + 2);
++		*_vte_row_data_get_writable (row, col + 1) = fragment;
++		/* Blank what is left of a wide character we cut in half. */
++		col2 = col + 2;
++		cell = _vte_row_data_get_writable (row, col2);
++		while (cell != NULL && cell->attr.fragment) {
++			cell->attr.columns = 1;
++			cell->attr.fragment = 0;
++			cell->c = 0;
++			cell = _vte_row_data_get_writable (row, ++col2);
++		}
++	}
++	_vte_row_data_shrink (row, terminal->column_count);
++
++	screen->cursor_current.col = col + 2;
++	if (screen->cursor_current.col >= terminal->column_count &&
++	    terminal->pvt->flags.am && !terminal->pvt->flags.xn) {
++		screen->cursor_current.col = 0;
++		row->attr.soft_wrapped = 1;
++		_vte_terminal_cursor_down (terminal);
++	}
++}
++
+ /* Insert a single character into the stored data array. */
+ gboolean
+ _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
+@@ -3325,6 +3368,22 @@ _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
+ 		if (G_UNLIKELY (!cell || cell->c == '\t'))
+ 			goto not_inserted;
+ 
++		/* VS16 asks for emoji presentation, which applications count
++		 * as two columns.  Widen the base if the cursor is still right
++		 * after it and there is room on this line. */
++		if (G_UNLIKELY (c == 0xFE0F &&
++				cell->attr.columns == 1 &&
++				row_num == screen->cursor_current.row &&
++				screen->cursor_current.col == col + 1 &&
++				col + 2 <= terminal->column_count &&
++				_vte_unichar_takes_vs16 (cell->c))) {
++			vte_terminal_widen_cell (terminal, row, col);
++			cell = _vte_row_data_get_writable (row, col);
++			_vte_invalidate_cells (terminal, col,
++					       terminal->column_count - col,
++					       row_num, 1);
++		}
++
+ 		/* Combine the new character on top of the cell string */
+ 		c = _vte_unistr_append_unichar (cell->c, c);
+ 
+@@ -4044,6 +4103,217 @@ vte_terminal_emit_pending_text_signals(VteTerminal *terminal, GQuark quark)
+ 	}
+ }
+ 
++/* The matcher only knows the sequences in its tables, and anything else used
++ * to be printed as text.  The functions below find the extent of any other
++ * ECMA-48 escape sequence, so that it can be acted on or silently dropped. */
++
++#define VTE_MAX_CSI_LENGTH 512
++#define VTE_MAX_STRING_LENGTH (1 << 20)
++
++typedef enum {
++	VTE_ESCAPE_INCOMPLETE,	/* wait for more data */
++	VTE_ESCAPE_COMPLETE,	/* a whole sequence of *length characters */
++	VTE_ESCAPE_DISCARD,	/* drop *length characters of a broken one */
++	VTE_ESCAPE_CONTROL	/* a control character at *length is embedded
++				 * in the sequence and has to run first */
++} VteEscape;
++
++static VteEscape
++vte_scan_escape (const gunichar *s, long n, long *length)
++{
++	gboolean osc;
++	gunichar c;
++	long i;
++
++	if (n < 2)
++		return VTE_ESCAPE_INCOMPLETE;
++
++	switch (s[1]) {
++	case '[':
++		for (i = 2; i < n; i++) {
++			c = s[i];
++			if (c >= 0x40 && c <= 0x7e) {
++				*length = i + 1;
++				return VTE_ESCAPE_COMPLETE;
++			}
++			if (c == 0x18 || c == 0x1a) {	/* CAN, SUB */
++				*length = i + 1;
++				return VTE_ESCAPE_DISCARD;
++			}
++			if (c == 0x1b || c >= 0x80) {
++				*length = i;
++				return VTE_ESCAPE_DISCARD;
++			}
++			if (c < 0x20) {
++				*length = i;
++				return VTE_ESCAPE_CONTROL;
++			}
++			if (i >= VTE_MAX_CSI_LENGTH) {
++				*length = i;
++				return VTE_ESCAPE_DISCARD;
++			}
++		}
++		return VTE_ESCAPE_INCOMPLETE;
++
++	case ']':	/* OSC */
++	case 'P':	/* DCS */
++	case 'X':	/* SOS */
++	case '^':	/* PM */
++	case '_':	/* APC */
++		osc = s[1] == ']';
++		for (i = 2; i < n; i++) {
++			c = s[i];
++			if ((osc && c == 0x07) || c == 0x9c) {
++				*length = i + 1;
++				return VTE_ESCAPE_COMPLETE;
++			}
++			if (c == 0x1b) {
++				if (i + 1 >= n)
++					return VTE_ESCAPE_INCOMPLETE;
++				if (s[i + 1] == '\\') {
++					*length = i + 2;
++					return VTE_ESCAPE_COMPLETE;
++				}
++				*length = i;
++				return VTE_ESCAPE_DISCARD;
++			}
++			if (c == 0x18 || c == 0x1a) {
++				*length = i + 1;
++				return VTE_ESCAPE_DISCARD;
++			}
++			/* An OSC string has no line breaks: it was cut off. */
++			if (osc && (c == '\n' || c == '\r')) {
++				*length = i;
++				return VTE_ESCAPE_DISCARD;
++			}
++			if (i >= VTE_MAX_STRING_LENGTH) {
++				*length = 2;
++				return VTE_ESCAPE_DISCARD;
++			}
++		}
++		return VTE_ESCAPE_INCOMPLETE;
++
++	default:
++		for (i = 1; i < n && s[i] >= 0x20 && s[i] <= 0x2f; i++) {
++			if (i >= VTE_MAX_CSI_LENGTH) {
++				*length = i;
++				return VTE_ESCAPE_DISCARD;
++			}
++		}
++		if (i >= n)
++			return VTE_ESCAPE_INCOMPLETE;
++		if (s[i] >= 0x30 && s[i] <= 0x7e) {
++			*length = i + 1;
++			return VTE_ESCAPE_COMPLETE;
++		}
++		*length = i;
++		return VTE_ESCAPE_DISCARD;
++	}
++}
++
++static void
++vte_params_append (GValueArray *array, long n)
++{
++	GValue value = {0,};
++	g_value_init (&value, G_TYPE_LONG);
++	g_value_set_long (&value, n);
++	g_value_array_append (array, &value);
++	g_value_unset (&value);
++}
++
++/* SGR with colon sub-parameters (4:3, 38:2::r:g:b): rewrite it into the
++ * semicolon form that the character-attributes handler takes. */
++static void
++vte_terminal_colon_sgr (VteTerminal *terminal, const gunichar *p, long n)
++{
++	GValueArray *array = g_value_array_new (8);
++	long sub[8];
++	int nsub = 1, i;
++	long k;
++
++	sub[0] = 0;
++	for (k = 0; k <= n; k++) {
++		if (k < n && p[k] >= '0' && p[k] <= '9') {
++			if (nsub <= 8)
++				sub[nsub - 1] = MIN (sub[nsub - 1] * 10 + (long) (p[k] - '0'), 65535);
++		} else if (k < n && p[k] == ':') {
++			if (++nsub <= 8)
++				sub[nsub - 1] = 0;
++		} else {
++			if (nsub == 1) {
++				vte_params_append (array, sub[0]);
++			} else if (sub[0] == 4) {
++				/* Every underline style is a plain underline. */
++				vte_params_append (array, sub[1] ? 4 : 24);
++			} else if ((sub[0] == 38 || sub[0] == 48) &&
++				   sub[1] == 5 && nsub >= 3) {
++				vte_params_append (array, sub[0]);
++				vte_params_append (array, 5);
++				vte_params_append (array, sub[2]);
++			} else if ((sub[0] == 38 || sub[0] == 48) &&
++				   sub[1] == 2 && nsub >= 5 && nsub <= 8) {
++				/* 38:2:r:g:b or 38:2:colorspace:r:g:b */
++				i = nsub >= 6 ? 3 : 2;
++				vte_params_append (array, sub[0]);
++				vte_params_append (array, 2);
++				vte_params_append (array, sub[i]);
++				vte_params_append (array, sub[i + 1]);
++				vte_params_append (array, sub[i + 2]);
++			}
++			nsub = 1;
++			sub[0] = 0;
++		}
++	}
++	if (array->n_values > 0)
++		_vte_terminal_handle_sequence (terminal, "character-attributes",
++					       0, array);
++	g_value_array_free (array);
++}
++
++/* Act on a complete escape sequence that is not in the matcher's tables.
++ * Everything not handled here is ignored. */
++static void
++vte_terminal_unknown_sequence (VteTerminal *terminal,
++			       const gunichar *s, long length)
++{
++	const gunichar *p;
++	gunichar final;
++	long n, i, value = 0;
++
++	if (length < 3 || s[1] != '[')
++		return;
++	p = s + 2;
++	n = length - 3;
++	final = s[length - 1];
++
++	if (final == 'q' && n >= 1 && p[n - 1] == ' ') {
++		/* DECSCUSR: cursor shape. */
++		for (i = 0; i < n - 1; i++) {
++			if (p[i] < '0' || p[i] > '9')
++				return;
++			value = MIN (value * 10 + (long) (p[i] - '0'), 65535);
++		}
++		if (value <= 6)
++			_vte_terminal_set_cursor_style (terminal, value);
++	} else if (final == 'p' && n == 6 && p[0] == '?' && p[1] == '2' &&
++		   p[2] == '0' && p[3] == '2' && p[4] == '6' && p[5] == '$') {
++		/* DECRQM for synchronized output. */
++		vte_terminal_feed_child (terminal,
++					 terminal->pvt->synchronized_output ?
++					 "\033[?2026;1$y" : "\033[?2026;2$y", -1);
++	} else if (final == 'm') {
++		gboolean colon = FALSE;
++		for (i = 0; i < n; i++) {
++			if (p[i] == ':')
++				colon = TRUE;
++			else if (p[i] != ';' && (p[i] < '0' || p[i] > '9'))
++				return;
++		}
++		if (colon)
++			vte_terminal_colon_sgr (terminal, p, n);
++	}
++}
++
+ /* Process incoming data, first converting it to unicode characters, and then
+  * processing control sequences. */
+ static void
+@@ -4232,6 +4502,36 @@ skip_chunk:
+ 		 * we're currently examining into the screen. */
+ 		if (match == NULL) {
+ 			c = wbuf[start];
++			if (c == 0x1b) {
++				long length = 0;
++				switch (vte_scan_escape (&wbuf[start],
++							 wcount - start,
++							 &length)) {
++				case VTE_ESCAPE_INCOMPLETE:
++					leftovers = TRUE;
++					break;
++				case VTE_ESCAPE_CONTROL: {
++					/* Move the control character ahead of
++					 * the sequence and go round again. */
++					gunichar ctrl = wbuf[start + length];
++					memmove (&wbuf[start + 1],
++						   &wbuf[start],
++						   length * sizeof (gunichar));
++					wbuf[start] = ctrl;
++					break;
++				}
++				case VTE_ESCAPE_COMPLETE:
++					vte_terminal_unknown_sequence (terminal,
++							&wbuf[start], length);
++					start += length;
++					modified = TRUE;
++					break;
++				case VTE_ESCAPE_DISCARD:
++					start += length;
++					break;
++				}
++				goto next_match;
++			}
+ 			/* If it's a control character, permute the order, per
+ 			 * vttest. */
+ 			if ((c != *next) &&
+@@ -10953,6 +11253,25 @@ vte_terminal_paint_area (VteTerminal *terminal, const GdkRectangle *area)
+ 			      height);
+ }
+ 
++/* The application's choice (DECSCUSR), else the one from the settings. */
++static VteTerminalCursorShape
++vte_terminal_effective_cursor_shape (VteTerminal *terminal)
++{
++	switch (terminal->pvt->cursor_style) {
++	case 1:
++	case 2:
++		return VTE_CURSOR_SHAPE_BLOCK;
++	case 3:
++	case 4:
++		return VTE_CURSOR_SHAPE_UNDERLINE;
++	case 5:
++	case 6:
++		return VTE_CURSOR_SHAPE_IBEAM;
++	default:
++		return terminal->pvt->cursor_shape;
++	}
++}
++
+ static void
+ vte_terminal_paint_cursor(VteTerminal *terminal)
+ {
+@@ -11012,7 +11331,7 @@ vte_terminal_paint_cursor(VteTerminal *terminal)
+ 	x = item.x;
+ 	y = item.y;
+ 
+-	switch (terminal->pvt->cursor_shape) {
++	switch (vte_terminal_effective_cursor_shape (terminal)) {
+ 
+ 		case VTE_CURSOR_SHAPE_IBEAM: {
+                         int stem_width;
+@@ -13566,6 +13885,10 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
+         VteTerminalPrivate *pvt = terminal->pvt;
+ 
+ 	blink = !!blink;
++	pvt->profile_cursor_blinks = blink;
++	/* A shape asked for with DECSCUSR brings its own blink setting. */
++	if (pvt->cursor_style != 0)
++		blink = pvt->cursor_style % 2;
+ 	if (pvt->cursor_blinks == blink)
+ 		return;
+ 
+@@ -13573,6 +13896,19 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
+ 	_vte_check_cursor_blink (terminal);
+ }
+ 
++/* DECSCUSR.  Style 0 returns to the settings. */
++void
++_vte_terminal_set_cursor_style (VteTerminal *terminal, int style)
++{
++	if (terminal->pvt->cursor_style == style)
++		return;
++	_vte_invalidate_cursor_once (terminal, FALSE);
++	terminal->pvt->cursor_style = style;
++	vte_terminal_set_cursor_blinks_internal (terminal,
++			terminal->pvt->profile_cursor_blinks);
++	_vte_invalidate_cursor_once (terminal, FALSE);
++}
++
+ /**
+  * vte_terminal_set_cursor_blinks:
+  * @terminal: a #VteTerminal
+@@ -14124,6 +14460,8 @@ vte_terminal_reset(VteTerminal *terminal,
+ 	pvt->modifiers = 0;
+ 	/* Reset miscellaneous stuff. */
+ 	pvt->bracketed_paste_mode = FALSE;
++	pvt->synchronized_output = FALSE;
++	_vte_terminal_set_cursor_style (terminal, 0);
+ 	/* Cause everything to be redrawn (or cleared). */
+ 	vte_terminal_maybe_scroll_to_bottom(terminal);
+ 	_vte_invalidate_all(terminal);
+@@ -14880,6 +15218,23 @@ process_timeout (gpointer data)
+ }
+ 
+ 
++/* While an application holds synchronized output (mode 2026), keep the
++ * damaged regions back so that it is never seen half drawn.  The hold is
++ * limited, so that a lost or slow reset cannot freeze the screen. */
++static gboolean
++vte_terminal_holds_updates (VteTerminal *terminal)
++{
++	if (terminal->pvt->sync_deadline == 0)
++		return FALSE;
++	if (terminal->pvt->synchronized_output &&
++	    g_get_monotonic_time () < terminal->pvt->sync_deadline)
++		return TRUE;
++	if (g_get_monotonic_time () >= terminal->pvt->sync_deadline)
++		terminal->pvt->synchronized_output = FALSE;
++	terminal->pvt->sync_deadline = 0;
++	return FALSE;
++}
++
+ static gboolean
+ update_regions (VteTerminal *terminal)
+ {
+@@ -14896,6 +15251,9 @@ update_regions (VteTerminal *terminal)
+ 	if (G_UNLIKELY (!terminal->pvt->update_regions))
+ 		return FALSE;
+ 
++	/* Stay on the active list until the hold ends. */
++	if (G_UNLIKELY (vte_terminal_holds_updates (terminal)))
++		return TRUE;
+ 
+ 	l = terminal->pvt->update_regions;
+ 	if (g_slist_next (l) != NULL) {
+diff --git a/src/vteemoji.h b/src/vteemoji.h
+new file mode 100644
+index 0000000..227f2bf
+--- /dev/null
++++ b/src/vteemoji.h
+@@ -0,0 +1,81 @@
++/* Characters that have an emoji-style variation sequence (base + U+FE0F),
++ * from Unicode 15.1 emoji-variation-sequences.txt.  Generated; sorted ranges. */
++static const struct { gunichar first, last; } _vte_emoji_vs16_bases[] = {
++	{0x0023, 0x0023}, {0x002A, 0x002A}, {0x0030, 0x0039},
++	{0x00A9, 0x00A9}, {0x00AE, 0x00AE}, {0x203C, 0x203C},
++	{0x2049, 0x2049}, {0x2122, 0x2122}, {0x2139, 0x2139},
++	{0x2194, 0x2199}, {0x21A9, 0x21AA}, {0x231A, 0x231B},
++	{0x2328, 0x2328}, {0x23CF, 0x23CF}, {0x23E9, 0x23F3},
++	{0x23F8, 0x23FA}, {0x24C2, 0x24C2}, {0x25AA, 0x25AB},
++	{0x25B6, 0x25B6}, {0x25C0, 0x25C0}, {0x25FB, 0x25FE},
++	{0x2600, 0x2604}, {0x260E, 0x260E}, {0x2611, 0x2611},
++	{0x2614, 0x2615}, {0x2618, 0x2618}, {0x261D, 0x261D},
++	{0x2620, 0x2620}, {0x2622, 0x2623}, {0x2626, 0x2626},
++	{0x262A, 0x262A}, {0x262E, 0x262F}, {0x2638, 0x263A},
++	{0x2640, 0x2640}, {0x2642, 0x2642}, {0x2648, 0x2653},
++	{0x265F, 0x2660}, {0x2663, 0x2663}, {0x2665, 0x2666},
++	{0x2668, 0x2668}, {0x267B, 0x267B}, {0x267E, 0x267F},
++	{0x2692, 0x2697}, {0x2699, 0x2699}, {0x269B, 0x269C},
++	{0x26A0, 0x26A1}, {0x26A7, 0x26A7}, {0x26AA, 0x26AB},
++	{0x26B0, 0x26B1}, {0x26BD, 0x26BE}, {0x26C4, 0x26C5},
++	{0x26C8, 0x26C8}, {0x26CE, 0x26CF}, {0x26D1, 0x26D1},
++	{0x26D3, 0x26D4}, {0x26E9, 0x26EA}, {0x26F0, 0x26F5},
++	{0x26F7, 0x26FA}, {0x26FD, 0x26FD}, {0x2702, 0x2702},
++	{0x2705, 0x2705}, {0x2708, 0x270D}, {0x270F, 0x270F},
++	{0x2712, 0x2712}, {0x2714, 0x2714}, {0x2716, 0x2716},
++	{0x271D, 0x271D}, {0x2721, 0x2721}, {0x2728, 0x2728},
++	{0x2733, 0x2734}, {0x2744, 0x2744}, {0x2747, 0x2747},
++	{0x274C, 0x274C}, {0x274E, 0x274E}, {0x2753, 0x2755},
++	{0x2757, 0x2757}, {0x2763, 0x2764}, {0x2795, 0x2797},
++	{0x27A1, 0x27A1}, {0x27B0, 0x27B0}, {0x27BF, 0x27BF},
++	{0x2934, 0x2935}, {0x2B05, 0x2B07}, {0x2B1B, 0x2B1C},
++	{0x2B50, 0x2B50}, {0x2B55, 0x2B55}, {0x3030, 0x3030},
++	{0x303D, 0x303D}, {0x3297, 0x3297}, {0x3299, 0x3299},
++	{0x1F004, 0x1F004}, {0x1F170, 0x1F171}, {0x1F17E, 0x1F17F},
++	{0x1F202, 0x1F202}, {0x1F21A, 0x1F21A}, {0x1F22F, 0x1F22F},
++	{0x1F237, 0x1F237}, {0x1F30D, 0x1F30F}, {0x1F315, 0x1F315},
++	{0x1F31C, 0x1F31C}, {0x1F321, 0x1F321}, {0x1F324, 0x1F32C},
++	{0x1F336, 0x1F336}, {0x1F378, 0x1F378}, {0x1F37D, 0x1F37D},
++	{0x1F393, 0x1F393}, {0x1F396, 0x1F397}, {0x1F399, 0x1F39B},
++	{0x1F39E, 0x1F39F}, {0x1F3A7, 0x1F3A7}, {0x1F3AC, 0x1F3AE},
++	{0x1F3C2, 0x1F3C2}, {0x1F3C4, 0x1F3C4}, {0x1F3C6, 0x1F3C6},
++	{0x1F3CA, 0x1F3CE}, {0x1F3D4, 0x1F3E0}, {0x1F3ED, 0x1F3ED},
++	{0x1F3F3, 0x1F3F3}, {0x1F3F5, 0x1F3F5}, {0x1F3F7, 0x1F3F7},
++	{0x1F408, 0x1F408}, {0x1F415, 0x1F415}, {0x1F41F, 0x1F41F},
++	{0x1F426, 0x1F426}, {0x1F43F, 0x1F43F}, {0x1F441, 0x1F442},
++	{0x1F446, 0x1F449}, {0x1F44D, 0x1F44E}, {0x1F453, 0x1F453},
++	{0x1F46A, 0x1F46A}, {0x1F47D, 0x1F47D}, {0x1F4A3, 0x1F4A3},
++	{0x1F4B0, 0x1F4B0}, {0x1F4B3, 0x1F4B3}, {0x1F4BB, 0x1F4BB},
++	{0x1F4BF, 0x1F4BF}, {0x1F4CB, 0x1F4CB}, {0x1F4DA, 0x1F4DA},
++	{0x1F4DF, 0x1F4DF}, {0x1F4E4, 0x1F4E6}, {0x1F4EA, 0x1F4ED},
++	{0x1F4F7, 0x1F4F7}, {0x1F4F9, 0x1F4FB}, {0x1F4FD, 0x1F4FD},
++	{0x1F508, 0x1F508}, {0x1F50D, 0x1F50D}, {0x1F512, 0x1F513},
++	{0x1F549, 0x1F54A}, {0x1F550, 0x1F567}, {0x1F56F, 0x1F570},
++	{0x1F573, 0x1F579}, {0x1F587, 0x1F587}, {0x1F58A, 0x1F58D},
++	{0x1F590, 0x1F590}, {0x1F5A5, 0x1F5A5}, {0x1F5A8, 0x1F5A8},
++	{0x1F5B1, 0x1F5B2}, {0x1F5BC, 0x1F5BC}, {0x1F5C2, 0x1F5C4},
++	{0x1F5D1, 0x1F5D3}, {0x1F5DC, 0x1F5DE}, {0x1F5E1, 0x1F5E1},
++	{0x1F5E3, 0x1F5E3}, {0x1F5E8, 0x1F5E8}, {0x1F5EF, 0x1F5EF},
++	{0x1F5F3, 0x1F5F3}, {0x1F5FA, 0x1F5FA}, {0x1F610, 0x1F610},
++	{0x1F687, 0x1F687}, {0x1F68D, 0x1F68D}, {0x1F691, 0x1F691},
++	{0x1F694, 0x1F694}, {0x1F698, 0x1F698}, {0x1F6AD, 0x1F6AD},
++	{0x1F6B2, 0x1F6B2}, {0x1F6B9, 0x1F6BA}, {0x1F6BC, 0x1F6BC},
++	{0x1F6CB, 0x1F6CB}, {0x1F6CD, 0x1F6CF}, {0x1F6E0, 0x1F6E5},
++	{0x1F6E9, 0x1F6E9}, {0x1F6F0, 0x1F6F0}, {0x1F6F3, 0x1F6F3},
++};
++
++static gboolean
++_vte_unichar_takes_vs16 (gunichar c)
++{
++	guint lo = 0, hi = G_N_ELEMENTS (_vte_emoji_vs16_bases);
++	while (lo < hi) {
++		guint mid = (lo + hi) / 2;
++		if (c < _vte_emoji_vs16_bases[mid].first)
++			hi = mid;
++		else if (c > _vte_emoji_vs16_bases[mid].last)
++			lo = mid + 1;
++		else
++			return TRUE;
++	}
++	return FALSE;
++}
+diff --git a/src/vteseq.c b/src/vteseq.c
+index 55d840f..f312890 100644
+--- a/src/vteseq.c
++++ b/src/vteseq.c
+@@ -741,6 +741,11 @@ vte_sequence_handler_decset_internal(VteTerminal *terminal,
+ 		 GINT_TO_POINTER(FALSE),
+ 		 GINT_TO_POINTER(TRUE),
+ 		 NULL, NULL,},
++		/* 2026: Synchronized output. */
++		{2026, &terminal->pvt->synchronized_output, NULL, NULL,
++		 GINT_TO_POINTER(FALSE),
++		 GINT_TO_POINTER(TRUE),
++		 NULL, NULL,},
+ 	};
+ 
+ 	/* Handle the setting. */
+@@ -842,6 +847,12 @@ vte_sequence_handler_decset_internal(VteTerminal *terminal,
+ 		terminal->pvt->screen->cursor_current.row =
+ 			terminal->pvt->screen->insert_delta;
+ 		break;
++	case 2026:
++		/* The hold starts with the first set since the last redraw. */
++		if (set && terminal->pvt->sync_deadline == 0)
++			terminal->pvt->sync_deadline =
++				g_get_monotonic_time () + 150 * 1000;
++		break;
+ 	case 47:
+ 	case 1047:
+ 	case 1049:
+@@ -2262,6 +2273,72 @@ vte_sequence_handler_vs (VteTerminal *terminal, GValueArray *params)
+ 						 visible. */
+ }
+ 
++static long
++vte_param_at (GValueArray *params, unsigned int i)
++{
++	GValue *value = g_value_array_get_nth (params, i);
++	return G_VALUE_HOLDS_LONG (value) ? g_value_get_long (value) : -1;
++}
++
++/* The nearest of the 6x6x6 cube and the grey ramp of the 256 colors.  The
++ * first 16 are left out because the user's theme redefines them. */
++static int
++vte_nearest_256_color (long r, long g, long b)
++{
++	static const int levels[6] = { 0, 95, 135, 175, 215, 255 };
++	long rgb[3] = { r, g, b };
++	int cube[3], grey, level, i, j;
++	long dc = 0, dg = 0, d;
++
++	for (i = 0; i < 3; i++) {
++		cube[i] = 0;
++		for (j = 1; j < 6; j++)
++			if (ABS (rgb[i] - levels[j]) < ABS (rgb[i] - levels[cube[i]]))
++				cube[i] = j;
++		d = rgb[i] - levels[cube[i]];
++		dc += d * d;
++	}
++	grey = CLAMP (((r + g + b) / 3 - 8 + 5) / 10, 0, 23);
++	level = 8 + 10 * grey;
++	for (i = 0; i < 3; i++)
++		dg += (rgb[i] - level) * (rgb[i] - level);
++	if (dg < dc)
++		return 232 + grey;
++	return 16 + 36 * cube[0] + 6 * cube[1] + cube[2];
++}
++
++/* The arguments of the 38, 48 or 58 at @i.  Returns how many parameters they
++ * take and sets @color if they name one. */
++static unsigned int
++vte_parse_extended_color (GValueArray *params, unsigned int i, int *color)
++{
++	unsigned int left = params->n_values - i - 1;
++	long mode, n, r, g, b;
++
++	if (left < 1)
++		return 0;
++	mode = vte_param_at (params, i + 1);
++	if (mode == 5) {
++		if (left < 2)
++			return left;
++		n = vte_param_at (params, i + 2);
++		if (n >= 0 && n < 256)
++			*color = n;
++		return 2;
++	}
++	if (mode == 2) {
++		if (left < 4)
++			return left;
++		r = vte_param_at (params, i + 2);
++		g = vte_param_at (params, i + 3);
++		b = vte_param_at (params, i + 4);
++		if (r >= 0 && r < 256 && g >= 0 && g < 256 && b >= 0 && b < 256)
++			*color = vte_nearest_256_color (r, g, b);
++		return 4;
++	}
++	return 0;
++}
++
+ /* Handle ANSI color setting and related stuffs (SGR). */
+ static void
+ vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *params)
+@@ -2338,21 +2415,11 @@ vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *p
+ 			break;
+ 		case 38:
+ 		{
+-			/* The format looks like: ^[[38;5;COLORNUMBERm,
+-			   so look for COLORNUMBER here. */
+-			if ((i + 2) < params->n_values){
+-				GValue *value1, *value2;
+-				long param1, param2;
+-				value1 = g_value_array_get_nth(params, i + 1);
+-				value2 = g_value_array_get_nth(params, i + 2);
+-				if (G_UNLIKELY (!(G_VALUE_HOLDS_LONG(value1) && G_VALUE_HOLDS_LONG(value2))))
+-					break;
+-				param1 = g_value_get_long(value1);
+-				param2 = g_value_get_long(value2);
+-				if (G_LIKELY (param1 == 5 && param2 >= 0 && param2 < 256))
+-					terminal->pvt->screen->defaults.attr.fore = param2;
+-				i += 2;
+-			}
++			/* 38;5;COLOR or 38;2;RED;GREEN;BLUE */
++			int color = -1;
++			i += vte_parse_extended_color (params, i, &color);
++			if (color >= 0)
++				terminal->pvt->screen->defaults.attr.fore = color;
+ 			break;
+ 		}
+ 		case 39:
+@@ -2371,27 +2438,24 @@ vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *p
+ 			break;
+ 		case 48:
+ 		{
+-			/* The format looks like: ^[[48;5;COLORNUMBERm,
+-			   so look for COLORNUMBER here. */
+-			if ((i + 2) < params->n_values){
+-				GValue *value1, *value2;
+-				long param1, param2;
+-				value1 = g_value_array_get_nth(params, i + 1);
+-				value2 = g_value_array_get_nth(params, i + 2);
+-				if (G_UNLIKELY (!(G_VALUE_HOLDS_LONG(value1) && G_VALUE_HOLDS_LONG(value2))))
+-					break;
+-				param1 = g_value_get_long(value1);
+-				param2 = g_value_get_long(value2);
+-				if (G_LIKELY (param1 == 5 && param2 >= 0 && param2 < 256))
+-					terminal->pvt->screen->defaults.attr.back = param2;
+-				i += 2;
+-			}
++			/* 38;5;COLOR or 38;2;RED;GREEN;BLUE */
++			int color = -1;
++			i += vte_parse_extended_color (params, i, &color);
++			if (color >= 0)
++				terminal->pvt->screen->defaults.attr.back = color;
+ 			break;
+ 		}
+ 		case 49:
+ 			/* default background */
+ 			terminal->pvt->screen->defaults.attr.back = VTE_DEF_BG;
+ 			break;
++		case 58: {
++			/* Underline colour: not drawn, but its arguments must
++			 * not be read as attributes. */
++			int color = -1;
++			i += vte_parse_extended_color (params, i, &color);
++			break;
++		}
+ 		case 90:
+ 		case 91:
+ 		case 92:
