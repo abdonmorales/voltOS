@@ -704,8 +704,6 @@ om_perform_install(nvlist_t *uchoices, om_callback_t inst_cb)
 		ok &= put(conf, "KEYMAP", keymap);
 		g_free(keymap);
 	}
-	if (nvlist_lookup_string(uchoices, OM_ATTR_DESKTOP, &s) == 0)
-		ok &= put(conf, "DESKTOP", s);
 	{
 		boolean_t b = B_FALSE;
 
@@ -716,7 +714,7 @@ om_perform_install(nvlist_t *uchoices, om_callback_t inst_cb)
 		    OM_ATTR_ENGINEERING, &b);
 		ok &= put(conf, "ENGINEERING", b ? "yes" : "no");
 	}
-	/* The test mode's [voltos] server (VOLTOS_INSTALLER_TEST_SERVER). */
+	/* The test mode's [opensun] server (VOLTOS_INSTALLER_TEST_SERVER). */
 	s = (gchar *)g_getenv("VOLTOS_INSTALLER_TEST_SERVER");
 	if (s != NULL)
 		ok &= put(conf, "VOLTOS_SERVER", s);

@@ -20,6 +20,9 @@ below 1.0 are pre-releases.
   services, Apple disks, Mac QEMU runner), the `zfs-dkms` release gate and
   installer download retries. See `NEWS.md`.
 
+- **1.0**: OpenSun, VoltOS's desktop based on GNOME 2.32, replaces MATE on the
+  ISO and in the installers. MATE is deprecated.
+
 ## The 1.0 bar
 
 VoltOS aims to be 1.0 on December 31, 2026. All five items below gate the

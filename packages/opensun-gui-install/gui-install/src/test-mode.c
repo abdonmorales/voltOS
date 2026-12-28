@@ -5,9 +5,9 @@
  * drives its own screens the way a user would: it selects that disk,
  * keeps the detected time zone and the default locale, creates the user
  * "volt" with password "volt", accepts the licence and installs.
- * VOLTOS_INSTALLER_TEST_SOFTWARE (words: gnome2 science engineering) also
+ * VOLTOS_INSTALLER_TEST_SOFTWARE (words: science engineering) also
  * picks the optional software, and VOLTOS_INSTALLER_TEST_SERVER the
- * [voltos] server to download it from.  VOLTOS_INSTALLER_TEST_HOLD=<seconds>
+ * [opensun] server to download it from.  VOLTOS_INSTALLER_TEST_HOLD=<seconds>
  * keeps the filled-in account screen up that long (for a screenshot) and
  * writes "users" to /tmp/voltos-installer-test.screen when it is shown.  The
  * outcome ("ok" or "failed: ...") is written to
@@ -120,10 +120,6 @@ step(gpointer data)
 			const gchar *sw = g_getenv(
 			    "VOLTOS_INSTALLER_TEST_SOFTWARE");
 
-			if (sw != NULL && strstr(sw, "gnome2") != NULL)
-				gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(
-				    MainWindow.UsersWindow.gnome2radiobutton),
-				    TRUE);
 			if (sw != NULL && strstr(sw, "science") != NULL)
 				gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(
 				    MainWindow.UsersWindow.sciencecheckbutton),

@@ -1,7 +1,10 @@
 #!/bin/sh
 # Open the text-mode installer in whatever terminal the desktop has.
 cmd="doas /usr/bin/voltos-install"
-if command -v mate-terminal >/dev/null 2>&1; then
+if command -v gnome-terminal >/dev/null 2>&1; then
+	# GNOME Terminal 2 (OpenSun): -x takes the rest of the line.
+	exec gnome-terminal --title="Install VoltOS" -x $cmd
+elif command -v mate-terminal >/dev/null 2>&1; then
 	exec mate-terminal --title="Install VoltOS" -- $cmd
 elif command -v kgx >/dev/null 2>&1; then
 	exec kgx --title "Install VoltOS" -- $cmd

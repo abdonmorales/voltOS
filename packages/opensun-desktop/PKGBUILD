@@ -2,25 +2,33 @@
 
 pkgname=opensun-desktop
 pkgver=2026.11
-pkgrel=5
-pkgdesc="VoltOS desktop: MATE (default) and GNOME Flashback with Nimbus, LightDM greeter"
+pkgrel=7
+pkgdesc="VoltOS desktop: LightDM greeter with Nimbus, printing and Bluetooth, and settings for MATE (deprecated)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
-# GNOME Flashback, the second session, is installed by name (the ISO lists
-# it), not through this package, so that opensun-gnome2 can replace it.
-depends=('opensun-branding' 'opensun-chime' 'mate-panel' 'marco' 'lightdm' 'lightdm-gtk-greeter'
+# The desktop, OpenSun (opensun-gnome2), is installed by name (the ISO lists
+# it) and is not a dependency: it conflicts with GNOME's own packages, and
+# an installation that has those must still be able to update.  MATE, the
+# desktop before 1.0, is deprecated: installations that have it keep these
+# settings for it until mate-to-opensun moves them to OpenSun.
+depends=('opensun-branding' 'opensun-chime' 'lightdm' 'lightdm-gtk-greeter'
          # Printing (CUPS; Print Settings, in System > Administration) and
-         # Bluetooth (Blueman), on both desktops, also on systems installed
+         # Bluetooth (Blueman; bluez-obex: sending files), also on systems installed
          # before VoltOS 0.2.0 (voltos-desktop.install starts them).
          'cups' 'cups-filters' 'cups-pk-helper' 'ghostscript' 'gutenprint'
-         'system-config-printer' 'avahi' 'bluez' 'bluez-utils' 'blueman')
+         'system-config-printer' 'avahi' 'bluez' 'bluez-utils' 'bluez-obex' 'blueman')
+# The GTK 2 engines that mate-themes' GTK 2 themes draw with; Arch no longer
+# ships them, so VoltOS builds them.
+optdepends=('gtk-engine-murrine: GTK 2 themes of mate-themes'
+            'gtk-engines: GTK 2 themes of mate-themes')
 install=voltos-desktop.install
 source=('91_voltos-mate.gschema.override' '50-voltos.conf' '50-voltos-greeter.conf'
-        'mate-mimeapps.list')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+        'mate-mimeapps.list' 'mate-to-opensun')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
+    install -Dm755 mate-to-opensun "$pkgdir/usr/lib/voltos/mate-to-opensun"
     install -Dm644 mate-mimeapps.list "$pkgdir/usr/share/applications/mate-mimeapps.list"
     install -Dm644 91_voltos-mate.gschema.override \
         "${pkgdir}"/usr/share/glib-2.0/schemas/91_voltos-mate.gschema.override

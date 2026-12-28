@@ -8,13 +8,19 @@
 chime=/usr/share/sounds/voltos/startup-chime.ogg
 [ -f "$chime" ] || exit 0
 
+# A player can wait for ever on a stalled sound server or device, so it is
+# stopped after half a minute (the chime lasts nine seconds).
+play() {
+	exec timeout -k 5 30 "$@"
+}
+
 # Give the sound server a moment to come up with the session
 sleep 1
 if command -v pw-play >/dev/null 2>&1; then
-	exec pw-play "$chime"
+	play pw-play "$chime"
 elif command -v paplay >/dev/null 2>&1; then
-	exec paplay "$chime"
+	play paplay "$chime"
 elif command -v canberra-gtk-play >/dev/null 2>&1; then
-	exec canberra-gtk-play -f "$chime"
+	play canberra-gtk-play -f "$chime"
 fi
 exit 0

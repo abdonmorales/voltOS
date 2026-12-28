@@ -1,0 +1,10 @@
+[Desktop Entry]
+# Shows programs' notifications (network, battery, printing, Bluetooth).
+# GNOME 2's own daemon does not build on today's libnotify; this is its
+# last release (3.20), which MATE and GNOME Shell do not start.
+Name=Notification Daemon
+Comment=Display notifications
+Exec=/usr/lib/notification-daemon-1.0/notification-daemon
+Terminal=false
+Type=Application
+NoDisplay=true

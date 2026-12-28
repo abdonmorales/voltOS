@@ -11,7 +11,7 @@
 pkgname=nimbus-gtk-theme
 _commit=3eb29096b0fd9eee8c5caa4cdbecc0b0f5c0b423
 pkgver=1.0.r20260927
-pkgrel=3
+pkgrel=4
 pkgdesc="Nimbus GTK 3, Metacity and icon themes (Sun/OpenSolaris look and feel)"
 arch=('any')
 url="https://github.com/abdonmorales/nimbus"
@@ -82,5 +82,16 @@ CSS
             rm -f "$_d/$_n.png"
             ln -s "../../../hicolor/${_s}x${_s}/apps/voltos-logo.png" "$_d/$_n.png"
         done
+    done
+    # The theme's logo-icon-transparent is the GNOME foot, a GNOME
+    # Foundation trademark: VoltOS's logo, at the nearest size it has.
+    local _l
+    for _s in 16 24 32 48 72 96 192; do
+        _l=$_s
+        case $_s in 72) _l=64 ;; 96) _l=128 ;; 192) _l=256 ;; esac
+        _d="${pkgdir}/usr/share/icons/nimbus/${_s}x${_s}/apps"
+        [ -e "$_d/logo-icon-transparent.png" ] || continue
+        ln -sf "../../../hicolor/${_l}x${_l}/apps/voltos-logo.png" \
+            "$_d/logo-icon-transparent.png"
     done
 }

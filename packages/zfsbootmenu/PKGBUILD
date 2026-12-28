@@ -23,7 +23,7 @@ depends=('bash' 'perl' 'perl-yaml-pp' 'perl-sort-versions' 'perl-boolean'
 makedepends=('git')
 conflicts=('zfsbootmenu-efi')
 # Either ZFSBootMenu package satisfies VoltOS's boot loader dependency.
-provides=('opensun-zbm' 'voltos-zbm')
+provides=('opensun-zbm' 'opensun-zbm')
 backup=('etc/zfsbootmenu/config.yaml' 'etc/zfsbootmenu/mkinitcpio.conf')
 source=("git+https://github.com/zbm-dev/zfsbootmenu.git#commit=${_commit}"
         'config.yaml'

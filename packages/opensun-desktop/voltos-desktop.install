@@ -7,16 +7,52 @@ _enable() {
 	    >/dev/null 2>&1 || :
 }
 
+# The clock is kept by systemd-timesyncd, unless another NTP service was
+# set up.
+_enable_timesync() {
+	for unit in chronyd.service ntpd.service openntpd.service; do
+		if systemctl is-enabled "$unit" >/dev/null 2>&1; then
+			return 0
+		fi
+	done
+	systemctl enable systemd-timesyncd.service >/dev/null 2>&1 || :
+}
+
+# LightDM's default session is OpenSun since 2026.11-7.  An installation that
+# still has MATE keeps starting it, unless a default was already chosen;
+# /usr/lib/voltos/mate-to-opensun is what moves it to OpenSun.
+_keep_mate() {
+	[ -e usr/share/xsessions/mate.desktop ] || return 0
+	grep -rqs '^[[:space:]]*user-session=' etc/lightdm/lightdm.conf \
+	    etc/lightdm/lightdm.conf.d && return 0
+	mkdir -p etc/lightdm/lightdm.conf.d
+	printf '# Written by opensun-desktop: this installation has MATE\n[Seat:*]\nuser-session=mate\n' \
+	    >etc/lightdm/lightdm.conf.d/60-voltos-desktop.conf
+	echo "opensun-desktop: MATE is deprecated; OpenSun (opensun-gnome2) replaces it."
+}
+
 post_install() {
-	# Also the update from this package's old name, voltos-desktop, which is
-	# still in its old version at this point: then only as in post_upgrade.
+	# The update from this package's old name, voltos-desktop, which is
+	# still in its old version at this point.
 	local old
 	old=$(pacman -Q voltos-desktop 2>/dev/null | cut -d' ' -f2)
-	[ -n "$old" ] && [ "$(vercmp "$old" 2026.11-4)" -ge 0 ] && return 0
-	_enable
+	if [ -n "$old" ]; then
+		post_upgrade "$1" "$old"
+	else
+		_enable
+		_enable_timesync
+	fi
 }
 
 post_upgrade() {
-	[ "$(vercmp "$2" 2026.11-4)" -lt 0 ] && _enable
+	if [ "$(vercmp "$2" 2026.11-4)" -lt 0 ]; then
+		_enable
+	fi
+	if [ "$(vercmp "$2" 2026.11-6)" -lt 0 ]; then
+		_enable_timesync
+	fi
+	if [ "$(vercmp "$2" 2026.11-7)" -lt 0 ]; then
+		_keep_mate
+	fi
 	return 0
 }

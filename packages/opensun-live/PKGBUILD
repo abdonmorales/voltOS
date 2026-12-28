@@ -5,17 +5,17 @@
 
 pkgname=opensun-live
 pkgver=0.2.0
-pkgrel=6
+pkgrel=7
 pkgdesc="VoltOS live session: live user, installer shortcut, unattended install"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
-depends=('opensun-installer' 'opensun-gui-install' 'opensun-desktop' 'lightdm' 'opensun-doas' 'polkit')
+depends=('opensun-installer' 'opensun-gui-install' 'opensun-desktop' 'opensun-gnome2' 'gconf' 'lightdm' 'opensun-doas' 'polkit')
 source=('voltos-live-setup' 'voltos-live-setup.service'
         'voltos-autoinstall' 'voltos-autoinstall.service'
         'voltos-live-ready' 'voltos-live-ready.service'
-        '95_voltos-live.gschema.override' '49-voltos-live.rules')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+        '49-voltos-live.rules')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
     install -Dm755 voltos-live-setup "${pkgdir}"/usr/lib/voltos/voltos-live-setup
@@ -27,8 +27,6 @@ package() {
         "${pkgdir}"/usr/lib/systemd/system/voltos-live-setup.service
     install -Dm644 voltos-autoinstall.service \
         "${pkgdir}"/usr/lib/systemd/system/voltos-autoinstall.service
-    install -Dm644 95_voltos-live.gschema.override \
-        "${pkgdir}"/usr/share/glib-2.0/schemas/95_voltos-live.gschema.override
     install -Dm644 49-voltos-live.rules \
         "${pkgdir}"/usr/share/polkit-1/rules.d/49-voltos-live.rules
 }

@@ -6,11 +6,11 @@
 # Evolution and NetworkManager integration and without manuals.  Its own
 # applets run inside the panel process (--with-in-process-applets=all).  It takes
 # gnome-panel 3's commands (GNOME Flashback's panel), so the two cannot be
-# installed together; GNOME 2 is to replace Flashback around VoltOS 1.5.
+# installed together; GNOME 2 replaces Flashback since VoltOS 1.0.
 
 pkgname=gnome-panel2
 pkgver=2.32.1
-pkgrel=1
+pkgrel=2
 pkgdesc="The GNOME 2 panel and its applets"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-panel"
@@ -26,9 +26,11 @@ makedepends=('intltool' 'gtk2' 'gconf' 'libwnck' 'gnome-menus2' 'gnome-desktop2'
 conflicts=('gnome-panel')
 options=('!emptydirs')
 install=gnome-panel2.install
-source=("https://download.gnome.org/sources/gnome-panel/${pkgver%.*}/gnome-panel-$pkgver.tar.bz2")
+source=("https://download.gnome.org/sources/gnome-panel/${pkgver%.*}/gnome-panel-$pkgver.tar.bz2"
+        'opensun-panel.svg')
 # From GNOME's gnome-panel-2.32.1.sha256sum.
-sha256sums=('8f7828eb7a21c817a73b697844a4e20256059b32386414a10f97d51e7d9fca5f')
+sha256sums=('8f7828eb7a21c817a73b697844a4e20256059b32386414a10f97d51e7d9fca5f'
+            'SKIP')
 
 prepare() {
     # The tarball's config.guess and config.sub (2010) predate AArch64;
@@ -67,6 +69,14 @@ build() {
 package() {
     cd gnome-panel-$pkgver
     make GCONF_DISABLE_MAKEFILE_SCHEMA_INSTALL=1 DESTDIR="$pkgdir" install
+    # The desktop is OpenSun: its logo in place of the GNOME foot in the
+    # panel's icon (the smaller sizes have no logo).
+    local _i=$pkgdir/usr/share/icons/hicolor _s
+    install -m644 "$srcdir/opensun-panel.svg" "$_i/scalable/apps/gnome-panel.svg"
+    for _s in 32 48; do
+        rsvg-convert -w $_s -h $_s "$srcdir/opensun-panel.svg" \
+            -o "$_i/${_s}x${_s}/apps/gnome-panel.png"
+    done
     install -d "$pkgdir/usr/share/gconf/schemas"
     gconf-merge-schema "$pkgdir/usr/share/gconf/schemas/gnome-panel2.schemas" \
         --domain gnome-panel-2.0 "$pkgdir"/etc/gconf/schemas/*.schemas

@@ -36,7 +36,8 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 carch=$(uname -m)
 repo=$top/out/repo
 [ "$carch" = x86_64 ] || repo=$top/out/repo-$carch
-order=(opensun-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus orbit2 gconf libbonobo
+order=(opensun-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
+       gtk-engine-murrine gtk-engines orbit2 gconf libbonobo
        gnome-mime-data gnome-vfs libart-lgpl libglade libgnomecanvas libgnome
        libgnome-keyring libbonoboui libgnomeui libwnck
        libunique vte-legacy gnome-menus2 gnome-desktop2 libgnomekbd2 libcanberra-gtk2

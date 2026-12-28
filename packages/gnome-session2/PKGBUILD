@@ -63,7 +63,7 @@ package() {
     cd gnome-session-$pkgver
     make GCONF_DISABLE_MAKEFILE_SCHEMA_INSTALL=1 DESTDIR="$pkgdir" install
     # The session file comes from opensun-gnome2, which starts the session
-    # with VoltOS's defaults for it ("GNOME 2.32" in LightDM).
+    # with VoltOS's defaults for it ("OpenSun" in LightDM).
     rm -r "$pkgdir/usr/share/xsessions"
     if compgen -G "$pkgdir/etc/gconf/schemas/*.schemas" >/dev/null; then
         install -d "$pkgdir/usr/share/gconf/schemas"
