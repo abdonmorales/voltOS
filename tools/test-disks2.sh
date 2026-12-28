@@ -110,6 +110,18 @@ done
 check "delete partition" call "$po" Device.PartitionDelete '[]'
 check "partition is gone" bash -c "! blkid -p '$p'"
 
+# udisks 1 and udev used to race here (udev-partition-race.patch), so this
+# does not wait for udev in between.
+churn() {
+    local i
+    for i in {1..20}; do
+        call "$ao" Device.PartitionCreate 1048576 209715200 \
+            0FC63DAF-8483-4772-8E79-3D69D8477DE4 '' '[]' '[]' ext4 '[]' || return 1
+        call "$po" Device.PartitionDelete '[]' || return 1
+    done
+}
+check "create and delete a partition 20 times" churn
+
 new_disk b 1G
 b=$disk
 bo=$(obj "$b")

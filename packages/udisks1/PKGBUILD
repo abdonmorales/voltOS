@@ -23,10 +23,12 @@ optdepends=('dosfstools: FAT' 'ntfsprogs: NTFS' 'xfsprogs: XFS' 'btrfs-progs: Bt
 options=('!lto')
 _ubuntu=https://old-releases.ubuntu.com/ubuntu/pool/main/u/udisks
 source=("$_ubuntu/udisks_$pkgver.orig.tar.gz"
-        "$_ubuntu/udisks_$pkgver-8ubuntu1.1.debian.tar.gz")
+        "$_ubuntu/udisks_$pkgver-8ubuntu1.1.debian.tar.gz"
+        udev-partition-race.patch)
 # From udisks_1.0.4-8ubuntu1.1.dsc.
 sha256sums=('854b89368733b9c3a577101b761ad5397ae75a05110c8698ac5b29de9a8bf8f5'
-            'cb871e62022db1a94977836ade3cdb2a254433ef9cc23b82a455122ce4933f07')
+            'cb871e62022db1a94977836ade3cdb2a254433ef9cc23b82a455122ce4933f07'
+            '7a0a3fb6e7c7dee35ba096d6ad478856761eda6220529b2b57514a0ac20db3e2')
 
 prepare() {
     # config.guess and config.sub predate AArch64.
@@ -39,6 +41,9 @@ prepare() {
     for _p in $(grep -v '^#' "$srcdir/debian/patches/series"); do
         patch -p1 -i "$srcdir/debian/patches/$_p"
     done
+    # Creating or deleting a partition failed now and then: today's udev
+    # re-reads the partition table at the same time.
+    patch -p1 -i "$srcdir/udev-partition-race.patch"
 }
 
 build() {
