@@ -45,7 +45,7 @@ order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
        gtksourceview2 gedit2 eog2 evince2 file-roller2 gcalctool2 gtkmm2
        gnome-system-monitor2 gnome-utils2 gnome-media2 gnome-screensaver2
        gnome-power-manager2
-       pico ncurses5-compat-libs lc3tools lc3tools-gui voltos-matlab voltos-vivado
+       gnome-disk-utility pico ncurses5-compat-libs lc3tools lc3tools-gui voltos-matlab voltos-vivado
        voltos-science voltos-engineering apache-mod-bw chatserver voltos-server
        hfsprogs hfsplus-journal-dkms apfsprogs linux-apfs-rw-dkms voltos-applefs
        xnulinux-dkms voltos-xnulinux
@@ -152,6 +152,13 @@ for pkg in "${order[@]}"; do
 	if [ "${#mk[@]}" -gt 0 ]; then
 		$SUDO pacman --config "$buildconf" -Sy --needed --noconfirm "${mk[@]}"
 	fi
+	# Fetch the sources first, trying again when a server drops the
+	# connection; if all tries fail, the build below reports it.
+	for wait in 20 60 0; do
+		(cd "$dir" && as_builder makepkg --nodeps --verifysource --force \
+		    --noconfirm $pgp) && break
+		sleep "$wait"
+	done
 	(cd "$dir" && as_builder makepkg --nodeps --clean --cleanbuild --force \
 	    --noconfirm $pgp)
 	# Only the files this build made (makepkg --packagelist), not ones an

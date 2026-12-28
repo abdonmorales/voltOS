@@ -12,6 +12,9 @@ Not released yet.  Planned for December 31, 2026.
 
 The first release VoltOS does not call a pre-release.  Since 0.3.0:
 
+- **Disks looks like the rest of the desktop.** It has the window manager's
+  title bar and a toolbar instead of the GNOME 3 header bars
+  (`gnome-disk-utility`, VoltOS's build of 46.1).
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **Secure Boot on the live medium is documented.** The first boot with
@@ -19,6 +22,11 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
 - **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
   driver; the release ISOs still install to ZFS.
+- **Current terminal programs display properly in GNOME Terminal**
+  (`vte-legacy`), Claude Code among them: escape sequences VTE does not know
+  are no longer printed as text, 24-bit colour shows as the nearest of 256
+  colours, cursor shapes and synchronized output work, and emoji written with
+  a variation selector take two columns.
 - **HFS+ tools fixed** (`hfsprogs`). `fsck.hfsplus` no longer reports a false
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
