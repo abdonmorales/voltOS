@@ -435,6 +435,10 @@ change, bump the package's `pkgver` or `pkgrel`**; a rebuild of an unchanged
 version is not published. Old versions are removed when the database stops
 listing them.
 
+A CI run of an older commit that finishes after a newer one publishes nothing:
+each release's notes record the commit it was published from. To go back to an
+older version, revert the change on `main`.
+
 Packages and the database are signed with the OpenSun OS package key; the
 `voltos-keyring` package carries its public half and `pacman-key --populate`
 trusts it. CI needs one secret, `VOLTOS_REPO_KEY`. Create it once, on your own

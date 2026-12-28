@@ -24,6 +24,12 @@
 # signed database last, and then packages the database no longer lists are
 # deleted.
 #
+# CI runs do not finish in the order they started.  So the release's notes
+# record the commit the repository was published from, and a run of an older
+# commit (an ancestor of that one) publishes nothing: it would put the old
+# packages back.  To go back on purpose, revert on main, which is a newer
+# commit.  Publishing the same commit again is fine.
+#
 set -euo pipefail
 
 [ "$#" -eq 3 ] || { echo "usage: $0 all|list|prepare|upload DIR TAG" >&2; exit 2; }
@@ -32,6 +38,9 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 gh_repo=${GH_REPO:-abdonmorales/voltOS}
 base=https://github.com/$gh_repo/releases/download/$tag
 assets=$dir/.published-assets
+superseded=$dir/.superseded	# made by "list": the other steps do nothing
+# "prepare" does not need it, and may run where git is not.
+commit=${GITHUB_SHA:-$(git -C "$top" rev-parse HEAD 2>/dev/null || true)}
 
 die() { echo "publish-repo.sh: $*" >&2; exit 1; }
 
@@ -45,13 +54,46 @@ packages()
 
 published() { grep -qxF "$1" "$assets"; }
 
+release_notes() { gh release view "$tag" --repo "$gh_repo" --json body -q .body; }
+
+# Whether the repository was already published from a newer commit than ours.
+# Failing to find out stops the script rather than risk going backwards.
+is_superseded()
+{
+	local notes last status
+	[ -n "$commit" ] || die "set GITHUB_SHA to the commit that was built"
+	notes=$(release_notes) || die "cannot read the notes of $tag"
+	last=$(sed -n 's/^Published from commit \([0-9a-f]\{40\}\).*/\1/p' <<<"$notes" | tail -n 1)
+	[ -n "$last" ] || return 1
+	status=$(gh api "repos/$gh_repo/compare/$last...$commit" --jq .status) ||
+	    die "cannot compare $commit with $last, the commit $tag was published from (if that commit is gone, remove it from the release's notes)"
+	[ "$status" = behind ] || return 1
+	echo "==> $tag was already published from $last, which is newer than $commit: not publishing"
+}
+
+# Record our commit before changing any file, so that an older run that is
+# publishing at the same time sees it.
+claim()
+{
+	local notes
+	notes=$(release_notes) || die "cannot read the notes of $tag"
+	notes=$(sed '/^Published from commit /d' <<<"$notes")
+	gh release edit "$tag" --repo "$gh_repo" \
+	    --notes "$notes"$'\n'"Published from commit $commit" >/dev/null
+}
+
 do_list()
 {
+	rm -f "$superseded"
 	if ! gh release view "$tag" --repo "$gh_repo" >/dev/null 2>&1; then
 		echo "==> Creating release $tag"
 		gh release create "$tag" --repo "$gh_repo" --prerelease --latest=false \
 		    --title "OpenSun OS packages (${tag#repo-})" \
 		    --notes "The OpenSun OS package repository for ${tag#repo-}, published by CI. pacman reads it through the [voltos] section of /etc/pacman.conf; the files here are not meant to be downloaded by hand."
+	fi
+	if is_superseded; then
+		touch "$superseded"
+		return
 	fi
 	gh release view "$tag" --repo "$gh_repo" --json assets -q '.assets[].name' >"$assets"
 	echo "==> $tag has $(wc -l <"$assets") files"
@@ -104,6 +146,9 @@ do_upload()
 	if [ "${#new[@]}" -gt 0 ]; then
 		echo "==> Uploading $((${#new[@]} / 2)) new packages"
 		gh release upload "$tag" --repo "$gh_repo" "${new[@]}"
+		# A newer run may have started publishing meanwhile.  The
+		# files just added are then unused until a publish removes them.
+		if is_superseded; then return; fi
 	else
 		echo "==> No new packages"
 	fi
@@ -121,10 +166,21 @@ do_upload()
 	echo "==> Published $(packages | wc -l) packages to $base"
 }
 
+prepare() { [ -e "$superseded" ] || do_prepare; }
+
+upload()
+{
+	[ ! -e "$superseded" ] || return 0
+	# A newer run may have published while "prepare" ran.
+	if is_superseded; then return; fi
+	claim
+	do_upload
+}
+
 case $cmd in
 list) do_list ;;
-prepare) do_prepare ;;
-upload) do_upload ;;
-all) do_list; do_prepare; do_upload ;;
+prepare) prepare ;;
+upload) upload ;;
+all) do_list; prepare; upload ;;
 *) die "unknown step $cmd" ;;
 esac
