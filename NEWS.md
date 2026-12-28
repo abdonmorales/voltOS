@@ -12,6 +12,8 @@ Not released yet.  Planned for December 31, 2026.
 
 The first release VoltOS does not call a pre-release.  Since 0.3.0:
 
+- **The reported version is right again.** 0.3.0 still called itself
+  "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **Secure Boot on the live medium is documented.** The first boot with
   Secure Boot on still needs one manual step in shim's MokManager; the steps
   are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
@@ -47,6 +49,18 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
 - xnulinux has not been booted on VoltOS.
+
+### Fixes to the installed system
+
+- `voltos-install` accepts a `/dev/disk/by-id` or `by-path` name in an
+  unattended configuration. Before, it erased the disk and then failed, and
+  such a name got past the check that protects the live medium.
+- The clock is now synchronized (`systemd-timesyncd`), and ZFS systems
+  scrub their pool monthly. The update to 1.0 turns both on for existing
+  installations.
+- The startup chime can no longer wait for ever on a stalled sound server.
+- The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are
+  included (`gtk-engine-murrine`, `gtk-engines`).
 
 ## 0.4.0
 

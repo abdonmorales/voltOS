@@ -6,7 +6,7 @@
 
 pkgname=voltos-chime
 pkgver=2026.12
-pkgrel=2
+pkgrel=3
 pkgdesc="VoltOS startup chime"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"

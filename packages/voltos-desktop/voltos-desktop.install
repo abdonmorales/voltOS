@@ -7,11 +7,28 @@ _enable() {
 	    >/dev/null 2>&1 || :
 }
 
+# The clock is kept by systemd-timesyncd, unless another NTP service was
+# set up.
+_enable_timesync() {
+	for unit in chronyd.service ntpd.service openntpd.service; do
+		if systemctl is-enabled "$unit" >/dev/null 2>&1; then
+			return 0
+		fi
+	done
+	systemctl enable systemd-timesyncd.service >/dev/null 2>&1 || :
+}
+
 post_install() {
 	_enable
+	_enable_timesync
 }
 
 post_upgrade() {
-	[ "$(vercmp "$2" 2026.11-4)" -lt 0 ] && _enable
+	if [ "$(vercmp "$2" 2026.11-4)" -lt 0 ]; then
+		_enable
+	fi
+	if [ "$(vercmp "$2" 2026.11-6)" -lt 0 ]; then
+		_enable_timesync
+	fi
 	return 0
 }
