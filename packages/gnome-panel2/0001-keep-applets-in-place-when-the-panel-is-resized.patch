@@ -14,7 +14,49 @@ moving an applet changes that, and only then is it saved.
 
 --- a/gnome-panel/applet.c
 +++ b/gnome-panel/applet.c
-@@ -1284,8 +1284,11 @@
+@@ -820,6 +820,16 @@
+ 
+ static gboolean panel_applet_have_load_idle = FALSE;
+ 
++/* Whether the objects being loaded are those the panel started with, and not
++ * new ones */
++static gboolean panel_applet_initial_load = TRUE;
++
++gboolean
++panel_applet_is_initial_load (void)
++{
++	return panel_applet_initial_load;
++}
++
+ static void
+ free_applet_to_load (PanelAppletToLoad *applet)
+ {
+@@ -1063,6 +1073,8 @@
+ void
+ panel_applet_load_queued_applets (gboolean initial_load)
+ {
++	panel_applet_initial_load = initial_load;
++
+ 	if (!panel_applets_to_load) {
+ 		panel_applet_queue_initial_unhide_toplevels (NULL);
+ 		return;
+@@ -1191,8 +1203,13 @@
+ 		gconf_client_set_bool (client, key, right_stick, NULL);
+ 
+ 	position = panel_applet_get_position (applet_info);
+-	if (right_stick && !panel_widget->packed)
+-		position = panel_widget->size - position;
++	if (right_stick && !panel_widget->packed) {
++		AppletData *applet_data;
++
++		applet_data = g_object_get_data (G_OBJECT (applet_info->widget),
++						 PANEL_APPLET_DATA);
++		position = applet_data->right_offset;
++	}
+ 
+ 	key = panel_gconf_full_key (key_type, id, "position");
+ 	if (gconf_client_key_is_writable (client, key, NULL) &&
+@@ -1284,8 +1301,11 @@
  		       PanelObjectType  type,
  		       const char      *id)
  {
@@ -28,7 +70,7 @@ moving an applet changes that, and only then is it saved.
  	
  	g_return_val_if_fail (applet != NULL && panel != NULL, NULL);
  
-@@ -1336,14 +1339,25 @@
+@@ -1336,14 +1356,25 @@
  
  	registered_applets = g_slist_append (registered_applets, info);
  
@@ -57,9 +99,19 @@ moving an applet changes that, and only then is it saved.
  				break;
  		}
  
+--- a/gnome-panel/applet.h
++++ b/gnome-panel/applet.h
+@@ -70,6 +70,7 @@
+ 					int              position,
+ 					gboolean         right_stick,
+ 					gboolean         locked);
++gboolean    panel_applet_is_initial_load      (void);
+ void panel_applet_load_queued_applets  (gboolean initial_load);
+ gboolean panel_applet_on_load_queue    (const char *id);
+ 
 --- a/gnome-panel/panel-widget.c
 +++ b/gnome-panel/panel-widget.c
-@@ -107,10 +107,113 @@
+@@ -107,10 +107,116 @@
  	return ad1->pos - ad2->pos;
  }
  
@@ -115,8 +167,11 @@ moving an applet changes that, and only then is it saved.
 +	edge = panel->size;
 +	for (l = g_list_last (panel->applet_list); l != NULL; l = l->prev) {
 +		AppletData *ad = l->data;
++		/* An applet that expands reaches the next one only because
++		 * there is free space */
++		int         cells = ad->expand_major ? ad->min_cells : ad->cells;
 +
-+		if (ad->constrained + ad->cells < edge)
++		if (ad->constrained + cells < edge)
 +			break;
 +		edge = ad->constrained;
 +		chain = l;
@@ -173,7 +228,7 @@ moving an applet changes that, and only then is it saved.
  	g_signal_emit (panel_widget,
  		       panel_widget_signals [APPLET_MOVE_SIGNAL], 0,
  		       applet->applet);
-@@ -542,7 +645,7 @@
+@@ -542,7 +648,7 @@
  	g_return_if_fail (PANEL_IS_WIDGET (container));
  	g_return_if_fail (GTK_IS_WIDGET (widget));
  
@@ -182,7 +237,7 @@ moving an applet changes that, and only then is it saved.
  
  	p = g_object_get_data (G_OBJECT(widget),
  			       PANEL_APPLET_ASSOC_PANEL_KEY);
-@@ -627,25 +730,8 @@
+@@ -627,25 +733,8 @@
  	g_return_val_if_fail (GTK_IS_WIDGET (widget), FALSE);
  
  	applet = g_object_get_data (G_OBJECT (widget), PANEL_APPLET_DATA);
@@ -209,7 +264,7 @@ moving an applet changes that, and only then is it saved.
  }
  
  static int
-@@ -1148,46 +1234,6 @@
+@@ -1148,46 +1237,6 @@
  }
  
  
@@ -256,7 +311,7 @@ moving an applet changes that, and only then is it saved.
  static void
  panel_widget_size_request(GtkWidget *widget, GtkRequisition *requisition)
  {
-@@ -1334,7 +1380,6 @@
+@@ -1334,7 +1383,6 @@
  	PanelWidget *panel;
  	GList *list;
  	int i;
@@ -264,7 +319,7 @@ moving an applet changes that, and only then is it saved.
  	gboolean ltr;
  
  	g_return_if_fail(PANEL_IS_WIDGET(widget));
-@@ -1342,7 +1387,6 @@
+@@ -1342,7 +1390,6 @@
  
  	panel = PANEL_WIDGET(widget);
  
@@ -272,7 +327,7 @@ moving an applet changes that, and only then is it saved.
  	ltr = gtk_widget_get_direction (widget) == GTK_TEXT_DIR_LTR;
  	
  	gtk_widget_set_allocation (widget, allocation);
-@@ -1357,8 +1401,6 @@
+@@ -1357,8 +1404,6 @@
  		panel->size = allocation->width;
  	else
  		panel->size = allocation->height;
@@ -281,7 +336,7 @@ moving an applet changes that, and only then is it saved.
  
  	if (panel->packed) {
  		/* we're assuming the order is the same as the one that was
-@@ -1415,6 +1457,17 @@
+@@ -1415,6 +1460,17 @@
  
  	} else { /*not packed*/
  
@@ -299,7 +354,7 @@ moving an applet changes that, and only then is it saved.
  		/* First make sure there's enough room on the left */
  		i = 0;
  		for (list = panel->applet_list;
-@@ -2067,7 +2120,9 @@
+@@ -2067,7 +2123,9 @@
  
  	panel->applet_list =
  		panel_g_list_resort_item (panel->applet_list, ad,
@@ -310,7 +365,7 @@ moving an applet changes that, and only then is it saved.
  
  	gtk_widget_queue_resize (GTK_WIDGET (panel));
  
-@@ -2514,9 +2569,11 @@
+@@ -2514,9 +2572,11 @@
  		  GtkWidget   *applet,
  		  gboolean     locked,
  		  int          pos,
@@ -324,7 +379,7 @@ moving an applet changes that, and only then is it saved.
  
  	g_return_val_if_fail (PANEL_IS_WIDGET (panel), -1);
  	g_return_val_if_fail (GTK_IS_WIDGET (applet), -1);
-@@ -2525,6 +2582,18 @@
+@@ -2525,6 +2585,20 @@
  
  	if (ad != NULL)
  		pos = ad->pos;
@@ -336,14 +391,16 @@ moving an applet changes that, and only then is it saved.
 +
 +	if (panel->packed)
 +		compare = (GCompareFunc) applet_data_compare;
-+	else if (ad != NULL)
++	else if (ad != NULL ||
++		 (right_offset < 0 && !panel_applet_is_initial_load ()))
++		/* The user put it at this very place */
 +		compare = (GCompareFunc) applet_data_compare_constrained;
 +	else
 +		compare = (GCompareFunc) applet_data_compare_load;
  
  	if (!insert_at_pos || pos < 0) {
  		if (panel->packed) {
-@@ -2560,6 +2629,8 @@
+@@ -2560,6 +2634,8 @@
  		ad->expand_major = FALSE;
  		ad->expand_minor = FALSE;
  		ad->locked = locked;
@@ -352,7 +409,7 @@ moving an applet changes that, and only then is it saved.
  		ad->size_hints = NULL;
  		g_object_set_data (G_OBJECT (applet),
  				   PANEL_APPLET_DATA, ad);
-@@ -2569,8 +2640,7 @@
+@@ -2569,8 +2645,7 @@
  	}
  
  	panel->applet_list =
@@ -362,7 +419,23 @@ moving an applet changes that, and only then is it saved.
  
  	/*this will get done right on size allocate!*/
  	if(panel->orient == GTK_ORIENTATION_HORIZONTAL)
-@@ -2622,6 +2692,7 @@
+@@ -2586,6 +2661,15 @@
+ 	g_signal_emit (G_OBJECT(panel),
+ 		       panel_widget_signals[APPLET_ADDED_SIGNAL],
+ 		       0, applet);
++
++	/* Added to the right of an applet that sticks to the right end */
++	if (!panel->packed && !ad->right_stick) {
++		GList *list = g_list_find (panel->applet_list, ad);
++
++		if (list->prev != NULL &&
++		    ((AppletData *) list->prev->data)->right_stick)
++			emit_applet_moved (panel, ad);
++	}
+ 	
+ 	/*NOTE: forbidden list is not updated on addition, use the
+ 	function above for the panel*/
+@@ -2622,6 +2706,7 @@
  	ad->pos = ad->constrained = panel_widget_get_free_spot (new_panel, ad, pos);
  	if (ad->pos == -1)
  		ad->pos = ad->constrained = 0;
