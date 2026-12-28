@@ -3,11 +3,11 @@
 # VTE 0.28, the GTK 2 terminal widget (gnome-terminal 2).  Arch Linux
 # dropped it; adapted from the AUR recipe, with its patches (alternate
 # screen, scroll region, bracketed paste), for x86_64 and AArch64, without
-# the Python 2 bindings.
+# the Python 2 bindings.  modern_terminal.patch is VoltOS's own.
 
 pkgname=vte-legacy
 pkgver=0.28.2
-pkgrel=1
+pkgrel=2
 pkgdesc="Virtual terminal widget for GTK 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/vte"
@@ -18,12 +18,14 @@ provides=('vte')
 conflicts=('vte')
 options=('!emptydirs')
 source=("https://download.gnome.org/sources/vte/${pkgver%.*}/vte-$pkgver.tar.xz"
-        make_alt_work.patch scroll_region.patch bracketed_paste_mode_fix.patch)
+        make_alt_work.patch scroll_region.patch bracketed_paste_mode_fix.patch
+        modern_terminal.patch)
 # The tarball's from GNOME's vte-0.28.2.sha256sum.
 sha256sums=('86cf0b81aa023fa93ed415653d51c96767f20b2d7334c893caba71e42654b0ae'
             '2cd58ffffd42a9d59e05369c2efa1e70b7d32bfb5c8cdbd67b3b95ae3c3e6d61'
             '9a99c486b1c0377a4b8c6fae25067c68913bded2988fafea2c86f5adf6a49c81'
-            '634d4526efdff9fac0e75cb056afb0a886354cd52c5dc98f5a70bef282631724')
+            '634d4526efdff9fac0e75cb056afb0a886354cd52c5dc98f5a70bef282631724'
+            '2834b222887e08d67d1e0569db8d6286ebd14d684c7cc0dd338c5113a27f3a46')
 
 prepare() {
     # The tarball's config.guess and config.sub (2010) predate AArch64;
@@ -36,6 +38,7 @@ prepare() {
     patch -Np1 -i ../make_alt_work.patch
     patch -Np1 -i ../scroll_region.patch
     patch -Np1 -i ../bracketed_paste_mode_fix.patch
+    patch -Np1 -i ../modern_terminal.patch
 }
 
 build() {

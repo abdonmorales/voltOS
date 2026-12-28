@@ -22,6 +22,11 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
 - **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
   driver; the release ISOs still install to ZFS.
+- **Current terminal programs display properly in GNOME Terminal**
+  (`vte-legacy`), Claude Code among them: escape sequences VTE does not know
+  are no longer printed as text, 24-bit colour shows as the nearest of 256
+  colours, cursor shapes and synchronized output work, and emoji written with
+  a variation selector take two columns.
 - **HFS+ tools fixed** (`hfsprogs`). `fsck.hfsplus` no longer reports a false
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
