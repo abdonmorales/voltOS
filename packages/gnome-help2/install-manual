@@ -12,7 +12,9 @@
 #
 set -euo pipefail
 
-src=$1 name=$2 dest=$3
+src=$1 name=$2
+mkdir -p "$3"
+dest=$(cd "$3" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -27,16 +29,24 @@ for dir in "$src"/*/; do
 	cp -r "$dir/." "$work/m/"
 	out=$dest/$name/$lang
 	install -d "$out"
+	made=true
 	if [ -e "$work/m/index.page" ]; then
 		pages=$(cd "$work/m" && printf '%s ' $(ls -- *.page | grep -vx index.page))
 		xsltproc --nonet --xinclude --stringparam pages "$pages" \
 		    --stringparam dir "$work/m" \
-		    "$here/mallard-to-docbook.xsl" "$work/m/index.page" >"$out/$name.xml"
+		    "$here/mallard-to-docbook.xsl" "$work/m/index.page" >"$out/$name.xml" || made=false
 	else
 		xmllint --nonet --loaddtd --noent --xinclude --nofixup-base-uris \
-		    --dropdtd --encode UTF-8 "$work/m/$name.xml" >"$out/$name.xml"
+		    --dropdtd --encode UTF-8 "$work/m/$name.xml" >"$out/$name.xml" || made=false
 	fi
-	xmllint --nonet --noout "$out/$name.xml"
+	# A translation that is not well-formed is left out; C must be right.
+	if ! $made || ! xmllint --nonet --noout "$out/$name.xml"; then
+		[ "$lang" != C ] || exit 1
+		echo "install-manual: $name: leaving out $lang" >&2
+		rm -f "$out/$name.xml"
+		rmdir "$out"
+		continue
+	fi
 	if [ -d "$dir/figures" ]; then
 		(cd "$dir" && find figures -type f \( -name '*.png' -o -name '*.jpg' \) \
 		    -exec install -Dm644 {} "$out/{}" \;)

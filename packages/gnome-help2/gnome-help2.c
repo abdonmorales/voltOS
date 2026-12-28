@@ -259,7 +259,9 @@ manual_file(const char *name)
 		return NULL;
 	base = g_strconcat(name, ".xml", NULL);
 	for (lang = g_get_language_names(); *lang; lang++) {
-		path = g_build_filename(HELPDIR, name, *lang, base, NULL);
+		/* The originals, in "C", are English. */
+		path = g_build_filename(HELPDIR, name,
+		    strcmp(*lang, "en") == 0 ? "C" : *lang, base, NULL);
 		if (g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
 			g_free(base);
 			return path;
@@ -612,6 +614,13 @@ link_target(xmlNodePtr n, char **text)
 			    plain_text(child(target, "glossterm")) :
 			    is(target, "varlistentry") ?
 			    plain_text(child(target, "term")) : title_of(target);
+		/* A place in the text: the title of the section it is in. */
+		while (*text && !**text && target->parent &&
+		    target->parent->type == XML_ELEMENT_NODE) {
+			target = target->parent;
+			g_free(*text);
+			*text = title_of(target);
+		}
 		if (!*text || !**text) {
 			g_free(*text);
 			*text = g_strdup(to);
@@ -854,6 +863,36 @@ named_column(xmlNodePtr tgroup, const char *name)
 	return found;
 }
 
+/* Mark where a node with an id is on the page, for links to it. */
+static void
+mark_id(xmlNodePtr n)
+{
+	char *id = attr(n, "id"), *name;
+	GtkTextIter end;
+
+	if (!id)
+		return;
+	name = g_strconcat("id:", id, NULL);
+	gtk_text_buffer_get_end_iter(buffer, &end);
+	if (!gtk_text_buffer_get_mark(buffer, name))
+		gtk_text_buffer_create_mark(buffer, name, &end, TRUE);
+	g_free(name);
+	g_free(id);
+}
+
+/* What is in a table is marked where the table is. */
+static void
+mark_ids_in(xmlNodePtr n)
+{
+	xmlNodePtr c;
+
+	for (c = n->children; c; c = c->next)
+		if (c->type == XML_ELEMENT_NODE) {
+			mark_id(c);
+			mark_ids_in(c);
+		}
+}
+
 static void
 draw_tgroup(Draw *d, xmlNodePtr tgroup)
 {
@@ -980,6 +1019,7 @@ draw_tgroup(Draw *d, xmlNodePtr tgroup)
 
 	end_paragraph(d);
 	start_paragraph(d);
+	mark_ids_in(tgroup);
 	offset = end_offset();
 	gtk_text_buffer_get_end_iter(buffer, &end);
 	t->anchor = gtk_text_buffer_create_child_anchor(buffer, &end);
@@ -1049,13 +1089,16 @@ draw_varlist(Draw *d, xmlNodePtr n, const char *entries, const char *terms, cons
 	xmlNodePtr e, c;
 
 	end_paragraph(d);
-	draw_title(d, child(n, "title"), "caption");
+	if (n != cur_page)	/* a glossary's is the page's */
+		draw_title(d, child(n, "title"), "caption");
 	for (e = n->children; e; e = e->next) {
 		if (!is(e, entries)) {
 			if (!is(e, "title"))
 				draw_node(d, e);
 			continue;
 		}
+		end_paragraph(d);
+		mark_id(e);
 		for (c = e->children; c; c = c->next) {
 			if (is(c, terms)) {
 				end_paragraph(d);
@@ -1199,7 +1242,6 @@ static const struct { const char *names, *tag; } inline_tags[] = {
 static void
 draw_node(Draw *d, xmlNodePtr n)
 {
-	GtkTextIter end;
 	char *s, *text;
 	guint i;
 
@@ -1210,16 +1252,12 @@ draw_node(Draw *d, xmlNodePtr n)
 	if (n->type != XML_ELEMENT_NODE)
 		return;
 
-	if ((s = attr(n, "id")) != NULL) {
-		if (!d->open || is(n, "anchor")) {
-			text = g_strconcat("id:", s, NULL);
-			gtk_text_buffer_get_end_iter(buffer, &end);
-			if (!gtk_text_buffer_get_mark(buffer, text))
-				gtk_text_buffer_create_mark(buffer, text, &end, TRUE);
-			g_free(text);
-		}
-		g_free(s);
-	}
+	/* These begin a line of their own: mark that one, not the last. */
+	if (is(n, "figure informalfigure table informaltable example mediaobject "
+	    "screenshot itemizedlist orderedlist variablelist procedure screen "
+	    "programlisting " ADMONITIONS))
+		end_paragraph(d);
+	mark_id(n);
 
 	for (i = 0; i < G_N_ELEMENTS(inline_tags); i++)
 		if (is(n, inline_tags[i].names)) {
@@ -1295,7 +1333,7 @@ draw_node(Draw *d, xmlNodePtr n)
 		draw_varlist(d, n, "qandaentry", "question", "answer");
 	else if (is(n, "table informaltable")) {
 		draw_title(d, child(n, "title"), "caption");
-		draw_children(d, n);
+		draw_body(d, n);
 	} else if (is(n, "tgroup"))
 		draw_tgroup(d, n);
 	else if (is(n, ADMONITIONS))
@@ -1457,6 +1495,7 @@ clear_page(void)
 	if (matches)
 		g_array_set_size(matches, 0);
 	match_index = -1;
+	gtk_label_set_text(GTK_LABEL(find_status), "");
 
 	/* The old page's marks (every id it could have). */
 	if (cur_manual) {
@@ -1665,14 +1704,14 @@ restore_scroll(gpointer data)
 	return FALSE;
 }
 
-/* Show the page; then scroll to id, or to where it was. */
+/* Show the page; then scroll to a node on it, or to where it was. */
 static void
-show_place(Manual *m, xmlNodePtr page, const char *id, double scroll)
+show_place(Manual *m, xmlNodePtr page, xmlNodePtr n, double scroll)
 {
 	gboolean new_manual = m != cur_manual;
 	GtkTextIter start;
 	GtkTextMark *mark = NULL;
-	char *name;
+	char *id, *name;
 
 	if (scroll_source)
 		g_source_remove(scroll_source);
@@ -1686,17 +1725,23 @@ show_place(Manual *m, xmlNodePtr page, const char *id, double scroll)
 	}
 	gtk_text_buffer_get_start_iter(buffer, &start);
 	gtk_text_buffer_place_cursor(buffer, &start);
-	if (id) {
+	/* The node's mark, or that of what it is in. */
+	for (; n && n != page && !mark; n = n->parent) {
+		if (!(id = attr(n, "id")))
+			continue;
 		name = g_strconcat("id:", id, NULL);
 		mark = gtk_text_buffer_get_mark(buffer, name);
 		g_free(name);
+		g_free(id);
 	}
 	if (mark) {
 		/* GtkTextView does this once the page is laid out. */
 		gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(view), mark, 0, TRUE, 0, 0);
 	} else if (scroll > 0) {
 		scroll_wanted = scroll;
-		scroll_source = g_timeout_add(60, restore_scroll, NULL);
+		/* After the view has laid out the whole page. */
+		scroll_source = g_idle_add_full(GTK_TEXT_VIEW_PRIORITY_VALIDATE + 10,
+		    restore_scroll, NULL, NULL);
 	} else
 		gtk_adjustment_set_value(scroll_position(), 0);
 	update_actions();
@@ -1731,27 +1776,11 @@ go_to(Manual *m, xmlNodePtr page, const char *id, gboolean record)
 		page = page_of(n);
 	if (m && !page)
 		page = m->root;
-	if (n == page)
-		id = NULL;	/* its top */
 	if (record) {
 		g_queue_push_tail(&back_places, here());
 		forget(&forward_places);
 	}
-	/* An id in the middle of a line has no mark: go to the nearest one. */
-	while (id && n && n != page) {
-		char *nid = attr(n, "id");
-
-		if (nid && is(n, "section sect1 sect2 sect3 sect4 anchor table figure "
-		    "varlistentry glossentry para note tip caution warning itemizedlist "
-		    "orderedlist procedure informaltable variablelist bridgehead")) {
-			show_place(m, page, nid, 0);
-			g_free(nid);
-			return;
-		}
-		g_free(nid);
-		n = n->parent;
-	}
-	show_place(m, page, NULL, 0);
+	show_place(m, page, n, 0);
 }
 
 /* Returns FALSE if there is no such manual. */
@@ -2118,9 +2147,27 @@ on_tree_selected(GtkTreeSelection *selection, gpointer data)
 	gpointer node, manual;
 
 	(void)data;
-	if (tree_updating || !gtk_tree_selection_get_selected(selection, &model, &iter))
+	/* In the list of manuals, selecting one does not open it: the arrow
+	 * keys move through the list, and opening replaces it. */
+	if (tree_updating || !cur_manual ||
+	    !gtk_tree_selection_get_selected(selection, &model, &iter))
 		return;
 	gtk_tree_model_get(model, &iter, COL_NODE, &node, COL_MANUAL, &manual, -1);
+	if (manual != cur_manual || node != cur_page)
+		go_to(manual, node, NULL, TRUE);
+}
+
+static void
+on_tree_activated(GtkTreeView *t, GtkTreePath *path)
+{
+	GtkTreeIter iter;
+	gpointer node, manual;
+
+	(void)t;
+	if (!gtk_tree_model_get_iter(GTK_TREE_MODEL(store), &iter, path))
+		return;
+	gtk_tree_model_get(GTK_TREE_MODEL(store), &iter, COL_NODE, &node,
+	    COL_MANUAL, &manual, -1);
 	if (manual != cur_manual || node != cur_page)
 		go_to(manual, node, NULL, TRUE);
 }
@@ -2253,6 +2300,7 @@ create_window(void)
 	gtk_tree_view_set_tooltip_column(GTK_TREE_VIEW(tree), -1);
 	g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)), "changed",
 	    G_CALLBACK(on_tree_selected), NULL);
+	g_signal_connect(tree, "row-activated", G_CALLBACK(on_tree_activated), NULL);
 
 	actions = gtk_action_group_new("Help");
 	gtk_action_group_add_actions(actions, entries, G_N_ELEMENTS(entries), NULL);
