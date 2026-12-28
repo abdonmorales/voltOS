@@ -48,7 +48,9 @@ gnome-system-monitor2	port-old	voltos/gnome-system-monitor2	3	Needs libgtop on F
 gnome-terminal2	port-old	voltos/gnome-terminal2	3	x11/gnome-terminal is current GNOME; needs vte 0.28 (x11-toolkits/vte)
 gnome-utils2	port-old	voltos/gnome-utils2	3	deskutils/gnome-utils is a metaport for current GNOME
 gnome-vfs	overlay	voltos/gnome-vfs	3	Removed from ports
+gtk-engine-murrine	port	x11-themes/gtk-murrine-engine	2	GTK 2 engine for the mate-themes GTK 2 themes
 gtk-engine-nimbus	overlay	voltos/gtk-engine-nimbus	2	Not in ports; plain autotools build against x11-toolkits/gtk20
+gtk-engines	port	x11-themes/gtk-engines2	2	Clearlooks and the other GTK 2 engines
 gtk2	port	x11-toolkits/gtk20	2	2.24.33 in ports, needed by the Nimbus engine; VoltOS's two patches go upstream or into the overlay with GNOME 2 (phase 3)
 gtkmm2	port	x11-toolkits/gtkmm24	3	gtkmm 2.4 in ports
 gtksourceview2	port	x11-toolkits/gtksourceview2	3	2.10.5 in ports

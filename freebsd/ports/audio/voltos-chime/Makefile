@@ -1,5 +1,6 @@
 PORTNAME=	voltos-chime
 PORTVERSION=	2026.12
+PORTREVISION=	1
 CATEGORIES=	audio
 DISTFILES=	# none: the files are in the VoltOS repository
 
