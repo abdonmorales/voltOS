@@ -10,11 +10,55 @@ Understand, or at least ignore, what current terminal programs send
   it can be a column off after such a character.
 - Combining marks no longer crash on a wide character cut in half.
 
+diff --git a/src/caps.c b/src/caps.c
+index c7217e0..c8e2344 100644
+--- a/src/caps.c
++++ b/src/caps.c
+@@ -395,10 +395,8 @@ struct _vte_capability_string _vte_xterm_capability_strings[] = {
+ 	{ESC "M", "reverse-index", 0},
+ 	/* {ESC "N", "single-shift-g2", 0}, */
+ 	/* {ESC "O", "single-shift-g3", 0}, */
+-	{ESC "P%s" ESC "\\", "device-control-string", 0},
+ 	{ESC "V", "start-of-guarded-area", 0},
+ 	{ESC "W", "end-of-guarded-area", 0},
+-	{ESC "X", "start-of-string", 0},
+ 	{ESC "\\", "end-of-string", 0},
+ 	{ESC "Z", "return-terminal-id", 0},
+ 	{ESC "c", "full-reset", 0},
+diff --git a/src/iso2022.c b/src/iso2022.c
+index 79a9e01..3375500 100644
+--- a/src/iso2022.c
++++ b/src/iso2022.c
+@@ -944,24 +944,6 @@ _vte_iso2022_sequence_length(const unsigned char *nextctl, gsize length)
+ 				/* ESC ^, the PM.  Search for a string
+ 				 * terminator. */
+ #endif
+-			case 'P':
+-				/* ESC P, the DCS.  Search for a string
+-				 * terminator. */
+-				for (i = 2; i < length - 1; i++) {
+-					if ((nextctl[i] == '\033') &&
+-					    (nextctl[i + 1] == '\\')) {
+-						break;
+-					}
+-				}
+-				if (i < length - 1) {
+-					/* Return the length of this
+-					 * sequence. */
+-					sequence_length = i + 1;
+-				} else {
+-					/* Inconclusive. */
+-					sequence_length = 0;
+-				}
+-				break;
+ 			case 'N':
+ 			case 'O':
+ 			case 'n':
 diff --git a/src/vte-private.h b/src/vte-private.h
-index 0bc4e5f..e7c4fa6 100644
+index 0bc4e5f..9f77b8e 100644
 --- a/src/vte-private.h
 +++ b/src/vte-private.h
-@@ -274,6 +274,11 @@ struct _VteTerminalPrivate {
+@@ -274,6 +274,12 @@ struct _VteTerminalPrivate {
  	gboolean text_inserted_flag;
  	gboolean text_deleted_flag;
  	gboolean bracketed_paste_mode;
@@ -22,11 +66,12 @@ index 0bc4e5f..e7c4fa6 100644
 +	gint64 sync_deadline;		/* when to stop holding updates */
 +	int cursor_style;		/* DECSCUSR, 0 if unset */
 +	gboolean discarding_string;	/* inside an over-long OSC, DCS... */
++	gboolean discarding_osc;	/* ... which BEL ends too */
 +	gboolean profile_cursor_blinks;
  
  	/* Scrolling options. */
  	gboolean scroll_background;
-@@ -423,6 +428,7 @@ gboolean _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
+@@ -423,6 +429,7 @@ gboolean _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
  void _vte_terminal_scroll_region(VteTerminal *terminal,
  				 long row, glong count, glong delta);
  void _vte_terminal_set_default_attributes(VteTerminal *terminal);
@@ -35,7 +80,7 @@ index 0bc4e5f..e7c4fa6 100644
  gboolean _vte_terminal_get_tabstop(VteTerminal *terminal, int column);
  void _vte_terminal_set_tabstop(VteTerminal *terminal, int column);
 diff --git a/src/vte.c b/src/vte.c
-index b5cad02..bcf647a 100644
+index b5cad02..2d80118 100644
 --- a/src/vte.c
 +++ b/src/vte.c
 @@ -30,6 +30,7 @@
@@ -366,13 +411,14 @@ index b5cad02..bcf647a 100644
  /* Process incoming data, first converting it to unicode characters, and then
   * processing control sequences. */
  static void
-@@ -4166,6 +4441,19 @@ skip_chunk:
+@@ -4166,6 +4441,20 @@ skip_chunk:
  		const gunichar *next;
  		GValueArray *params = NULL;
  
 +		if (G_UNLIKELY (terminal->pvt->discarding_string)) {
 +			c = wbuf[start];
-+			if (c == 0x07 || c == 0x9c || c == 0x18 || c == 0x1a) {
++			if ((c == 0x07 && terminal->pvt->discarding_osc) ||
++			    c == 0x9c || c == 0x18 || c == 0x1a) {
 +				terminal->pvt->discarding_string = FALSE;
 +			} else if (c == 0x1b) {
 +				/* ST, or a new sequence; both parse as usual. */
@@ -386,7 +432,7 @@ index b5cad02..bcf647a 100644
  		/* Try to match any control sequences. */
  		_vte_matcher_match(terminal->pvt->matcher,
  				   &wbuf[start],
-@@ -4232,6 +4520,40 @@ skip_chunk:
+@@ -4232,6 +4521,42 @@ skip_chunk:
  		 * we're currently examining into the screen. */
  		if (match == NULL) {
  			c = wbuf[start];
@@ -416,6 +462,8 @@ index b5cad02..bcf647a 100644
 +					break;
 +				case VTE_ESCAPE_OVERLONG:
 +					terminal->pvt->discarding_string = TRUE;
++					terminal->pvt->discarding_osc =
++						wbuf[start + 1] == ']';
 +					start += length;
 +					break;
 +				case VTE_ESCAPE_DISCARD:
@@ -427,7 +475,7 @@ index b5cad02..bcf647a 100644
  			/* If it's a control character, permute the order, per
  			 * vttest. */
  			if ((c != *next) &&
-@@ -10953,6 +11275,25 @@ vte_terminal_paint_area (VteTerminal *terminal, const GdkRectangle *area)
+@@ -10953,6 +11278,25 @@ vte_terminal_paint_area (VteTerminal *terminal, const GdkRectangle *area)
  			      height);
  }
  
@@ -453,7 +501,7 @@ index b5cad02..bcf647a 100644
  static void
  vte_terminal_paint_cursor(VteTerminal *terminal)
  {
-@@ -11012,7 +11353,7 @@ vte_terminal_paint_cursor(VteTerminal *terminal)
+@@ -11012,7 +11356,7 @@ vte_terminal_paint_cursor(VteTerminal *terminal)
  	x = item.x;
  	y = item.y;
  
@@ -462,7 +510,7 @@ index b5cad02..bcf647a 100644
  
  		case VTE_CURSOR_SHAPE_IBEAM: {
                          int stem_width;
-@@ -13566,6 +13907,10 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
+@@ -13566,6 +13910,10 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
          VteTerminalPrivate *pvt = terminal->pvt;
  
  	blink = !!blink;
@@ -473,7 +521,7 @@ index b5cad02..bcf647a 100644
  	if (pvt->cursor_blinks == blink)
  		return;
  
-@@ -13573,6 +13918,21 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
+@@ -13573,6 +13921,21 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
  	_vte_check_cursor_blink (terminal);
  }
  
@@ -495,7 +543,7 @@ index b5cad02..bcf647a 100644
  /**
   * vte_terminal_set_cursor_blinks:
   * @terminal: a #VteTerminal
-@@ -14124,6 +14484,9 @@ vte_terminal_reset(VteTerminal *terminal,
+@@ -14124,6 +14487,9 @@ vte_terminal_reset(VteTerminal *terminal,
  	pvt->modifiers = 0;
  	/* Reset miscellaneous stuff. */
  	pvt->bracketed_paste_mode = FALSE;
@@ -505,7 +553,7 @@ index b5cad02..bcf647a 100644
  	/* Cause everything to be redrawn (or cleared). */
  	vte_terminal_maybe_scroll_to_bottom(terminal);
  	_vte_invalidate_all(terminal);
-@@ -14880,6 +15243,23 @@ process_timeout (gpointer data)
+@@ -14880,6 +15246,23 @@ process_timeout (gpointer data)
  }
  
  
@@ -529,7 +577,7 @@ index b5cad02..bcf647a 100644
  static gboolean
  update_regions (VteTerminal *terminal)
  {
-@@ -14896,6 +15276,9 @@ update_regions (VteTerminal *terminal)
+@@ -14896,6 +15279,9 @@ update_regions (VteTerminal *terminal)
  	if (G_UNLIKELY (!terminal->pvt->update_regions))
  		return FALSE;
  
