@@ -10,7 +10,7 @@ want=${want%%-*}
 file=${OS_RELEASE:-$(dirname "$0")/../packages/voltos-branding/os-release}
 
 rc=0
-for line in "PRETTY_NAME=\"VoltOS $want\"" "VERSION=\"$want\"" "VERSION_ID=$want"; do
+for line in "PRETTY_NAME=\"OpenSun OS $want\"" "VERSION=\"$want\"" "VERSION_ID=$want"; do
 	grep -qxF "$line" "$file" || {
 		echo "check-release-version: $file lacks the line $line" >&2
 		rc=1

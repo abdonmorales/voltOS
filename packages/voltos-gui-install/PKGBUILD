@@ -8,8 +8,8 @@
 
 pkgname=voltos-gui-install
 pkgver=1.0.0
-pkgrel=4
-pkgdesc="VoltOS graphical installer (the OpenSolaris installer, ported to GTK 3)"
+pkgrel=5
+pkgdesc="OpenSun OS graphical installer (the OpenSolaris installer, ported to GTK 3)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('CDDL-1.0' 'MIT')

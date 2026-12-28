@@ -9,6 +9,6 @@ Target = etc/issue
 Target = usr/share/voltos/os-release
 
 [Action]
-Description = Applying VoltOS identity to os-release...
+Description = Applying OpenSun OS identity to os-release...
 When = PostTransaction
 Exec = /usr/lib/voltos/apply-identity

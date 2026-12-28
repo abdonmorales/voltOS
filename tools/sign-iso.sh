@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Make a VoltOS ISO bootable with UEFI Secure Boot enabled.
+# Make an OpenSun OS ISO bootable with UEFI Secure Boot enabled.
 #
 #   VOLTOS_SB_KEY=key.pem VOLTOS_SB_CERT=cert.pem tools/sign-iso.sh in.iso out.iso
 #
@@ -12,13 +12,13 @@
 #
 #   firmware (Microsoft UEFI CA in db)
 #     -> EFI/BOOT/BOOTx64.EFI   shim, signed by Microsoft (Fedora's build)
-#     -> EFI/BOOT/grubx64.efi   systemd-boot, signed with the VoltOS key
-#     -> vmlinuz-linux-lts      signed with the VoltOS key
+#     -> EFI/BOOT/grubx64.efi   systemd-boot, signed with the OpenSun OS key
+#     -> vmlinuz-linux-lts      signed with the OpenSun OS key
 #
 # (AArch64: BOOTAA64.EFI, grubaa64.efi and mmaa64.efi, from Fedora's
 # shim-aa64, signed by the Microsoft UEFI CA 2023.)
 #
-# shim accepts the VoltOS signatures once the VoltOS certificate is trusted,
+# shim accepts the OpenSun OS signatures once the OpenSun OS certificate is trusted,
 # either in the firmware db or enrolled as a Machine Owner Key.  On first
 # boot shim finds no trusted signature for systemd-boot and starts MokManager
 # (EFI/BOOT/mmx64.efi): choose "Enroll key from disk" and pick
@@ -111,17 +111,17 @@ done < <(find "$tmp/esp" \( -name 'vmlinuz-*' -o -name 'memtest86x64.efi' \) -pr
 openssl x509 -in "$cert" -outform DER -out "$tmp/esp/VOLTOS-SECUREBOOT.cer"
 # Instructions next to the certificate, for whoever lands in MokManager.
 cat >"$tmp/esp/VOLTOS-SECUREBOOT-README.txt" <<'TXT'
-VoltOS and UEFI Secure Boot
+OpenSun OS and UEFI Secure Boot
 
 If booting this medium with Secure Boot on sends you to a blue "Perform MOK
 management" menu, that is expected the first time. Do this once:
 
   1. Choose "Enroll key from disk".
-  2. Choose the disk that holds VOLTOS-SECUREBOOT.cer (the VoltOS medium).
+  2. Choose the disk that holds VOLTOS-SECUREBOOT.cer (the OpenSun OS medium).
   3. Choose VOLTOS-SECUREBOOT.cer.
   4. Choose "Continue", then "Yes" to enroll, then "Reboot".
 
-After the reboot this medium, and later VoltOS releases signed with the same
+After the reboot this medium, and later OpenSun OS releases signed with the same
 key, start normally. To skip this, turn Secure Boot off in the firmware
 settings. Details: ROADMAP.md and README.md ("Secure Boot for the live ISO")
 at https://github.com/abdonmorales/voltOS

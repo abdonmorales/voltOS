@@ -1,12 +1,12 @@
 #!/bin/bash
 #
-# Build the VoltOS live/install ISO from archiso/ and the package repository
+# Build the OpenSun OS live/install ISO from archiso/ and the package repository
 # made by build-packages.sh.  Needs root (mkarchiso) on Arch Linux or in a
 # privileged archlinux container.
 #
-#   tools/build-iso.sh            -> out/voltos-YYYY.MM.DD-<arch>.iso
+#   tools/build-iso.sh            -> out/opensun-os-YYYY.MM.DD-<arch>.iso
 #   VOLTOS_FLAVOR=hfsplus tools/build-iso.sh
-#                                 -> out/voltos-hfsplus-YYYY.MM.DD-<arch>.iso
+#                                 -> out/opensun-os-hfsplus-YYYY.MM.DD-<arch>.iso
 #
 # The hfsplus flavor is experimental and separate from the release path: the
 # same system, installed onto an HFS+ root (systemd-boot) instead of a ZFS
@@ -79,8 +79,8 @@ if [ "$flavor" = hfsplus ]; then
 	    { echo "build-iso.sh: hfsprogs did not make it into the package list" >&2; exit 1; }
 	# The installer's default file system (voltos-install) and the name.
 	install -Dm644 /dev/stdin "$profile/airootfs/usr/share/voltos/default-filesystem" <<<hfsplus
-	sed -i -e 's/^iso_name=.*/iso_name="voltos-hfsplus"/' \
-	    -e 's/^iso_application=.*/iso_application="VoltOS Live\/Install Medium (experimental HFS+ flavor)"/' \
+	sed -i -e 's/^iso_name=.*/iso_name="opensun-os-hfsplus"/' \
+	    -e 's/^iso_application=.*/iso_application="OpenSun OS Live\/Install Medium (experimental HFS+ flavor)"/' \
 	    "$profile/profiledef.sh"
 fi
 
@@ -110,7 +110,7 @@ aarch64)
 	;;
 esac
 
-# pacman caches packages by file name; a rebuilt VoltOS package with an
+# pacman caches packages by file name; a rebuilt OpenSun OS package with an
 # unchanged version would otherwise be served stale from the host cache.
 for f in "$repo"/*.pkg.tar.zst; do
 	find /var/cache/pacman/pkg -maxdepth 1 -name "$(basename "$f")*" -delete
@@ -122,7 +122,7 @@ ls -l "$top"/out/*.iso
 
 # GitHub refuses release files of 2 GiB or more; fail here, not hours later
 # when the release job uploads the ISO.
-iso=$(ls -t "$top"/out/voltos-${flavor:+$flavor-}[0-9]*-"$carch".iso | head -n 1)
+iso=$(ls -t "$top"/out/opensun-os-${flavor:+$flavor-}[0-9]*-"$carch".iso | head -n 1)
 size=$(stat -c %s "$iso")
 limit=$((2 * 1024 * 1024 * 1024))
 echo "build-iso.sh: $(basename "$iso") is $((size / 1048576)) MiB" \

@@ -1,5 +1,5 @@
 [Unit]
-Description=VoltOS unattended installation (voltos.autoinstall=)
+Description=OpenSun OS unattended installation (voltos.autoinstall=)
 ConditionKernelCommandLine=|voltos.autoinstall
 After=multi-user.target voltos-live-setup.service
 

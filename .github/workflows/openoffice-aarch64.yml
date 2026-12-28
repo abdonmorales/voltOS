@@ -39,7 +39,7 @@ jobs:
           sudo apt-get install -yq libarchive-tools
           sudo tools/alarm-buildroot.sh /var/tmp/alarm
 
-      # GTK 2 is a VoltOS package; OpenOffice builds against it.  Unsigned:
+      # GTK 2 is an OpenSun OS package; OpenOffice builds against it.  Unsigned:
       # the ISO workflow signs the package when it publishes it.
       - name: Build GTK 2 and OpenOffice
         run: |

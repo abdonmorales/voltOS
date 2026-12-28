@@ -2,10 +2,10 @@ PORTNAME=	voltos-chime
 PORTVERSION=	2026.12
 PORTREVISION=	1
 CATEGORIES=	audio
-DISTFILES=	# none: the files are in the VoltOS repository
+DISTFILES=	# none: the files are in the OpenSun OS repository
 
 MAINTAINER=	abdonm@cs.utexas.edu
-COMMENT=	VoltOS startup chime
+COMMENT=	OpenSun OS startup chime
 WWW=		https://github.com/abdonmorales/voltOS
 
 LICENSE=	MIT

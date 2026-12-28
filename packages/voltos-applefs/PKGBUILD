@@ -11,8 +11,8 @@
 
 pkgname=voltos-applefs
 pkgver=2026.12
-pkgrel=1
-pkgdesc="VoltOS support for Apple disks: HFS+ and APFS (read-only by default)"
+pkgrel=2
+pkgdesc="OpenSun OS support for Apple disks: HFS+ and APFS (read-only by default)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

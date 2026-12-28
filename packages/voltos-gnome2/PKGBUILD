@@ -17,8 +17,8 @@
 
 pkgname=voltos-gnome2
 pkgver=2026.11
-pkgrel=4
-pkgdesc="OpenSun desktop, based on GNOME 2.32, with VoltOS's defaults (Nimbus)"
+pkgrel=5
+pkgdesc="OpenSun desktop, based on GNOME 2.32, with OpenSun OS's defaults (Nimbus)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
