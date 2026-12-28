@@ -3,59 +3,61 @@
 # TEST BUILD: not in tools/build-packages.sh, not on the ISO, and not part of
 # voltos-gnome2.  It replaces Arch's gnome-disk-utility where installed.
 #
-# GNOME 2.32's Disk Utility (Palimpsest), the GTK 2 application, on udisks 1.
-# Left out: connecting to a disk service on another computer (needs GTK 2's
-# avahi-ui), the help manual and the Nautilus extension.
+# GNOME 2.32's Disk Utility (Palimpsest), the GTK 2 application, moved from
+# udisks 1 to udisks 2:
+#   gdu-udisks2.c, .h   everything that talks to udisks 2 (new)
+#   udisks2.patch       makes the rest of libgdu and the windows use it
+# Left out: what udisks 2 can't do (expanding a RAID array, changing LVM
+# volumes, creating an Apple partition map, managing another computer's
+# disks), the help manual and the Nautilus extension.
 
 pkgname=gnome-disk-utility2
 pkgver=2.32.1
-pkgrel=1
+pkgrel=2
 pkgdesc="GNOME 2.32 Disk Utility (Palimpsest)"
 arch=('x86_64' 'aarch64')
 url="https://wiki.gnome.org/Apps/Disks"
 license=('LGPL-2.0-or-later')
-depends=('gtk2' 'dbus-glib' 'libunique' 'libnotify' 'libgnome-keyring'
-         'libatasmart' 'libx11' 'udisks1')
-makedepends=('intltool' 'gtk2' 'dbus-glib' 'libunique' 'libnotify'
-             'libgnome-keyring' 'libatasmart' 'udisks1' 'glib2-devel')
+depends=('gtk2' 'glib2' 'libunique' 'libnotify' 'libgnome-keyring'
+         'libatasmart' 'libx11' 'udisks2')
+makedepends=('intltool' 'glib2-devel')
+optdepends=('dosfstools: FAT file systems'
+            'exfatprogs: exFAT file systems'
+            'ntfsprogs: NTFS file systems'
+            'btrfs-progs: Btrfs file systems'
+            'xfsprogs: XFS file systems')
 conflicts=('gnome-disk-utility')
 options=('!lto' '!libtool')
 _ubuntu=https://old-releases.ubuntu.com/ubuntu/pool/main/g/gnome-disk-utility
 source=("$_ubuntu/gnome-disk-utility_$pkgver.orig.tar.gz"
+        udisks2.patch
+        gdu-udisks2.c
+        gdu-udisks2.h
         gdu-connect-to-server-stub.c)
 # The first from gnome-disk-utility_2.32.1-0ubuntu4.dsc.
 sha256sums=('f04c9e5fb960e05924289ef79da44ec39852714a9a0329e05e352dfd1b7dda55'
+            '6934584bdfb93a8ef18c76e742a38abee1c39d8fcab0e5d2d19b324ed26de78d'
+            '16a21d1bcc4ae984099f848a9f267178379db1e1e99e1bdbab20b4b8eedeef33'
+            '67969ad8b1f96d081e7217014f47f3532bab49a89e6ffecb0e4aa191cc2dacc4'
             '58142103dc9a8e46d7ccb99576fcfcf7ec1e982c27e7ba483d9b57c01695f1f7')
 
 prepare() {
-    local _f
-    for _f in config.guess config.sub; do
-        find gnome-disk-utility-$pkgver -name $_f \
-            -exec cp -f "$(automake --print-libdir)/$_f" {} \;
-    done
     cd gnome-disk-utility-$pkgver
-    cp "$srcdir/gdu-connect-to-server-stub.c" src/gdu-gtk/gdu-connect-to-server-dialog.c
-    sed -i '/^SUBDIRS = /s/ help\b//' Makefile.in
+    patch -Np1 -i ../udisks2.patch
+    cp ../gdu-udisks2.[ch] src/gdu/
+    cp ../gdu-connect-to-server-stub.c src/gdu-gtk/gdu-connect-to-server-dialog.c
+    autoreconf -fi
 }
 
 build() {
     cd gnome-disk-utility-$pkgver
-    # gnome-doc-utils (Python 2) is gone: satisfy configure's check with a stub
-    # and leave out the help manual.
-    mkdir -p "$srcdir/stub-pc"
-    printf 'Name: gnome-doc-utils\nDescription: stub\nVersion: 0.20.10\n' \
-        >"$srcdir/stub-pc/gnome-doc-utils.pc"
-    export PKG_CONFIG_PATH="$srcdir/stub-pc"
     # _GNU_SOURCE: without a declaration of exp10() the benchmark graph
     # would be computed from garbage.
     CFLAGS+=" -std=gnu17 -fpermissive -fcommon -D_GNU_SOURCE -include sys/sysmacros.h"
-    export LIBS="-lX11"
     export LDFLAGS+=" -Wl,--copy-dt-needed-entries"
-    # Setting these skips the check for avahi-ui.
-    AVAHI_UI_CFLAGS=" " AVAHI_UI_LIBS=" " SCROLLKEEPER_CONFIG=/usr/bin/true \
     ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
         --libexecdir=/usr/lib/gnome-disk-utility --disable-static \
-        --disable-scrollkeeper --disable-nautilus --disable-remote-access
+        --disable-nautilus
     make
 }
 

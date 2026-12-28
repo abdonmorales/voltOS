@@ -1,7 +1,8 @@
 #!/bin/bash
 #
-# Build GNOME 2.32's Disk Utility and udisks 1 (the test packages
-# gnome-disk-utility2 and udisks1) and exercise them on current Arch Linux.
+# Build GNOME 2.32's Disk Utility on udisks 2 (the test package
+# gnome-disk-utility2) and exercise it on current Arch Linux.  The operations
+# go through its own library, libgdu, with tools/disks2-op.c.
 #
 # Run as root in a disposable, privileged archlinux container with the host's
 # /dev (CI: .github/workflows/disks2-test.yml).  It formats disks, so it only
@@ -16,18 +17,20 @@ mkdir -p "$out"
 [ -e /.dockerenv ] || { echo "run this only in a disposable container" >&2; exit 1; }
 
 pacman -Syu --noconfirm --needed base-devel git sudo
-"$top/tools/build-packages.sh" gtk2 libunique libgnome-keyring udisks1 gnome-disk-utility2
-cp "$top"/out/repo/{udisks1,gnome-disk-utility2}-[0-9]*.pkg.tar.zst "$out/"
-pacman -U --noconfirm --needed "$top"/out/repo/{gtk2,libunique,libgnome-keyring,udisks1,gnome-disk-utility2}-[0-9]*.pkg.tar.zst
-pacman -S --noconfirm --needed cryptsetup mdadm dosfstools ntfsprogs xfsprogs btrfs-progs \
-    udisks2 xorg-server-xvfb xdotool imagemagick ttf-dejavu
+"$top/tools/build-packages.sh" gtk2 libunique libgnome-keyring gnome-disk-utility2
+cp "$top"/out/repo/gnome-disk-utility2-[0-9]*.pkg.tar.zst "$out/"
+pacman -U --noconfirm --needed "$top"/out/repo/{gtk2,libunique,libgnome-keyring,gnome-disk-utility2}-[0-9]*.pkg.tar.zst
+pacman -S --noconfirm --needed cryptsetup mdadm dosfstools exfatprogs ntfsprogs xfsprogs \
+    btrfs-progs xorg-server-xvfb xdotool imagemagick ttf-dejavu
+gcc -Wall -Wno-deprecated-declarations -o /usr/local/bin/disks2-op "$top/tools/disks2-op.c" \
+    -DGDU_API_IS_SUBJECT_TO_CHANGE $(pkg-config --cflags --libs gdu)
 
 loops=()
 cleanup() {
-    cp /tmp/udisksd.log /tmp/palimpsest.log "$out/" 2>/dev/null || :
+    cp /tmp/udisks2.log /tmp/palimpsest.log "$out/" 2>/dev/null || :
     local l
     umount /run/media/*/disks2-* /media/disks2-* 2>/dev/null || :
-    cryptsetup close "$(ls /dev/mapper 2>/dev/null | grep -m1 '^udisks-luks')" 2>/dev/null || :
+    cryptsetup close "$(ls /dev/mapper 2>/dev/null | grep -m1 '^luks-')" 2>/dev/null || :
     mdadm --stop /dev/md/disks2 2>/dev/null || :
     for l in "${loops[@]}"; do losetup -d "$l" 2>/dev/null || :; done
     rm -rf "$work"
@@ -41,8 +44,6 @@ udevadm trigger --subsystem-match=block
 udevadm settle
 /usr/lib/polkit-1/polkitd --no-debug >/tmp/polkit.log 2>&1 &
 sleep 2
-G_MESSAGES_DEBUG=all /usr/lib/udisks/udisks-daemon >/tmp/udisksd.log 2>&1 &
-# udisks2 runs beside it, as on an installed VoltOS.
 /usr/lib/udisks2/udisksd >/tmp/udisks2.log 2>&1 &
 sleep 5
 
@@ -53,20 +54,17 @@ new_disk() {    # name size
     disk=$(losetup -fP --show "$work/$1.img")
     loops+=("$disk")
 }
-# Refuses anything but a loop device backed by one of this script's files,
-# or a partition of one.
-obj() {         # /dev/loopN[pM] -> udisks object path
+# Runs an operation of the application's library.  Refuses anything but a loop
+# device backed by one of this script's files, a partition of one, or the RAID
+# array made of them.
+op() {          # device operation args...
     local base
-    [[ $1 =~ ^(/dev/loop[0-9]+)(p[0-9]+)?$ ]] || { echo "not a loop device: $1" >&2; exit 1; }
-    base=${BASH_REMATCH[1]}
-    [[ $(losetup -n -O BACK-FILE "$base") == "$work"/* ]] || { echo "not ours: $1" >&2; exit 1; }
-    echo "/org/freedesktop/UDisks/devices/${1#/dev/}"
-}
-call() {        # object method args...
-    local o=$1 m=$2
-    shift 2
-    gdbus call --system --timeout 120 --dest org.freedesktop.UDisks \
-        --object-path "$o" --method "org.freedesktop.UDisks.$m" "$@"
+    if [ "$1" != "${md:-none}" ]; then
+        [[ $1 =~ ^(/dev/loop[0-9]+)(p[0-9]+)?$ ]] || { echo "not a loop device: $1" >&2; exit 1; }
+        base=${BASH_REMATCH[1]}
+        [[ $(losetup -n -O BACK-FILE "$base") == "$work"/* ]] || { echo "not ours: $1" >&2; exit 1; }
+    fi
+    timeout 120 disks2-op "$@"
 }
 failed=0
 check() {       # description command...
@@ -85,65 +83,113 @@ is() {          # device blkid-tag value
     [ "$(blkid -p -s "$2" -o value "$1")" = "$3" ]
 }
 
+fails() { ! "$@"; }
+linux=0FC63DAF-8483-4772-8E79-3D69D8477DE4
+windows=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
+
 new_disk a 2G
 a=$disk
-ao=$(obj "$a")
+check "disk is listed" bash -c "disks2-op list | grep -F '$a '"
 for scheme in mbr gpt; do
-    check "partition table: $scheme" call "$ao" Device.PartitionTableCreate "$scheme" '[]'
+    check "partition table: $scheme" op "$a" table "$scheme"
 done
-check "create partition with ext4" call "$ao" Device.PartitionCreate \
-    1048576 1073741824 0FC63DAF-8483-4772-8E79-3D69D8477DE4 data '[]' '[]' ext4 "['label=disks2-ext4']"
+check "create partition with ext4" op "$a" partition 1048576 1073741824 $linux data ext4 disks2-ext4
 p=${a}p1
-po=$(obj "$p")
 check "partition is ext4" is "$p" TYPE ext4
-check "check filesystem" call "$po" Device.FilesystemCheck '[]'
-check "mount" call "$po" Device.FilesystemMount ext4 '[]'
+check "check filesystem" op "$p" check
+check "mount" op "$p" mount
 check "is mounted" grep -q "^$p " /proc/mounts
-check "unmount" call "$po" Device.FilesystemUnmount '[]'
-for fs in vfat ntfs xfs btrfs swap ext2 ext3; do
-    check "format $fs" call "$po" Device.FilesystemCreate "$fs" "['label=disks2']"
-    case $fs in
-        swap) check "result is swap" is "$p" TYPE swap ;;
-        *) check "result is $fs" is "$p" TYPE "$fs" ;;
-    esac
+exec 7<"$(findmnt -n -o TARGET "$p")"
+check "open files are found" bash -c "disks2-op '$p' open-files | grep -q '^$$ '"
+check "busy volume is not unmounted" fails op "$p" unmount
+check "mounted volume is not formatted" fails op "$p" format ext4 no
+exec 7<&-
+check "is still ext4" is "$p" LABEL disks2-ext4
+check "unmount" op "$p" unmount
+check "is unmounted" fails grep -q "^$p " /proc/mounts
+check "change label" op "$p" label renamed
+check "label is changed" is "$p" LABEL renamed
+check "change partition type and name" op "$p" modify $windows newname required
+check "type is changed" is "$p" PART_ENTRY_TYPE "${windows,,}"
+check "name is changed" is "$p" PART_ENTRY_NAME newname
+check "flag is set" is "$p" PART_ENTRY_FLAGS 0x1
+for fs in vfat exfat ntfs xfs btrfs swap ext2 ext3; do
+    check "format $fs" op "$p" format "$fs" disks2
+    check "result is $fs" is "$p" TYPE "$fs"
 done
-check "delete partition" call "$po" Device.PartitionDelete '[]'
-check "partition is gone" bash -c "! blkid -p '$p'"
+check "second partition" op "$a" partition 1200000000 500000000 $linux two ext4 two
+check "delete first partition" op "$p" delete
+check "first partition is gone" fails test -e "$p"
+check "second partition is untouched" is "${a}p2" LABEL two
+check "delete second partition" op "${a}p2" delete
 
-# udisks 1 and udev used to race here (udev-partition-race.patch), so this
-# does not wait for udev in between.
 churn() {
     local i
     for i in {1..20}; do
-        call "$ao" Device.PartitionCreate 1048576 209715200 \
-            0FC63DAF-8483-4772-8E79-3D69D8477DE4 '' '[]' '[]' ext4 '[]' || return 1
-        call "$po" Device.PartitionDelete '[]' || return 1
+        op "$a" partition 1048576 209715200 $linux "" ext4 "" || return 1
+        op "$p" delete || return 1
     done
 }
 check "create and delete a partition 20 times" churn
 
+# Logical partitions
+check "MBR table" op "$a" table mbr
+check "extended partition" op "$a" partition 1048576 1000000000 0x05 "" "" ""
+check "logical partition" op "$a" partition 2097152 300000000 0x83 "" ext4 one
+check "second logical partition" op "$a" partition 400000000 300000000 0x83 "" ext4 two
+check "partition after it" op "$a" partition 1200000000 300000000 0x0c "" vfat THREE
+check "set boot flag" op "${a}p2" modify 0x0c "" boot
+check "boot flag is set" is "${a}p2" PART_ENTRY_FLAGS 0x80
+check "delete a logical partition" op "${a}p5" delete
+check "the other logical partition is untouched" is "${a}p5" LABEL two
+check "the other partition is untouched" is "${a}p2" LABEL THREE
+
+# Measuring must not change anything on the disk
 new_disk b 1G
 b=$disk
-bo=$(obj "$b")
-check "encrypt (LUKS) and format" call "$bo" Device.FilesystemCreate ext4 \
-    "['label=disks2-luks', 'luks_encrypt=disks2-test-passphrase']"
+dd if=/dev/urandom of="$b" bs=1M count=1024 conv=fsync status=none
+sum=$(sha256sum <"$b")
+check "read and write benchmark" op "$b" benchmark 1
+check "benchmark kept the data" test "$(sha256sum <"$b")" = "$sum"
+
+check "encrypt (LUKS) and format" op "$b" format ext4 disks2-luks disks2-test-passphrase
 check "result is LUKS" is "$b" TYPE crypto_LUKS
 # Creating it leaves it unlocked.
-check "lock" call "$bo" Device.LuksLock '[]'
-check "unlock" call "$bo" Device.LuksUnlock disks2-test-passphrase '[]'
-check "lock again" call "$bo" Device.LuksLock '[]'
+check "encrypted volume is listed" bash -c "disks2-op list | grep '^      *disks2-luks'"
+check "lock" op "$b" lock
+check "wrong passphrase" fails op "$b" unlock wrong
+check "unlock" op "$b" unlock disks2-test-passphrase
+check "lock again" op "$b" lock
+check "change passphrase" op "$b" passphrase disks2-test-passphrase new-passphrase
+check "old passphrase is refused" fails op "$b" unlock disks2-test-passphrase
+check "unlock with the new one" op "$b" unlock new-passphrase
+check "lock at the end" op "$b" lock
 
 new_disk c 1G
 c=$disk
 new_disk d 1G
 d=$disk
-co=$(obj "$c")
-do_=$(obj "$d")
-check "create RAID 1" call /org/freedesktop/UDisks LinuxMdCreate \
-    "[objectpath '$co', '$do_']" raid1 0 disks2 '[]'
+new_disk e 1G
+e=$disk
+check "create RAID 1" op "$c" md-create raid1 disks2 "$c" "$d"
 check "RAID 1 running" grep -q '^md.*raid1' /proc/mdstat
-md=$(sed -n 's/^\(md[0-9]*\) .*raid1.*/\1/p' /proc/mdstat | head -n 1)
-check "stop RAID 1" call "/org/freedesktop/UDisks/devices/$md" Device.LinuxMdStop '[]'
+md=/dev/$(sed -n 's/^\(md[0-9]*\) .*raid1.*/\1/p' /proc/mdstat | head -n 1)
+members() { [ "$(ls "/sys/block/${md#/dev/}/slaves" | wc -l)" = "$1" ]; }
+check "array is listed" bash -c "disks2-op list | grep -F '$md '"
+check "format the array" op "$md" format ext4 onraid
+check "add a disk" op "$md" md-add "$e"
+check "array has 3 disks" members 3
+mdadm --wait "$md" || :
+check "check the array" op "$md" md-check
+check "remove a disk" op "$md" md-remove "$e"
+check "array has 2 disks" members 2
+check "removed disk is blank" bash -c "! blkid -p '$e'"
+check "stop RAID 1" op "$md" md-stop
+check "stopped array is listed" bash -c "disks2-op list | grep -i 'RAID-1'"
+check "start RAID 1" op "$c" md-start "$c" "$d"
+md=/dev/$(sed -n 's/^\(md[0-9]*\) .*raid1.*/\1/p' /proc/mdstat | head -n 1)
+check "array kept its data" is "$md" LABEL onraid
+check "stop it again" op "$md" md-stop
 
 # The application itself: it starts, lists the disks and stays up.
 export DISPLAY=:9 DBUS_SESSION_BUS_ADDRESS=unix:path=$work/session
