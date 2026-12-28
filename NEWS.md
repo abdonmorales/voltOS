@@ -8,7 +8,7 @@ for `X.Y.Z` below.
 
 ## 1.0.0
 
-Not released yet.  Planned for December 31, 2026.
+Not released yet.  Planned for early January 2027, after a beta.
 
 The first release VoltOS does not call a pre-release.  Since 0.3.0:
 

@@ -9,7 +9,7 @@ below 1.0 are pre-releases.
 | Release | Target | Notes |
 |---|---|---|
 | 0.3.0 | Released December 20, 2026 | See `NEWS.md`. |
-| 1.0 | **December 31, 2026** | The bar below. |
+| 1.0 | **Early January 2027** | After a beta. The bar below. |
 | 2.0 | March or April 2027 | Scope to be defined after 1.0. |
 
 ## Where it stands
@@ -22,10 +22,10 @@ below 1.0 are pre-releases.
 
 ## The 1.0 bar
 
-VoltOS aims to be 1.0 on December 31, 2026. All five items below gate the
-release, but item 1 (real hardware) is limited by the machines available:
-results not in by about December 28 are published as known issues, and the
-release still ships on the date.
+VoltOS aims to be 1.0 in early January 2027, once a beta has been tested. All
+five items below gate the release, but item 1 (real hardware) is limited by the
+machines available: what the beta was not tested on is published as a known
+issue.
 
 The bar:
 
