@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <style>
 :root { --ink:#1f2933; --soft:#52606d; --line:#d9e0e8; --page:#f5f7fa; --card:#fff;
-        --blue:#2b4866; --sky:#5e7ea4; --sun:#f7981d; --link:#1d5c99; }
+        --blue:#2b4866; --sky:#547499; --sun:#f7981d; --link:#1d5c99; }
 @media (prefers-color-scheme: dark) {
   :root { --ink:#e6ebf1; --soft:#a7b4c2; --line:#2c3947; --page:#111820; --card:#18212b; --link:#8cc2f5; }
 }
@@ -18,7 +18,7 @@ body { margin:0; background:var(--page); color:var(--ink);
 a { color:var(--link); }
 .wrap { max-width:960px; margin:0 auto; padding:0 20px; }
 header { background:linear-gradient(180deg,var(--sky),var(--blue)); color:#fff; text-align:center; padding:0 0 56px; }
-nav { display:flex; justify-content:flex-end; gap:24px; padding-top:16px; font-size:15px; }
+nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px 24px; padding-top:16px; font-size:15px; }
 nav a { color:#fff; text-decoration:none; }
 nav a:hover { text-decoration:underline; }
 header img { width:128px; height:128px; margin-top:24px; }
@@ -43,7 +43,7 @@ td a { word-break:break-all; }
 code, pre { font-family: ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size:14px; }
 pre { background:#0f1720; color:#e6ebf1; padding:16px; border-radius:8px; overflow-x:auto; }
 footer { margin-top:64px; border-top:1px solid var(--line); padding:24px 0 40px; color:var(--soft); font-size:14px; }
-@media (max-width:520px) { nav { justify-content:center; } th:nth-child(2), td:nth-child(2) { display:none; } }
+@media (max-width:520px) { nav { justify-content:center; column-gap:18px; } th:nth-child(2), td:nth-child(2) { display:none; } }
 </style>
 </head>
 <body>
