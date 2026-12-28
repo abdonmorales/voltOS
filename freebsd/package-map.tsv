@@ -58,7 +58,7 @@ lc3tools-gui	overlay	voltos/lc3tools-gui	4	Electron app: needs a FreeBSD Electro
 libart-lgpl	port	graphics/libart_lgpl	3	In ports
 libbonobo	overlay	voltos/libbonobo	3	Removed from ports
 libbonoboui	overlay	voltos/libbonoboui	3	Removed from ports
-libcanberra-gtk2	port	audio/libcanberra-gtk2	2	In ports; plays the chime (voltos-chime depends on it)
+libcanberra-gtk2	port	audio/libcanberra-gtk2	2	In ports; plays the chime (opensun-chime depends on it)
 libglade	port	devel/libglade2	3	2.6.4 in ports
 libgnome	overlay	voltos/libgnome	3	Removed from ports
 libgnome-keyring	port	security/libgnome-keyring	3	In ports
@@ -79,23 +79,24 @@ openoffice	port	editors/openoffice-4	4	Apache OpenOffice 4 in ports (amd64); arm
 orbit2	overlay	voltos/orbit2	3	Removed from ports
 perl-boolean	drop	-	1	Only for ZFSBootMenu's generate-zbm (devel/p5-boolean exists if needed)
 pico	port	editors/pico-alpine	2	pico from Alpine in ports
-voltos-applefs	rewrite	voltos/voltos-applefs	4	Metapackage over hfsfuse + fsapfsmount; mount helpers and fstab docs
-voltos-branding	rewrite	voltos/voltos-branding	2	os-release comes from /etc/rc.d/os-release on FreeBSD; set the name in loader.conf/motd/issue, logo in loader and greeter
-voltos-chime	overlay	audio/voltos-chime	0	Ported: freebsd/ports/audio/voltos-chime (installs the files in packages/voltos-chime)
-voltos-desktop	rewrite	voltos/voltos-desktop	2	MATE 1.28 (x11/mate), lightdm + gtk greeter, CUPS, Avahi; Bluetooth is hcsecd/bluetooth-config, no BlueZ/Blueman
-voltos-doas	port	security/doas	2	doas in ports; keep the sudo shim and doas.conf
-voltos-engineering	rewrite	voltos/voltos-engineering	4	cad/iverilog, cad/verilator, cad/yosys, cad/gtkwave, cad/ngspice_rework, devel/openocd, devel/arm-none-eabi-gcc in ports; lc3tools from the overlay
-voltos-gnome2	rewrite	voltos/voltos-gnome2	3	Session file, defaults and MIME lists carry over; NetworkManager applet has no FreeBSD equivalent (net-mgmt/networkmgr)
-voltos-gui-install	rewrite	voltos/voltos-gui-install	2	Keep the Caiman GTK 3 UI; add compat/orchestrator-freebsd.c (gpart, zpool, bectl, pkg) next to orchestrator-linux.c
-voltos-installer	rewrite	voltos/voltos-installer	2	voltos-install: gpart instead of sgdisk, bectl/loader.efi instead of ZFSBootMenu, efibootmgr(8) from base, pkg instead of pacman
-voltos-keyring	rewrite	voltos/voltos-keyring	1	pkg repositories are signed with a pubkey or fingerprint set, not a GPG keyring
-voltos-live	rewrite	voltos/voltos-live	2	rc.d scripts replace the systemd units; devd/polkit rules; live user created at boot
-voltos-matlab	drop	-	4	MathWorks ships no FreeBSD build; at most Linux compat (linuxulator), untested
-voltos-science	rewrite	voltos/voltos-science	4	math/octave, science/py-scipy, devel/py-jupyterlab, math/R, math/maxima in ports
-voltos-secureboot	rewrite	voltos/voltos-secureboot	5	FreeBSD has no Microsoft-signed boot path; own keys only (sign loader.efi; decided 2026-12-18)
-voltos-server	rewrite	voltos/voltos-server	4	www/apache24, databases/postgresql17-server, mail/dovecot, net/freeradius3 in ports; rc.conf instead of systemctl
-voltos-vivado	drop	-	4	AMD ships no FreeBSD build
-voltos-zfs-snapshots	rewrite	voltos/voltos-zfs-snapshots	2	pkg has no pre-transaction hook like pacman's: use a pkg wrapper or a pkg trigger plus bectl; freebsd-update already creates a BE
+opensun-applefs	rewrite	voltos/opensun-applefs	4	Metapackage over hfsfuse + fsapfsmount; mount helpers and fstab docs
+opensun-branding	rewrite	voltos/opensun-branding	2	os-release comes from /etc/rc.d/os-release on FreeBSD; set the name in loader.conf/motd/issue, logo in loader and greeter
+opensun-chime	overlay	audio/opensun-chime	0	Ported: freebsd/ports/audio/opensun-chime (installs the files in packages/opensun-chime)
+opensun-convert	drop	-	-	One-time conversion of Linux installations made as VoltOS
+opensun-desktop	rewrite	voltos/opensun-desktop	2	MATE 1.28 (x11/mate), lightdm + gtk greeter, CUPS, Avahi; Bluetooth is hcsecd/bluetooth-config, no BlueZ/Blueman
+opensun-doas	port	security/doas	2	doas in ports; keep the sudo shim and doas.conf
+opensun-engineering	rewrite	voltos/opensun-engineering	4	cad/iverilog, cad/verilator, cad/yosys, cad/gtkwave, cad/ngspice_rework, devel/openocd, devel/arm-none-eabi-gcc in ports; lc3tools from the overlay
+opensun-gnome2	rewrite	voltos/opensun-gnome2	3	Session file, defaults and MIME lists carry over; NetworkManager applet has no FreeBSD equivalent (net-mgmt/networkmgr)
+opensun-gui-install	rewrite	voltos/opensun-gui-install	2	Keep the Caiman GTK 3 UI; add compat/orchestrator-freebsd.c (gpart, zpool, bectl, pkg) next to orchestrator-linux.c
+opensun-installer	rewrite	voltos/opensun-installer	2	voltos-install: gpart instead of sgdisk, bectl/loader.efi instead of ZFSBootMenu, efibootmgr(8) from base, pkg instead of pacman
+opensun-keyring	rewrite	voltos/opensun-keyring	1	pkg repositories are signed with a pubkey or fingerprint set, not a GPG keyring
+opensun-live	rewrite	voltos/opensun-live	2	rc.d scripts replace the systemd units; devd/polkit rules; live user created at boot
+opensun-matlab	drop	-	4	MathWorks ships no FreeBSD build; at most Linux compat (linuxulator), untested
+opensun-science	rewrite	voltos/opensun-science	4	math/octave, science/py-scipy, devel/py-jupyterlab, math/R, math/maxima in ports
+opensun-secureboot	rewrite	voltos/opensun-secureboot	5	FreeBSD has no Microsoft-signed boot path; own keys only (sign loader.efi; decided 2026-12-18)
+opensun-server	rewrite	voltos/opensun-server	4	www/apache24, databases/postgresql17-server, mail/dovecot, net/freeradius3 in ports; rc.conf instead of systemctl
+opensun-vivado	drop	-	4	AMD ships no FreeBSD build
+opensun-zfs-snapshots	rewrite	voltos/opensun-zfs-snapshots	2	pkg has no pre-transaction hook like pacman's: use a pkg wrapper or a pkg trigger plus bectl; freebsd-update already creates a BE
 vte-legacy	port	x11-toolkits/vte	3	vte 0.28.2 in ports
 xnulinux-dkms	drop	-	-	Linux kernel module from the 1.0 xnulinux experiment; no FreeBSD counterpart planned
 zfs-dkms	base	OpenZFS (base system)	1	ZFS is in the FreeBSD kernel: the zfs-dkms/linux-lts mismatch goes away
@@ -103,4 +104,5 @@ zfs-utils	base	OpenZFS (base system)	1	zpool/zfs are in base; filesystems/openzf
 zfsbootmenu	drop	-	1	FreeBSD's loader.efi boots ZFS and lists boot environments itself
 zfsbootmenu-efi	drop	-	1	Same as zfsbootmenu
 hfsplus-journal-dkms	drop	-	4	Linux kernel module (journaling hfsplus); not applicable on FreeBSD
-voltos-xnulinux	drop	-	-	sets up a Linux host for the 1.0 xnulinux experiment; no FreeBSD counterpart planned
+opensun-xnulinux	drop	-	-	sets up a Linux host for the 1.0 xnulinux experiment; no FreeBSD counterpart planned
+voltos-transition	drop	-	-	Empty pacman packages under the old voltos-* names

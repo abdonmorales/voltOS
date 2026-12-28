@@ -1,0 +1,31 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# Finishes the conversion of an installation made as VoltOS to OpenSun OS,
+# once.  Only such installations get it (packages/voltos-transition), and it
+# removes itself when it is done.  See opensun-convert.
+
+pkgname=opensun-convert
+pkgver=1.0
+pkgrel=1
+pkgdesc="One-time conversion of a VoltOS installation to OpenSun OS"
+arch=('any')
+url="https://github.com/abdonmorales/voltOS"
+license=('MIT')
+depends=('bash' 'coreutils' 'e2fsprogs' 'gawk' 'pacman' 'sed' 'systemd' 'util-linux')
+source=('opensun-convert' 'opensun-convert.service' 'opensun-convert-boot.service'
+        'opensun-convert.hook')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+    install -Dm755 opensun-convert "$pkgdir/usr/lib/opensun/opensun-convert"
+    # Started at every boot until it is done; as the links are the package's
+    # own, they go with the package.
+    local unit=$pkgdir/usr/lib/systemd/system
+    install -Dm644 opensun-convert.service opensun-convert-boot.service -t "$unit"
+    install -d "$unit"/{multi-user,graphical}.target.wants
+    ln -s ../opensun-convert.service "$unit/multi-user.target.wants/"
+    ln -s ../opensun-convert-boot.service "$unit/graphical.target.wants/"
+    # Last: after every other hook of the update.
+    install -Dm644 opensun-convert.hook \
+        "$pkgdir/usr/share/libalpm/hooks/zz-opensun-convert.hook"
+}

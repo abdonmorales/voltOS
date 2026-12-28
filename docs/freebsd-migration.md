@@ -22,9 +22,9 @@ The parts that are Linux-specific are underneath.
 | `linux-lts`, `linux-lts-aarch64` | The FreeBSD kernel (GENERIC) for amd64 and arm64, from base | None |
 | `zfs-dkms`, `zfs-utils`, the `zfs-dkms`/`linux-lts` release gate | OpenZFS is in the base system (OpenZFS 2.4.x in FreeBSD 15.1 and later). The kernel/module mismatch that needed the gate cannot happen | Removes work |
 | ZFSBootMenu (`zfsbootmenu`, `zfsbootmenu-efi`) | FreeBSD's `loader.efi` boots ZFS directly and has a boot-environment menu; `bectl` manages boot environments | Removes work |
-| pacman snapshot hook (`voltos-zfs-snapshots`) | `freebsd-update` already makes a boot environment before it upgrades. `pkg` has no pre-transaction hook like pacman's, so VoltOS needs a small `pkg` wrapper (or a pkg trigger) that runs `bectl create` first | Small |
+| pacman snapshot hook (`opensun-zfs-snapshots`) | `freebsd-update` already makes a boot environment before it upgrades. `pkg` has no pre-transaction hook like pacman's, so VoltOS needs a small `pkg` wrapper (or a pkg trigger) that runs `bectl create` first | Small |
 | pacman, PKGBUILDs, `[voltos]` repository | pkg and ports: VoltOS keeps a **ports overlay** (`freebsd/ports/`), built with poudriere into a signed pkg repository. The base system comes from FreeBSD's own pkgbase packages | Medium |
-| `voltos-keyring` (GPG keyring for pacman) | A pkg repository signing key (`pkg repo` with a key, a fingerprint file on installed systems) | Small |
+| `opensun-keyring` (GPG keyring for pacman) | A pkg repository signing key (`pkg repo` with a key, a fingerprint file on installed systems) | Small |
 | mkarchiso (`archiso/`) | `poudriere image` or FreeBSD's release tooling (`release/release.sh`, `mkisoimages.sh`) for the live ISO; the live system needs a memory-backed root (as NomadBSD and GhostBSD do) | Large |
 | systemd units (20 in `packages/`), `sysusers`, `tmpfiles`, `systemctl` in the installers | rc.d scripts and `rc.conf` (`sysrc`), `pw` for users, `newsyslog` | Medium |
 | logind (VoltOS patches GNOME 2's session, screensaver and power manager to use it) | ConsoleKit2 and seatd. GNOME 2 was written for ConsoleKit, so these patches mostly go away | Small |
@@ -33,8 +33,8 @@ The parts that are Linux-specific are underneath.
 | MATE, LightDM, CUPS, Avahi, doas | All in ports (MATE 1.28, `x11/lightdm`, `print/cups`, `net/avahi-app`, `security/doas`) | Small |
 | GNOME 2.32 stack (about 40 packages) | About a third are still in ports at the 2.x version (GTK 2.24, gconf2, libglade2, libgnomecanvas, libwnck 2.30, vte 0.28). The rest are either at GNOME 40+ in ports or were removed (libgnome, libgnomeui, libbonobo, ORBit2, gnome-vfs): VoltOS carries them in its overlay | Large |
 | The installers (`voltos-install`, the text installer, the OpenSolaris gui-install) | Keep the gui-install user interface; add `compat/orchestrator-freebsd.c` beside `orchestrator-linux.c`. `voltos-install` moves from `sgdisk`, `efibootmgr`, `arch-chroot`, `pacman`, `mkinitcpio` to `gpart`, `efibootmgr(8)`, `chroot`, `pkg`, and no initramfs | Large |
-| Secure Boot (`voltos-secureboot`, shim, MOK) | **Not available the same way.** FreeBSD has no Microsoft-signed shim or loader. Machine-owner keys still work: VoltOS can sign `loader.efi` and the kernel with its own key, but a stock PC with Microsoft's keys only will not boot VoltOS with Secure Boot on | Decided: own keys only |
-| MATLAB, Vivado (`voltos-matlab`, `voltos-vivado`) | No FreeBSD builds from MathWorks or AMD. Linux binary compatibility (the Linuxulator) might run MATLAB; Vivado is unlikely. Dropped from the FreeBSD tool sets | Dropped |
+| Secure Boot (`opensun-secureboot`, shim, MOK) | **Not available the same way.** FreeBSD has no Microsoft-signed shim or loader. Machine-owner keys still work: VoltOS can sign `loader.efi` and the kernel with its own key, but a stock PC with Microsoft's keys only will not boot VoltOS with Secure Boot on | Decided: own keys only |
+| MATLAB, Vivado (`opensun-matlab`, `opensun-vivado`) | No FreeBSD builds from MathWorks or AMD. Linux binary compatibility (the Linuxulator) might run MATLAB; Vivado is unlikely. Dropped from the FreeBSD tool sets | Dropped |
 | Apple disks (`hfsprogs`, `apfsprogs`, `linux-apfs-rw-dkms`) | Read-only: `fusefs-hfsfuse`, `libfsapfs` (`fsapfsmount`). No HFS+ or APFS writer on FreeBSD | Reduced |
 | Science and engineering tools | Octave, SciPy, JupyterLab, R, Maxima, Icarus Verilog, Verilator, Yosys, GTKWave, ngspice, OpenOCD, the Arm toolchain are all in ports. LC3Tools needs an overlay port | Small |
 | Server services | Apache 2.4, PostgreSQL, Dovecot, FreeRADIUS are in ports. Apple's ChatServer (jabberd2) and `mod_bw` need overlay ports | Medium |
@@ -79,12 +79,12 @@ Arch release line is never blocked. A phase is done when its rows in
 
 | Phase | Done by | What |
 | --- | --- | --- |
-| 0 | December 2026 | Groundwork (this change): the package map, the overlay layout, the CI workflow, the first port (`audio/voltos-chime`, which installs the same chime the Arch package does) |
-| 1 | mid-January 2027 | Build and repository: poudriere builds the overlay for amd64 and arm64 into a signed pkg repository, published the way the `[voltos]` repository is today. The pkg signing key replaces `voltos-keyring`. Base system from pkgbase |
+| 0 | December 2026 | Groundwork (this change): the package map, the overlay layout, the CI workflow, the first port (`audio/opensun-chime`, which installs the same chime the Arch package does) |
+| 1 | mid-January 2027 | Build and repository: poudriere builds the overlay for amd64 and arm64 into a signed pkg repository, published the way the `[voltos]` repository is today. The pkg signing key replaces `opensun-keyring`. Base system from pkgbase |
 | 2 | late February 2027 | A bootable VoltOS on FreeBSD: branding, Nimbus themes, MATE with VoltOS's defaults, doas, the boot-environment snapshot wrapper, the live ISO, `voltos-install` and the graphical installer. QEMU smoke tests as on Arch: boot the live desktop, install to ZFS, boot the installed system, roll back a boot environment |
 | 4 | mid-March 2027 | The rest that 2.0 carries: science and engineering tool sets, server services, Apple disks (read-only), OpenOffice. ChatServer (jabberd2, not in ports) and OpenOffice on arm64 are the riskiest and move to 2.x if they are not ready |
 | 5 | release candidate late March, 2.0 by April 2027 | Secure Boot with own keys, a hardware pass on real machines, release notes, and the move for existing users |
-| 3 | after 2.0 (a 2.x update) | GNOME 2.32: the GNOME 2 stack in the overlay, without the logind patches (ConsoleKit2), and `voltos-gnome2` |
+| 3 | after 2.0 (a 2.x update) | GNOME 2.32: the GNOME 2 stack in the overlay, without the logind patches (ConsoleKit2), and `opensun-gnome2` |
 
 Phase numbers are kept as they are in `package-map.tsv`; phase 3 now comes
 last.
@@ -101,7 +101,7 @@ must all be supported by FreeBSD's OpenZFS, and user IDs must match.
 ## Decided
 
 - **Secure Boot on 2.0: own keys only** (Abdon, 2026-12-18).
-  `voltos-secureboot` signs `loader.efi` and the kernel with the machine's
+  `opensun-secureboot` signs `loader.efi` and the kernel with the machine's
   own key, as it signs ZFSBootMenu today, and the installer says plainly that
   Secure Boot needs that key enrolled. VoltOS on FreeBSD does not boot with
   Microsoft's keys alone.
@@ -125,11 +125,11 @@ freebsd/tools/check-package-map.sh
 # Build, lint, package, install and test the overlay ports (FreeBSD, as root,
 # with the ports framework in /usr/ports)
 freebsd/tools/test-ports.sh
-freebsd/tools/test-ports.sh audio/voltos-chime
+freebsd/tools/test-ports.sh audio/opensun-chime
 ```
 
 A new overlay port goes in `freebsd/ports/<category>/<name>`, with an
 optional test in `freebsd/tests/<name>.sh`, and its row in the package map
 moves to phase 0. Where a port can share files with the Arch package (as
-`voltos-chime` does), it installs them from `packages/` rather than keeping a
+`opensun-chime` does), it installs them from `packages/` rather than keeping a
 copy.

@@ -70,6 +70,6 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --prerelease --latest=false \
               --title "OpenOffice for AArch64 (build)" \
-              --notes "Apache OpenOffice built for AArch64 by .github/workflows/openoffice-aarch64.yml, for the ISO workflow to publish in the [voltos] repository. Not meant to be downloaded by hand."
+              --notes "Apache OpenOffice built for AArch64 by .github/workflows/openoffice-aarch64.yml, for the ISO workflow to publish in the [opensun] repository. Not meant to be downloaded by hand."
           fi
           gh release upload "$tag" --clobber out/repo-aarch64/openoffice-*.pkg.tar.zst

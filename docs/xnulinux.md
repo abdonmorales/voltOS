@@ -38,19 +38,19 @@ Licensing mirrors what VoltOS already does with `zfs-dkms`: ship sources, build 
 Two opt-in AArch64 packages in the `[voltos]` repository. Neither is on the ISO.
 
 - **`xnulinux-dkms`**: `fki.ko` and `xnu.ko` as one DKMS tree pinned to an upstream commit.
-- **`voltos-xnulinux`**: host preparation.
+- **`opensun-xnulinux`**: host preparation.
 
 ```
-doas pacman -S voltos-xnulinux
-doas voltos-xnulinux check      # is this machine suitable, and what gets reserved
-doas voltos-xnulinux enable
-doas voltos-xnulinux next && doas reboot
+doas pacman -S opensun-xnulinux
+doas opensun-xnulinux check      # is this machine suitable, and what gets reserved
+doas opensun-xnulinux enable
+doas opensun-xnulinux next && doas reboot
 ```
 
 `enable` adds a firmware boot entry, **VoltOS (xnulinux)**, last in the boot order. It starts a second ZFSBootMenu image
 whose boot hook adds the memory reservation to the chosen boot environment's kernel command line. Boot environments and
 rollback work as usual, and the normal entry is unchanged. `fki.ko` is loaded only in such a boot
-(`voltos-xnulinux-fki.service`). `voltos-xnulinux disable` removes all of it.
+(`voltos-xnulinux-fki.service`). `opensun-xnulinux disable` removes all of it.
 
 The reservation is 8156 MiB at the top of the largest RAM range, 1 GiB below its end, computed from `/proc/iomem`. For a
 16 GB VM it gives upstream's own values (`mem=7168M`, `carve_base=0x200000000`). The values are fixed at `enable`; run
@@ -80,7 +80,7 @@ so it stays a manual check.
 The work can't be tested on hardware from the build environment, so 1.0 ships xnulinux as an experimental, opt-in package:
 
 1. By Dec 22: `xnulinux-dkms` merged (reviewed; an AArch64 CI build step added).
-2. By Dec 27: `voltos-xnulinux` (host setup and the separate boot entry) and the CI build.
+2. By Dec 27: `opensun-xnulinux` (host setup and the separate boot entry) and the CI build.
 3. Dec 28-30: boot check in an AArch64 VM on the maintainer's Mac mini (`docs/xnulinux-mac-test.md`); until it runs, the release says "boot untested".
 4. Dec 31: release notes mark it experimental. Anything unfinished moves to 1.1 and does not delay 1.0.
 

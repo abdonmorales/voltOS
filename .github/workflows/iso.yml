@@ -40,7 +40,7 @@ jobs:
       - name: Install build and test dependencies
         run: tools/install-build-deps.sh
 
-      # Signs the packages and builds voltos-keyring when the repository has
+      # Signs the packages and builds opensun-keyring when the repository has
       # the VOLTOS_REPO_KEY secret (tools/make-repo-key.sh).  Without it the
       # repository is unsigned and nothing is published.
       - name: Build packages (Nimbus, OpenZFS, ZFSBootMenu, VoltOS)
@@ -100,7 +100,7 @@ jobs:
           tools/smoke-qemu.sh live-bios "$iso"
 
       # With a signed repository, the installed system must also fetch and
-      # verify updates from it (the [voltos] repository).
+      # verify updates from it (the [opensun] repository).
       - name: Install to ZFS and boot through ZFSBootMenu
         # Each test reports on its own: also after another one failed.
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
@@ -276,7 +276,7 @@ jobs:
             # xnulinux (experimental): fki.ko and xnu.ko must build against
             # linux-lts with DKMS, and the second ZFSBootMenu image must
             # carry the VoltOS boot hook.  Booting XNU needs real hardware.
-            pacman -U --noconfirm xnulinux-dkms-*.pkg.tar.zst voltos-xnulinux-*.pkg.tar.zst
+            pacman -U --noconfirm xnulinux-dkms-*.pkg.tar.zst opensun-xnulinux-*.pkg.tar.zst
             kver=$(basename "$(dirname "$(grep -lx linux-lts /usr/lib/modules/*/pkgbase)")")
             ver=$(ls -d /usr/src/xnulinux-* | sed s,/usr/src/xnulinux-,,)
             dkms install "xnulinux/$ver" -k "$kver" --force || {
@@ -290,7 +290,7 @@ jobs:
             grep -q voltos.xnulinux_menu /tmp/xnu-cmdline
             rm -rf /tmp/xnu-zbm /tmp/xnu-initrd /tmp/xnu-cmdline
             umount /boot/efi
-            pacman -Rns --noconfirm voltos-xnulinux xnulinux-dkms
+            pacman -Rns --noconfirm opensun-xnulinux xnulinux-dkms
             pacman -Rns --noconfirm zfsbootmenu perl-boolean zfs-dkms zfs-utils \
               linux-lts-headers linux-lts'
 

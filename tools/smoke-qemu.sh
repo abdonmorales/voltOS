@@ -24,7 +24,7 @@
 # Environment: SMOKE_TIMEOUT (seconds per boot, default 900 - QEMU without
 # KVM is slow), SMOKE_SCREENSHOT (save a PNG of the desktop here), KVM=0/1,
 # SMOKE_REPO=<dir> (install: the signed repository the ISO was built from;
-# the installed system must have [voltos] enabled and fetch and verify
+# the installed system must have [opensun] enabled and fetch and verify
 # updates from it, standing in for the published repository),
 # SMOKE_GPU (AArch64 display device: virtio-gpu-pci, the default, or ramfb,
 # a firmware-only framebuffer),
@@ -252,7 +252,7 @@ screenshot()
 
 # serve_repo <repo dir>: serve the repository to the guest at
 # http://10.0.2.2:8089 (QEMU's user network) until stop_repo, standing in
-# for the published [voltos] repository.
+# for the published [opensun] repository.
 serve_repo()
 {
 	python3 -m http.server 8089 --bind 127.0.0.1 --directory "$1" \
@@ -296,13 +296,13 @@ check_extras()
 	local out want=
 	out=$(SMOKE_GUEST_WAIT=300 guest_sh '
 		cd /tmp
-		if pacman -Q voltos-science >/dev/null 2>&1; then
+		if pacman -Q opensun-science >/dev/null 2>&1; then
 			octave-cli --eval "disp(6*7)" 2>/dev/null | grep -qx 42 && echo octave
 			python -c "import numpy, scipy, matplotlib, pandas, sympy, sklearn, jupyterlab" && echo python
 			Rscript -e "cat(6*7)" 2>/dev/null | grep -qx 42 && echo r
 			[ "$(uname -m)" != x86_64 ] || { voltos-matlab-install --help | grep -q mpm && echo matlab-installer; }
 		fi
-		if pacman -Q voltos-engineering >/dev/null 2>&1; then
+		if pacman -Q opensun-engineering >/dev/null 2>&1; then
 			printf ".ORIG x3000\nLEA R0, MSG\nPUTS\nHALT\nMSG .STRINGZ \"LC3 OK\"\n.END\n" >t.asm
 			lc3-assembler t.asm >/dev/null && printf "run\nquit\n" |
 			    timeout 30 lc3-simulator t.obj | grep -q "LC3 OK" && echo lc3
@@ -336,27 +336,27 @@ check_extras()
 	}
 }
 
-# check_doas: administrators use doas, not sudo: voltos-doas installed,
+# check_doas: administrators use doas, not sudo: opensun-doas installed,
 # sudo gone, doas.conf valid, granting wheel but not the live user.
 check_doas()
 {
 	local out
 	out=$(guest_sh '
-		pacman -Q voltos-doas >/dev/null && echo has-voltos-doas
-		# By name: pacman -Q sudo would find voltos-doas, which provides sudo.
+		pacman -Q opensun-doas >/dev/null && echo has-opensun-doas
+		# By name: pacman -Q sudo would find opensun-doas, which provides sudo.
 		pacman -Qq | grep -qx sudo || echo no-sudo
 		doas -C /etc/doas.conf && echo conf-valid
 		grep -qx "permit persist setenv { EDITOR VISUAL } :wheel" /etc/doas.conf && echo wheel-rule
 		grep -q liveuser /etc/doas.conf || echo no-live-rule
 		id -nG volt | grep -qw wheel && echo volt-in-wheel')
 	printf 'smoke-qemu.sh: doas: %s\n' "$(echo $out)"
-	[ "$(echo $out)" = "has-voltos-doas no-sudo conf-valid wheel-rule no-live-rule volt-in-wheel" ] || {
+	[ "$(echo $out)" = "has-opensun-doas no-sudo conf-valid wheel-rule no-live-rule volt-in-wheel" ] || {
 		echo "smoke-qemu.sh: the installed system's doas setup is wrong" >&2
 		exit 1
 	}
 }
 
-# check_updates <repo dir>: the installed system has the [voltos] repository
+# check_updates <repo dir>: the installed system has the [opensun] repository
 # and the VoltOS key, and pacman downloads and verifies the signed database
 # and a package from <repo dir> (served to the guest over QEMU's user
 # network, as the published repository would be).
@@ -369,12 +369,12 @@ check_updates()
 	sleep 2
 	out=$(guest_sh '
 		set -e
-		grep -A3 "^\[voltos\]" /etc/pacman.conf
+		grep -A3 "^\[opensun\]" /etc/pacman.conf
 		pacman-key --list-keys "VoltOS Package Signing Key" >/dev/null
-		printf "[options]\nArchitecture = auto\n[voltos]\nSigLevel = Required DatabaseRequired\nServer = http://10.0.2.2:8089\n" >/tmp/repo-test.conf
+		printf "[options]\nArchitecture = auto\n[opensun]\nSigLevel = Required DatabaseRequired\nServer = http://10.0.2.2:8089\n" >/tmp/repo-test.conf
 		mkdir -p /tmp/repo-test/cache
 		pacman --config /tmp/repo-test.conf --dbpath /tmp/repo-test -Sy >/dev/null
-		f=$(pacman --config /tmp/repo-test.conf --dbpath /tmp/repo-test --cachedir /tmp/repo-test/cache -Sddp voltos-branding)
+		f=$(pacman --config /tmp/repo-test.conf --dbpath /tmp/repo-test --cachedir /tmp/repo-test/cache -Sddp opensun-branding)
 		curl -fsS -o /tmp/repo-test/p "$f"
 		curl -fsS -o /tmp/repo-test/p.sig "$f.sig"
 		pacman-key --verify /tmp/repo-test/p.sig /tmp/repo-test/p 2>&1 | tail -n 1
@@ -382,9 +382,9 @@ check_updates()
 	kill "$http" 2>/dev/null || true
 	printf '%s\n' "$out"
 	case $out in
-	*'[voltos]'*UPDATES_OK*) echo "smoke-qemu.sh: [voltos] updates verify on the installed system" ;;
+	*'[opensun]'*UPDATES_OK*) echo "smoke-qemu.sh: [opensun] updates verify on the installed system" ;;
 	*)
-		echo "smoke-qemu.sh: the installed system cannot verify [voltos] updates" >&2
+		echo "smoke-qemu.sh: the installed system cannot verify [opensun] updates" >&2
 		cat "$tmp/http.log" >&2
 		exit 1
 		;;
@@ -471,13 +471,13 @@ check_gnome2_installed()
 {
 	local out
 	out=$(guest_sh '
-		pacman -Q voltos-gnome2 >/dev/null && echo voltos-gnome2
+		pacman -Q opensun-gnome2 >/dev/null && echo opensun-gnome2
 		pacman -Q gnome-flashback >/dev/null 2>&1 || echo no-flashback
 		grep -qx user-session=gnome2 /etc/lightdm/lightdm.conf.d/60-voltos-desktop.conf && echo default-session')
 	printf 'smoke-qemu.sh: GNOME 2 installation: %s\n' "$(echo $out)"
-	[ "$(echo $out)" = "voltos-gnome2 no-flashback default-session" ] || {
+	[ "$(echo $out)" = "opensun-gnome2 no-flashback default-session" ] || {
 		echo "smoke-qemu.sh: the installer did not install GNOME 2.32 as the desktop" >&2
-		guest_sh 'grep -B2 -A20 "Installing voltos-gnome2" /var/log/voltos-install.log | tail -n 40' >&2
+		guest_sh 'grep -B2 -A20 "Installing opensun-gnome2" /var/log/voltos-install.log | tail -n 40' >&2
 		exit 1
 	}
 }

@@ -1,0 +1,13 @@
+[Unit]
+Description=Convert this VoltOS installation to OpenSun OS (once)
+Wants=network-online.target
+After=local-fs.target network-online.target
+RequiresMountsFor=/var /etc /boot
+
+[Service]
+# Not oneshot: starting up must not wait for it.
+Type=exec
+ExecStart=/usr/lib/opensun/opensun-convert
+# Stopping it in the middle of removing packages would leave pacman's lock.
+KillMode=process
+TimeoutStopSec=5min

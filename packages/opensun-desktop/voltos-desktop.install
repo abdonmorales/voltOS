@@ -1,0 +1,22 @@
+# Printing and Bluetooth (since VoltOS 0.2.0): CUPS starts when a program
+# prints (its socket), Avahi finds network printers, and the Bluetooth
+# service runs when there is an adapter.  Enabled once, on installation and
+# on the update that brings them; switching one off later sticks.
+_enable() {
+	systemctl enable cups.socket avahi-daemon.socket bluetooth.service \
+	    >/dev/null 2>&1 || :
+}
+
+post_install() {
+	# Also the update from this package's old name, voltos-desktop, which is
+	# still in its old version at this point: then only as in post_upgrade.
+	local old
+	old=$(pacman -Q voltos-desktop 2>/dev/null | cut -d' ' -f2)
+	[ -n "$old" ] && [ "$(vercmp "$old" 2026.11-4)" -ge 0 ] && return 0
+	_enable
+}
+
+post_upgrade() {
+	[ "$(vercmp "$2" 2026.11-4)" -lt 0 ] && _enable
+	return 0
+}

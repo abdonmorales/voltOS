@@ -1,0 +1,18 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+
+pkgname=opensun-secureboot
+pkgver=0.1.0
+pkgrel=5
+pkgdesc="Enable UEFI Secure Boot for VoltOS (own keys via sbctl, signed ZFSBootMenu and kernels)"
+arch=('any')
+url="https://github.com/abdonmorales/voltOS"
+license=('MIT')
+# voltos-zbm: zfsbootmenu-efi (x86_64) or zfsbootmenu (AArch64)
+depends=('bash' 'sbctl' 'opensun-zbm')
+source=('voltos-secureboot')
+sha256sums=('SKIP')
+
+package() {
+    install -Dm755 voltos-secureboot "${pkgdir}"/usr/bin/voltos-secureboot
+    ln -s voltos-secureboot "$pkgdir/usr/bin/opensun-secureboot"  # both names work
+}
