@@ -1,0 +1,230 @@
+#!/bin/bash
+#
+# mate-to-opensun: move an installation from before 1.0 from MATE (and GNOME
+# Flashback) to OpenSun, VoltOS's own desktop.  Nothing runs this by itself;
+# the one-time conversion of old installations does, in two steps:
+#
+#   mate-to-opensun download   fetch OpenSun into pacman's cache.  Changes
+#                              nothing else; safe while MATE is running.
+#   mate-to-opensun switch     install OpenSun from the cache (never from the
+#                              network), make it the login session, then
+#                              remove MATE.  Run it at boot, before the
+#                              display manager: not from a MATE session.
+#
+# Exit status: 0 done, or nothing to do; 75 not possible yet, try again later
+# (OpenSun is not downloaded); anything else: failed, see the message and
+# /var/log/mate-to-opensun.log.
+#
+# MATE is removed last, once OpenSun is installed and checked, so stopping
+# anywhere leaves a desktop that works.  Either step can be run again and
+# goes on from the state it finds.  Home directories are left alone, except
+# for the name of the session in ~/.dmrc.  pacman's hook
+# (voltos-zfs-snapshots) snapshots the system before each change.
+#
+set -u
+export LC_ALL=C
+
+DESKTOP_PKG=voltos-gnome2
+STATE=/var/lib/voltos/mate-to-opensun
+LOG=/var/log/mate-to-opensun.log
+OLD_SESSIONS='mate|gnome-flashback-[a-z]+'
+
+# MATE as VoltOS shipped it, and the rest of Arch's mate and mate-extra
+# groups, which need it.  GNOME Flashback goes when OpenSun is installed
+# (they conflict).
+MATE=(atril caja caja-extensions-common caja-image-converter
+      caja-open-terminal caja-sendto caja-share caja-wallpaper caja-xattr-tags
+      engrampa eom libmatekbd libmatemixer libmateweather marco mate-applets
+      mate-backgrounds mate-calc mate-control-center mate-desktop
+      mate-icon-theme mate-media mate-menus mate-netbook
+      mate-notification-daemon mate-panel mate-polkit mate-power-manager
+      mate-screensaver mate-sensors-applet mate-session-manager
+      mate-settings-daemon mate-system-monitor mate-terminal mate-themes
+      mate-user-share mate-utils mozo pluma python-caja gnome-flashback)
+
+say() { echo "mate-to-opensun: $*"; }
+die() { say "$*" >&2; exit 1; }
+
+# By exact name: pacman -Q NAME also finds packages that provide it.
+installed() { pacman -Qq | grep -qxF -- "$1"; }
+
+# run CMD...: its output goes to the log.
+run()
+{
+	echo "+ $*" >>"$LOG"
+	"$@" >>"$LOG" 2>&1
+}
+
+old_packages()
+{
+	pacman -Qq | grep -xF -f <(printf '%s\n' "${MATE[@]}")
+}
+
+# pacman without the network: every download fails at once, so what is not in
+# the cache is an error rather than a wait at boot.
+conf=
+offline_config()
+{
+	conf=$(mktemp) || die "cannot create a temporary file"
+	trap 'rm -f "$conf"' EXIT
+	sed -e '/^[[:space:]]*XferCommand/d' \
+	    -e '/^\[options\]/a XferCommand = /usr/bin/false' /etc/pacman.conf >"$conf"
+}
+
+# clear_interrupted: clean up after a pacman that a power cut stopped.  No
+# pacman runs this early at boot, so its lock is stale; and a package it was
+# writing has an entry without a description, which pacman takes for an
+# installed package.
+clear_interrupted()
+{
+	local d
+	[ -e /var/lib/pacman/db.lck ] || return 0
+	pgrep -x 'pacman|packagekitd' >/dev/null && exit 75
+	for d in /var/lib/pacman/local/*/; do
+		[ -s "${d}desc" ] && continue
+		say "dropping pacman's unfinished entry $(basename "$d")" >&2
+		rm -rf -- "$d"
+	done
+	rm -f /var/lib/pacman/db.lck
+}
+
+# OpenSun is installed and can start.
+opensun_works()
+{
+	local p
+	installed "$DESKTOP_PKG" || return 1
+	[ -e /usr/share/xsessions/gnome2.desktop ] || return 1
+	for p in gnome-session metacity gnome-panel nautilus; do
+		p=$(command -v "$p") || return 1
+		! ldd "$p" 2>/dev/null | grep -q 'not found' || return 1
+	done
+}
+
+# The packages of MATE that nothing else installed needs.
+removable()
+{
+	local -A gone=()
+	local p r changed=1
+	for p in $(old_packages); do gone[$p]=1; done
+	while [ "$changed" = 1 ]; do
+		changed=0
+		for p in "${!gone[@]}"; do
+			for r in $(pacman -Qi "$p" | awk '
+			    /^Required By/ { on = 1; sub(/^[^:]*:/, "") }
+			    /^[A-Z][^:]*:/ { on = 0 }
+			    on && $0 !~ /^ *None$/ { print }'); do
+				[ -n "${gone[$r]:-}" ] && continue
+				say "keeping $p: $r needs it" >&2
+				unset "gone[$p]"
+				changed=1
+				break
+			done
+		done
+	done
+	[ "${#gone[@]}" -eq 0 ] || printf '%s\n' "${!gone[@]}"
+}
+
+# Sessions saved as MATE or Flashback become OpenSun; other choices stay.
+switch_sessions()
+{
+	local f user uid home
+	for f in /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/*.conf; do
+		[ -f "$f" ] || continue
+		sed -i -E "s/^([[:space:]]*(user|autologin)-session[[:space:]]*=[[:space:]]*)($OLD_SESSIONS)[[:space:]]*\$/\\1gnome2/" "$f" || return 1
+	done
+	for f in /var/lib/AccountsService/users/* /var/cache/lightdm/dmrc/*.dmrc; do
+		[ -f "$f" ] || continue
+		sed -i -E "s/^((X)?Session=)($OLD_SESSIONS)\$/\\1gnome2/" "$f" || return 1
+	done
+	# As the user: root does not follow links in a home directory.
+	while IFS=: read -r user _ uid _ _ home _; do
+		[ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
+		run runuser -u "$user" -- sh -c '
+			[ -f "$1/.dmrc" ] && [ -w "$1/.dmrc" ] || exit 0
+			sed -i -E "s/^(Session=)($2)\$/\1gnome2/" "$1/.dmrc"' \
+		    sh "$home" "$OLD_SESSIONS" ||
+		    say "could not update $home/.dmrc; $user picks OpenSun at the login screen" >&2
+	done < <(getent passwd)
+}
+
+do_download()
+{
+	run pacman -Sw --noconfirm --ask=4 "$DESKTOP_PKG" || {
+		say "could not download $DESKTOP_PKG; see $LOG" >&2
+		exit 75
+	}
+	say "OpenSun is downloaded"
+}
+
+do_switch()
+{
+	local pkgs overwrite=()
+	clear_interrupted
+	if ! opensun_works || [ -e "$STATE/installing" ]; then
+		offline_config
+		run pacman --config "$conf" -Sw --noconfirm --ask=4 "$DESKTOP_PKG" || {
+			say "OpenSun is not downloaded yet"
+			exit 75
+		}
+		# A run cut short leaves files pacman does not know of yet.
+		[ ! -e "$STATE/installing" ] || overwrite=(--overwrite '*')
+		mkdir -p "$STATE" || die "cannot write $STATE"
+		[ -e "$STATE/orphans" ] || pacman -Qdtq | sort >"$STATE/orphans"
+		: >"$STATE/installing" || die "cannot write $STATE"
+		sync
+		say "installing OpenSun"
+		# --ask=4: yes to removing what it conflicts with (GNOME Flashback).
+		run pacman --config "$conf" -S --noconfirm --ask=4 "${overwrite[@]}" "$DESKTOP_PKG" || {
+			# Without its lock, pacman gave up in good order (it was not
+			# killed) and left no files behind to overwrite next time.
+			[ -e /var/lib/pacman/db.lck ] || rm -f "$STATE/installing"
+			die "could not install OpenSun; MATE is unchanged.  See $LOG"
+		}
+		opensun_works || die "OpenSun is installed but incomplete; MATE stays.  See $LOG"
+		sync
+		rm -f "$STATE/installing"
+	fi
+
+	switch_sessions || die "could not change the login session; MATE stays"
+	sync
+
+	mapfile -t pkgs < <(removable)
+	if [ "${#pkgs[@]}" -gt 0 ]; then
+		say "removing MATE (${#pkgs[@]} packages)"
+		# -s: and what only they needed.  Changed files in /etc stay, as
+		# .pacsave.
+		run pacman -Rs --noconfirm "${pkgs[@]}" ||
+		    die "OpenSun is in place, but MATE could not be removed.  See $LOG"
+		opensun_works || die "OpenSun is incomplete after removing MATE.  See $LOG"
+	fi
+	# What only the replaced GNOME 3 packages needed: the packages that are
+	# orphans now and were not before.
+	if [ -e "$STATE/orphans" ]; then
+		mapfile -t pkgs < <(pacman -Qdtq | sort | comm -13 "$STATE/orphans" -)
+		[ "${#pkgs[@]}" -eq 0 ] || run pacman -Rs --noconfirm "${pkgs[@]}" ||
+		    say "some packages nothing needs any more are left; see $LOG" >&2
+	fi
+	rm -rf "$STATE"
+	say "this installation now uses OpenSun"
+}
+
+[ "$(id -u)" -eq 0 ] || die "must be run as root"
+case ${1:-} in
+download|switch) ;;
+*) echo "usage: mate-to-opensun download|switch" >&2; exit 2 ;;
+esac
+
+if [ -z "$(old_packages)" ] && [ ! -e "$STATE/installing" ]; then
+	say "no MATE here; nothing to do"
+	exit 0
+fi
+# GNOME itself needs the packages OpenSun replaces.  Its user has a desktop.
+if installed gnome-shell; then
+	say "GNOME is installed, which OpenSun cannot be installed beside; leaving the desktops as they are"
+	exit 0
+fi
+if [ "$1" = switch ] && pgrep -x 'mate-session|gnome-flashback' >/dev/null; then
+	say "a MATE or Flashback session is running; not now"
+	exit 75
+fi
+"do_$1"

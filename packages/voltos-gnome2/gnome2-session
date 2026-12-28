@@ -9,7 +9,8 @@
 #       (gnome2-mimeapps.list) and menu entries hidden in GNOME 2: MATE's
 #       counterparts of GNOME 2's applications
 #   /etc/xdg/voltos-gnome2/autostart        autostart entries changed for
-#       GNOME 2 (NetworkManager's applet)
+#       GNOME 2 (NetworkManager's applet) or started only in it
+#       (notifications, the password dialog for administrator rights)
 #
 # "GNOME" in XDG_CURRENT_DESKTOP is what GNOME 2's own entries ask for
 # (OnlyShowIn=GNOME); "GNOME2" first selects this session's defaults.

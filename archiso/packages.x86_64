@@ -29,44 +29,13 @@ dkms
 zfs-dkms
 zfs-utils
 
-# --- MATE desktop (GNOME 2 lineage, as on OpenIndiana) ---
+# --- OpenSun desktop (GNOME 2.32, built by VoltOS) ---
+voltos-gnome2
 lightdm
 lightdm-gtk-greeter
 xorg-server
 xf86-input-libinput
-caja
-caja-open-terminal
-marco
-mate-backgrounds
-mate-control-center
-mate-desktop
-mate-icon-theme
-mate-menus
-mate-notification-daemon
-mate-panel
-mate-polkit
-mate-session-manager
-mate-settings-daemon
-mate-themes
-mate-applets
-mate-calc
-mate-media
-mate-power-manager
-mate-screensaver
-mate-system-monitor
-mate-terminal
-mate-utils
-mozo
-atril
-engrampa
-eom
-pluma
 network-manager-applet
-
-# --- GNOME Flashback (Metacity): fallback session in the greeter ---
-gnome-flashback
-gnome-panel
-metacity
 
 # --- Desktop components ---
 gvfs-mtp

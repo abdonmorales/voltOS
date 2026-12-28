@@ -704,8 +704,6 @@ om_perform_install(nvlist_t *uchoices, om_callback_t inst_cb)
 		ok &= put(conf, "KEYMAP", keymap);
 		g_free(keymap);
 	}
-	if (nvlist_lookup_string(uchoices, OM_ATTR_DESKTOP, &s) == 0)
-		ok &= put(conf, "DESKTOP", s);
 	{
 		boolean_t b = B_FALSE;
 

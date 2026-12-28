@@ -26,8 +26,19 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
 - **The GNOME 2.32 desktop is now called OpenSun**, "based on GNOME 2.32",
   in the login screen and both installers, with its own logo in place of the
   GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
-  is not an official GNOME release. Package names, the `gnome2` session and
-  `DESKTOP=gnome2` are unchanged.
+  is not an official GNOME release. Package names and the `gnome2` session
+  are unchanged.
+- **OpenSun replaces MATE.** The live medium starts OpenSun, and both
+  installers install it, without a download. MATE and GNOME Flashback are
+  off the ISO and are no longer supported; `voltos-install` refuses
+  `DESKTOP=mate`. Updating leaves the desktop of an existing installation as
+  it is; `/usr/lib/voltos/mate-to-opensun` moves it to OpenSun: it
+  installs OpenSun, makes it the login session and then removes MATE.
+  Home directories are left alone, but MATE's panel layout and settings do
+  not carry over.
+- **OpenSun no longer leans on MATE.** It shows notifications, asks for
+  a password when a program needs administrator rights, and opens ZIP files
+  without MATE's packages installed.
 - **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
@@ -49,6 +60,11 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
 - xnulinux has not been booted on VoltOS.
+- OpenSun does not scale itself for high-resolution (HiDPI) screens: make
+  its text larger in System > Preferences > Appearance > Fonts > Details
+  (Resolution). Its Mouse preferences have no tap-to-click for touchpads
+  (they predate libinput), and it has no menu editor and no dialog for
+  changing your own password (use `passwd`).
 
 ### Fixes to the installed system
 
@@ -59,8 +75,9 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   scrub their pool monthly. The update to 1.0 turns both on for existing
   installations.
 - The startup chime can no longer wait for ever on a stalled sound server.
-- The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are
-  included (`gtk-engine-murrine`, `gtk-engines`).
+- The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are in
+  the repository (`gtk-engine-murrine`, `gtk-engines`), for installations
+  that still have MATE.
 
 ## 0.4.0
 

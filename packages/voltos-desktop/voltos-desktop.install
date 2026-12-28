@@ -18,6 +18,19 @@ _enable_timesync() {
 	systemctl enable systemd-timesyncd.service >/dev/null 2>&1 || :
 }
 
+# LightDM's default session is OpenSun since 2026.11-7.  An installation that
+# still has MATE keeps starting it, unless a default was already chosen;
+# /usr/lib/voltos/mate-to-opensun is what moves it to OpenSun.
+_keep_mate() {
+	[ -e usr/share/xsessions/mate.desktop ] || return 0
+	grep -rqs '^[[:space:]]*user-session=' etc/lightdm/lightdm.conf \
+	    etc/lightdm/lightdm.conf.d && return 0
+	mkdir -p etc/lightdm/lightdm.conf.d
+	printf '# Written by voltos-desktop: this installation has MATE\n[Seat:*]\nuser-session=mate\n' \
+	    >etc/lightdm/lightdm.conf.d/60-voltos-desktop.conf
+	echo "voltos-desktop: MATE is deprecated; OpenSun (voltos-gnome2) replaces it."
+}
+
 post_install() {
 	_enable
 	_enable_timesync
@@ -29,6 +42,9 @@ post_upgrade() {
 	fi
 	if [ "$(vercmp "$2" 2026.11-6)" -lt 0 ]; then
 		_enable_timesync
+	fi
+	if [ "$(vercmp "$2" 2026.11-7)" -lt 0 ]; then
+		_keep_mate
 	fi
 	return 0
 }

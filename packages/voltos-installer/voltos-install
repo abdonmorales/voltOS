@@ -41,11 +41,10 @@
 #
 # The installed system is a copy of the live system's root image, so
 # installation works offline and installs exactly what was tested on the ISO.
-# What does not fit on the ISO - the GNOME 2.32 desktop and the scientific
-# and engineering tools - is optional and installed afterwards from the
-# [voltos] repository and Arch's mirrors (an Internet connection); if that
-# fails, the installation still completes, with MATE, and says what to
-# install later.
+# What does not fit on the ISO - the scientific and engineering tools - is
+# optional and installed afterwards from the [voltos] repository and Arch's
+# mirrors (an Internet connection); if that fails, the installation still
+# completes and says what to install later.
 #
 # Usage:
 #   voltos-install                    interactive (dialog)
@@ -55,7 +54,8 @@
 #                                     FILESYSTEM (zfs, the default, or
 #                                     hfsplus: experimental)
 #                                     CMDLINE (kernel command line)
-#                                     DESKTOP (mate, the default, or gnome2)
+#                                     DESKTOP (gnome2: OpenSun, the only
+#                                     desktop since 1.0; may be left out)
 #                                     SCIENCE ENGINEERING (yes/no: the
 #                                     voltos-science / voltos-engineering
 #                                     tools)  VOLTOS_SERVER (URL of a
@@ -89,7 +89,7 @@ FILESYSTEM=zfs
 [ ! -r "$DEFAULT_FS_FILE" ] || FILESYSTEM=$(head -n 1 "$DEFAULT_FS_FILE")
 REBOOT="no"
 CMDLINE="rw quiet loglevel=3"
-DESKTOP=mate
+DESKTOP=gnome2
 SCIENCE=no
 ENGINEERING=no
 VOLTOS_SERVER=""
@@ -165,7 +165,11 @@ read_config()
 		esac
 	done <"$1"
 	case "$FILESYSTEM" in zfs|hfsplus) ;; *) die "FILESYSTEM must be zfs or hfsplus" ;; esac
-	case "$DESKTOP" in mate|gnome2) ;; *) die "DESKTOP must be mate or gnome2" ;; esac
+	case "$DESKTOP" in
+	gnome2) ;;
+	mate) die "DESKTOP=mate: MATE is no longer installed; leave DESKTOP out for OpenSun" ;;
+	*) die "DESKTOP must be gnome2 (OpenSun)" ;;
+	esac
 	case "$SCIENCE" in yes|no) ;; *) die "SCIENCE must be yes or no" ;; esac
 	case "$ENGINEERING" in yes|no) ;; *) die "ENGINEERING must be yes or no" ;; esac
 }
@@ -254,12 +258,6 @@ Continue?" 10 70 || die "installation cancelled"
 	ask KEYMAP "Keyboard" "Console keyboard layout (e.g. us, de, fr):" \
 	    "$KEYMAP"
 
-	DESKTOP=$(dialog --stdout --title "Desktop" --radiolist \
-"Choose the desktop.  OpenSun (based on GNOME 2.32) is downloaded
-during installation (Internet connection needed); MATE is on this
-medium." 12 70 2 \
-	    mate "MATE (recommended)" on \
-	    gnome2 "OpenSun (based on GNOME 2.32)" off) || die "installation cancelled"
 	local extras
 	extras=$(dialog --stdout --title "Additional software" --separate-output \
 	    --checklist \
@@ -272,8 +270,7 @@ medium." 12 70 2 \
 
 	local where="Pool:      $POOL, boot environment $POOL/ROOT/voltos"
 	[ "$FILESYSTEM" = zfs ] || where="Root:      HFS+ (experimental)"
-	local software=MATE
-	[ "$DESKTOP" = mate ] || software=OpenSun
+	local software=OpenSun
 	[ "$SCIENCE" = no ] || software="$software, science tools"
 	[ "$ENGINEERING" = no ] || software="$software, engineering tools"
 	dialog --title "Ready to install" --yesno \
@@ -835,7 +832,7 @@ try_pacman()
 	local attempt delay
 	for attempt in $(seq 1 "$ATTEMPTS"); do
 		log "+ pacman -Syu $* (attempt $attempt of $ATTEMPTS)"
-		# --ask=4: yes to removing what GNOME 2 replaces (GNOME Flashback).
+		# --ask=4: yes to replacing packages that conflict.
 		if arch-chroot "$TARGET" pacman -Syu --noconfirm --ask=4 "$@" \
 		    >>"$LOG" 2>&1; then
 			return 0
@@ -852,17 +849,16 @@ try_pacman()
 	return 1
 }
 
-# install_software: the optional software chosen (DESKTOP=gnome2, SCIENCE,
+# install_software: the optional software chosen (SCIENCE,
 # ENGINEERING), from the [voltos] repository (VOLTOS_SERVER: another server
 # for it, for this step only) and Arch's mirrors.  pacman -Syu, as Arch
 # requires: the packages may need newer libraries than the medium's.  If
-# that fails (after retries), the system stays as copied from the medium
-# (MATE), MISSING names what is not installed, and the installed system's
+# that fails (after retries), the system stays as copied from the medium,
+# MISSING names what is not installed, and the installed system's
 # /var/lib/voltos/pending-software lists it for voltos-finish-install.
 install_software()
 {
 	local pkgs=() conf=$TARGET/etc/pacman.conf
-	[ "$DESKTOP" = mate ] || pkgs+=(voltos-gnome2)
 	[ "$SCIENCE" = no ] || pkgs+=(voltos-science)
 	[ "$ENGINEERING" = no ] || pkgs+=(voltos-engineering)
 	[ "${#pkgs[@]}" -gt 0 ] || return 0
@@ -898,30 +894,18 @@ install_software()
 	if [ "${#failed[@]}" -gt 0 ]; then
 		MISSING="${failed[*]}"
 		log "Could not install ${failed[*]}: $FAIL_REASON"
-		case " ${failed[*]} " in
-		*" voltos-gnome2 "*) log "The installed system has MATE" ;;
-		esac
 		# Recorded for voltos-finish-install, run on the installed system.
 		install -d "$TARGET/var/lib/voltos"
 		{
 			echo "# Written by voltos-install; voltos-finish-install installs these."
 			echo "PACKAGES=\"${failed[*]}\""
-			echo "DESKTOP=$DESKTOP"
 		} >"$TARGET/var/lib/voltos/pending-software"
 		[ "${#installed[@]}" -gt 0 ] || return 0
 	fi
 	if [ "${#installed[@]}" -eq 0 ]; then
 		return 0
 	fi
-	pkgs=("${installed[@]}")
-	if [[ " ${pkgs[*]} " == *" voltos-gnome2 "* ]]; then
-		# LightDM starts GNOME 2.32 for users who have not chosen a
-		# session in the greeter.
-		install -d "$TARGET/etc/lightdm/lightdm.conf.d"
-		printf '# Written by voltos-install (DESKTOP=gnome2)\n[Seat:*]\nuser-session=gnome2\n' \
-		    >"$TARGET/etc/lightdm/lightdm.conf.d/60-voltos-desktop.conf"
-	fi
-	log "Installed ${pkgs[*]}"
+	log "Installed ${installed[*]}"
 }
 
 # Processes that use the installed system: their root is in $TARGET or,
