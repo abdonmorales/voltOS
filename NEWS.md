@@ -15,7 +15,7 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
 - **Disks looks like the rest of the desktop.** It has the window manager's
   title bar and a toolbar instead of the GNOME 3 header bars
   (`gnome-disk-utility`, VoltOS's build of 46.1).
-- **Help > Contents works in the GNOME 2.32 desktop.** It answered "Operation
+- **Help > Contents works in the OpenSun desktop.** It answered "Operation
   not supported": the manuals were not built and nothing could show them. The
   original manuals are back, with their translations, in a GTK 2 help window
   of our own (`gnome-help2`). System > Help opens it too.
@@ -35,6 +35,11 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
   `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+- **The GNOME 2.32 desktop is now called OpenSun**, "based on GNOME 2.32",
+  in the login screen and both installers, with its own logo in place of the
+  GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
+  is not an official GNOME release. Package names, the `gnome2` session and
+  `DESKTOP=gnome2` are unchanged.
 - **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel

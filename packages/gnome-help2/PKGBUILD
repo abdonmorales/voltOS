@@ -13,7 +13,7 @@
 pkgname=gnome-help2
 pkgver=1.0
 pkgrel=1
-pkgdesc="Help window and manuals of the GNOME 2.32 desktop"
+pkgdesc="Help window and manuals of the OpenSun desktop (GNOME 2.32)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('GPL-2.0-or-later' 'GFDL-1.1-or-later')

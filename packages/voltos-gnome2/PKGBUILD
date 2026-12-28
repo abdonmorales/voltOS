@@ -1,9 +1,9 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 #
-# The GNOME 2.32 desktop on VoltOS: depends on the whole desktop and sets
+# OpenSun, VoltOS's desktop based on GNOME 2.32: depends on the whole desktop and sets
 # VoltOS's defaults for it in GConf (Nimbus theme, icons and window frames;
 # the OpenSolaris-style blue gradient; desktop icons), as voltos-desktop
-# does for MATE.  "GNOME 2.32" appears in LightDM's session list.
+# does for MATE.  "OpenSun" appears in LightDM's session list.
 #
 # In the GNOME 2 session, GNOME 2's applications are the defaults (Nautilus,
 # GNOME Terminal, gedit, Eye of GNOME, Evince, File Roller, gcalctool, System
@@ -17,8 +17,8 @@
 
 pkgname=voltos-gnome2
 pkgver=2026.11
-pkgrel=4
-pkgdesc="GNOME 2.32 desktop with VoltOS's defaults (Nimbus)"
+pkgrel=5
+pkgdesc="OpenSun desktop, based on GNOME 2.32, with VoltOS's defaults (Nimbus)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

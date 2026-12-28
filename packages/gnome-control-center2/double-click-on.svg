@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+<!-- Double-click test picture (on) with the OpenSun logo, drawn for VoltOS (MIT). -->
+<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05080d"/><stop offset="1" stop-color="#4d7090"/></linearGradient>
+<radialGradient id="w"><stop offset=".35" stop-color="#ffc83d"/><stop offset="1" stop-color="#ffb000" stop-opacity="0"/></radialGradient></defs>
+<rect x=".5" y=".5" width="99" height="99" fill="url(#b)" stroke="#000"/>
+<g transform="translate(38 38) scale(1.45)" opacity=".16"><path fill="#cfe3f5" d="M39.31 21.58 L47.00 24.00 L39.31 26.42 Q41.00 24.00 39.31 21.58 Z"/>
+<path fill="#cfe3f5" d="M33.11 11.46 L40.26 7.74 L36.54 14.89 Q36.02 11.98 33.11 11.46 Z"/>
+<path fill="#cfe3f5" d="M21.58 8.69 L24.00 1.00 L26.42 8.69 Q24.00 7.00 21.58 8.69 Z"/>
+<path fill="#cfe3f5" d="M11.46 14.89 L7.74 7.74 L14.89 11.46 Q11.98 11.98 11.46 14.89 Z"/>
+<path fill="#cfe3f5" d="M8.69 26.42 L1.00 24.00 L8.69 21.58 Q7.00 24.00 8.69 26.42 Z"/>
+<path fill="#cfe3f5" d="M14.89 36.54 L7.74 40.26 L11.46 33.11 Q11.98 36.02 14.89 36.54 Z"/>
+<path fill="#cfe3f5" d="M26.42 39.31 L24.00 47.00 L21.58 39.31 Q24.00 41.00 26.42 39.31 Z"/>
+<path fill="#cfe3f5" d="M36.54 33.11 L40.26 40.26 L33.11 36.54 Q36.02 36.02 36.54 33.11 Z"/>
+<path fill="#cfe3f5" d="M28.68 12.41 A12.5 12.5 0 1 0 35.59 19.32 L30.73 22.07 A7 7 0 1 1 25.93 17.27 Z"/>
+</g>
+<circle cx="50" cy="45" r="32" fill="url(#w)"/>
+<path d="M44 58 C44 53 36.500 50 36.500 42 A13.500 13.500 0 1 1 63.500 42 C63.500 50 56 53 56 58 Z" fill="#fff3b0" stroke="#5b6372" stroke-width=".8"/>
+<path d="M46.500 57 L45 45 L48 48 L50 44.500 L52 48 L55 45 L53.500 57" fill="none" stroke="#ffae00" stroke-width="1.300"/>
+<rect x="44" y="58" width="12" height="9" rx="1.500" fill="#d8c27a" stroke="#6d5d2a" stroke-width=".8"/>
+<path d="M44 61 H56 M44 64 H56" stroke="#6d5d2a" stroke-width=".8"/>
+<path d="M47 67 H53 L51.500 70 H48.500 Z" fill="#44403a"/>
+</svg>

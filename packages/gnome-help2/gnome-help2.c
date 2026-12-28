@@ -1883,7 +1883,7 @@ on_about(void)
 	    "program-name", "Help",
 	    "logo-icon-name", "help-browser",
 	    "version", VERSION,
-	    "comments", "Reads the manuals of the GNOME 2.32 desktop.",
+	    "comments", "Reads the manuals of the OpenSun desktop.",
 	    NULL);
 }
 
