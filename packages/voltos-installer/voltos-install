@@ -252,8 +252,9 @@ Continue?" 10 70 || die "installation cancelled"
 	    "$KEYMAP"
 
 	DESKTOP=$(dialog --stdout --title "Desktop" --radiolist \
-"Choose the desktop.  OpenSun (based on GNOME 2.32) is downloaded during
-installation (Internet connection needed); MATE is on this medium." 12 70 2 \
+"Choose the desktop.  OpenSun (based on GNOME 2.32) is downloaded
+during installation (Internet connection needed); MATE is on this
+medium." 12 70 2 \
 	    mate "MATE (recommended)" on \
 	    gnome2 "OpenSun (based on GNOME 2.32)" off) || die "installation cancelled"
 	local extras
