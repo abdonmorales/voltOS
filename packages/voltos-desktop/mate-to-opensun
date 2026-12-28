@@ -81,26 +81,41 @@ save()
 	    sync "$STATE" || die "cannot write $STATE"
 }
 
-# change ARGUMENT...: pacman, marked as this script's own while it runs.  If it
-# is killed, its lock and the mark both stay.
+# change ARGUMENT...: pacman, marked as this script's own while it runs.  The
+# mark stays if pacman leaves something to clean up: its lock when it is
+# killed, or an unfinished entry when the disk is full.
 change()
 {
 	local status
 	save running </dev/null
 	run pacman "$@"
 	status=$?
-	[ -e "$LOCK" ] || rm -f "$STATE/running"
+	[ -e "$LOCK" ] || new_unfinished | grep -q . || rm -f "$STATE/running"
 	return "$status"
 }
 
-# Entries of pacman's database without a description: packages that pacman
-# was stopped in the middle of writing or removing.
+# finish: forget the state, "begun" first: the rest means nothing without it.
+finish()
+{
+	rm -f "$STATE/begun"
+	rm -rf "$STATE"
+}
+
+# Entries of pacman's database that lack a part: packages that pacman was
+# stopped in the middle of writing or removing.
 unfinished()
 {
 	local d
 	for d in /var/lib/pacman/local/*/; do
-		[ -s "${d}desc" ] || basename "$d"
+		[ -s "${d}desc" ] && [ -e "${d}files" ] || basename "$d"
 	done
+}
+
+# Those that were not there before this script's first change.  (Before
+# "begun" there is only the download, which writes none.)
+new_unfinished()
+{
+	[ ! -e "$STATE/begun" ] || unfinished | grep -vxF -f "$STATE/unfinished"
 }
 
 # Before the first change: what is there already, to tell it from what this
@@ -129,13 +144,10 @@ clear_interrupted()
 		say "pacman was interrupted earlier ($LOCK); repair that first" >&2
 		exit 75
 	fi
-	# Before "begun" only a download can have been stopped.
-	if [ -e "$STATE/begun" ]; then
-		unfinished | grep -vxF -f "$STATE/unfinished" | while IFS= read -r d; do
-			say "dropping pacman's unfinished entry $d"
-			rm -rf -- "/var/lib/pacman/local/${d:?}"
-		done
-	fi
+	new_unfinished | while IFS= read -r d; do
+		say "dropping pacman's unfinished entry $d"
+		rm -rf -- "/var/lib/pacman/local/${d:?}"
+	done
 	rm -f "$LOCK"
 	sync
 	rm -f "$STATE/running"
@@ -227,7 +239,7 @@ do_download()
 		say "could not download $DESKTOP_PKG; see $LOG" >&2
 		exit 75
 	}
-	[ -e "$STATE/begun" ] || rm -rf "$STATE"
+	[ -e "$STATE/begun" ] || finish
 	say "OpenSun is downloaded"
 }
 
@@ -241,7 +253,7 @@ install_opensun()
 	mapfile -t list < <(targets)
 	change --config "$conf" -Sw --noconfirm --ask=4 "${list[@]}" || {
 		say "OpenSun is not downloaded yet"
-		[ -e "$STATE/installing" ] || rm -rf "$STATE"
+		[ -e "$STATE/installing" ] || finish
 		exit 75
 	}
 	if [ -e "$STATE/installing" ]; then
@@ -259,11 +271,12 @@ install_opensun()
 	if ! change --config "$conf" -S --noconfirm --ask=4 "${options[@]}" "${list[@]}"; then
 		# If nothing was changed, the next run starts afresh.
 		[ -e "$STATE/running" ] || [ "${#options[@]}" -gt 0 ] ||
-		    [ "$(pacman -Q)" != "$before" ] || rm -rf "$STATE"
+		    [ "$(pacman -Q)" != "$before" ] || finish
 		die "could not install OpenSun; MATE stays.  See $LOG"
 	fi
 	mapfile -t list < <(pacman -Qq | grep -xF -f "$STATE/explicit")
-	change -D --asexplicit "$DESKTOP_PKG" "${list[@]}"
+	change -D --asexplicit "$DESKTOP_PKG" "${list[@]}" ||
+	    die "could not mark OpenSun as wanted; MATE stays.  See $LOG"
 	opensun_works || die "OpenSun is installed but incomplete; MATE stays.  See $LOG"
 	sync
 	rm -f "$STATE/installing"
@@ -303,7 +316,8 @@ do_switch()
 		    say "some packages nothing needs any more are left; see $LOG" >&2
 	fi
 	opensun_works || die "OpenSun is incomplete after removing MATE.  See $LOG"
-	rm -rf "$STATE"
+	[ ! -e "$STATE/running" ] || die "pacman did not finish.  See $LOG"
+	finish
 	say "this installation now uses OpenSun"
 }
 

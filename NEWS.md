@@ -41,6 +41,9 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
 - **OpenSun no longer leans on MATE.** It shows notifications, asks for
   a password when a program needs administrator rights, and opens ZIP files
   without MATE's packages installed.
+- **Disks can format NTFS again.** Arch moved `mkntfs` out of `ntfs-3g`; the
+  ISO now has `ntfsprogs` too. On an existing installation:
+  `doas pacman -S ntfsprogs`.
 - **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
