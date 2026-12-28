@@ -18,7 +18,7 @@ _enable_timesync() {
 	systemctl enable systemd-timesyncd.service >/dev/null 2>&1 || :
 }
 
-# LightDM's default session is OpenSun since 2026.11-7.  An installation that
+# LightDM's default session is OpenSun since 2026.11-8.  An installation that
 # still has MATE keeps starting it, unless a default was already chosen;
 # /usr/lib/voltos/mate-to-opensun is what moves it to OpenSun.
 _keep_mate() {
@@ -43,7 +43,7 @@ post_upgrade() {
 	if [ "$(vercmp "$2" 2026.11-6)" -lt 0 ]; then
 		_enable_timesync
 	fi
-	if [ "$(vercmp "$2" 2026.11-7)" -lt 0 ]; then
+	if [ "$(vercmp "$2" 2026.11-8)" -lt 0 ]; then
 		_keep_mate
 	fi
 	return 0

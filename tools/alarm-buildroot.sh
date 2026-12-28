@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Create an Arch Linux ARM (AArch64) build root for VoltOS packages and ISOs.
+# Create an Arch Linux ARM (AArch64) build root for OpenSun OS packages and ISOs.
 #
 #   sudo tools/alarm-buildroot.sh /path/to/root
 #

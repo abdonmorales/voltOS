@@ -3,4 +3,4 @@ Installation
 
 Review the settings below before installing. Select Back to change them.
 
-When you select Install, the disk shown is erased and VoltOS is installed on it. The installation cannot be stopped once it has started.
+When you select Install, the disk shown is erased and OpenSun OS is installed on it. The installation cannot be stopped once it has started.

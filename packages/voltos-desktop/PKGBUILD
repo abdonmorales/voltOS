@@ -2,8 +2,8 @@
 
 pkgname=voltos-desktop
 pkgver=2026.11
-pkgrel=7
-pkgdesc="VoltOS desktop: LightDM greeter with Nimbus, printing and Bluetooth, and settings for MATE (deprecated)"
+pkgrel=8
+pkgdesc="OpenSun OS desktop: LightDM greeter with Nimbus, printing and Bluetooth, and settings for MATE (deprecated)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

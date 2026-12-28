@@ -1,5 +1,5 @@
 [Unit]
-Description=Create the VoltOS live session user
+Description=Create the OpenSun OS live session user
 Before=display-manager.service systemd-user-sessions.service
 After=systemd-sysusers.service
 

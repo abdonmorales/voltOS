@@ -44,7 +44,7 @@ enable() {
 voltos-secureboot: the firmware is not in Setup Mode, so new keys cannot be
 enrolled.  Restart into the firmware settings, find Secure Boot, choose
 "Reset to Setup Mode" (or "Clear all Secure Boot keys"), leave Secure Boot
-disabled, boot VoltOS again and re-run:  doas voltos-secureboot enable
+disabled, boot OpenSun OS again and re-run:  doas voltos-secureboot enable
 MSG
 		exit 1
 	fi
@@ -62,7 +62,7 @@ MSG
 	cat <<'MSG'
 
 Secure Boot keys are enrolled and the boot chain is signed.  Restart, enable
-Secure Boot in the firmware settings, and VoltOS will boot with it on.
+Secure Boot in the firmware settings, and OpenSun OS will boot with it on.
 Kernel and ZFSBootMenu updates are re-signed automatically.
 MSG
 }

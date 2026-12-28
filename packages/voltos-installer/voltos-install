@@ -77,7 +77,7 @@ DEFAULT_FS_FILE=/usr/share/voltos/default-filesystem
 HFS_DIRECT=0
 
 DISK=""
-HOSTNAME_="voltos"
+HOSTNAME_="opensun"
 USERNAME=""
 FULLNAME=""
 PASSWORD=""
@@ -215,8 +215,8 @@ interactive()
 
 	command -v dialog >/dev/null || die "dialog is not installed"
 	if [ "$FILESYSTEM" = hfsplus ]; then
-		dialog --title "Install VoltOS (experimental HFS+ variant)" --yesno \
-"This experimental variant installs VoltOS on an HFS+ root file
+		dialog --title "Install OpenSun OS (experimental HFS+ variant)" --yesno \
+"This experimental variant installs OpenSun OS on an HFS+ root file
 system on top of a ZFS volume (durable, checksummed writes; Linux
 cannot write an HFS+ journal, so a crash is repaired by fsck).
 Use it for trying HFS+, not for data you care about.
@@ -224,8 +224,8 @@ The disk you choose will be ERASED completely.
 
 Continue?" 12 70 || die "installation cancelled"
 	else
-		dialog --title "Install VoltOS" --yesno \
-"This will install VoltOS on a ZFS root file system with boot
+		dialog --title "Install OpenSun OS" --yesno \
+"This will install OpenSun OS on a ZFS root file system with boot
 environments.  The disk you choose will be ERASED completely.
 
 Continue?" 10 70 || die "installation cancelled"
@@ -236,10 +236,10 @@ Continue?" 10 70 || die "installation cancelled"
 	done < <(candidate_disks)
 	[ "${#disks[@]}" -gt 0 ] || die "no installable disk found"
 	DISK=$(dialog --stdout --title "Target disk" \
-	    --menu "Choose the disk to install VoltOS on:" 15 70 6 \
+	    --menu "Choose the disk to install OpenSun OS on:" 15 70 6 \
 	    "${disks[@]}") || die "installation cancelled"
 
-	ask HOSTNAME_ "Computer name" "Host name for this computer:" "voltos"
+	ask HOSTNAME_ "Computer name" "Host name for this computer:" "opensun"
 	ask USERNAME "Your account" "User name (lower case):" ""
 	valid_name "$USERNAME" || die "invalid user name '$USERNAME'"
 	while :; do
@@ -290,8 +290,8 @@ preflight()
 {
 	[ "$(id -u)" -eq 0 ] || die "must be run as root (try: doas voltos-install)"
 	[ -d /sys/firmware/efi ] ||
-	    die "VoltOS installs need UEFI firmware; this machine booted in BIOS mode"
-	[ -d "$LIVE_ROOT/usr" ] || die "$LIVE_ROOT not found; run this from the VoltOS live medium"
+	    die "OpenSun OS installs need UEFI firmware; this machine booted in BIOS mode"
+	[ -d "$LIVE_ROOT/usr" ] || die "$LIVE_ROOT not found; run this from the OpenSun OS live medium"
 	if [ "$FILESYSTEM" = hfsplus ]; then
 		command -v mkfs.hfsplus >/dev/null ||
 		    die "mkfs.hfsplus (the hfsprogs package) is missing"
@@ -408,17 +408,21 @@ create_hfsplus()
 create_pool()
 {
 	log "Creating ZFS pool $POOL"
-	# The pool feature set is pinned to what ZFSBootMenu's own OpenZFS can
-	# read, so the boot menu can always import the pool.
+	# The pool feature set is pinned to one that ZFSBootMenu's own OpenZFS
+	# can read, so the boot menu can always import the pool, and that
+	# illumos's ZFS lists too, so a later OpenSun OS built on illumos could
+	# keep the disk.  That needs lz4: a pool that has held zstd blocks
+	# needs a feature illumos lacks.  Features can be added to a pool later
+	# (zpool-features(7)) but not taken away.
 	run zgenhostid -f
 	run zpool create -f \
 	    -o ashift=12 \
 	    -o autotrim=on \
-	    -o compatibility=openzfs-2.2-linux \
+	    -o compatibility=zol-0.8 \
 	    -O acltype=posixacl \
 	    -O xattr=sa \
 	    -O dnodesize=auto \
-	    -O compression=zstd \
+	    -O compression=lz4 \
 	    -O normalization=formD \
 	    -O relatime=on \
 	    -O canmount=off \
@@ -542,13 +546,13 @@ enable_voltos_repo()
 {
 	local conf=$TARGET/etc/pacman.conf
 	if [ ! -f "$TARGET/usr/share/pacman/keyrings/voltos.gpg" ]; then
-		log "No VoltOS signing key on this medium: updates for VoltOS packages are not enabled"
+		log "No VoltOS signing key on this medium: updates for OpenSun OS packages are not enabled"
 		return 0
 	fi
 	grep -q '^\[voltos\]' "$conf" && return 0
 	awk -v url="$VOLTOS_REPO_URL" '
 		!done && /^\[core\]/ {
-			print "# VoltOS packages, signed by the VoltOS key (voltos-keyring)."
+			print "# OpenSun OS packages, signed by the OpenSun OS key (voltos-keyring)."
 			print "[voltos]"
 			print "SigLevel = Required DatabaseRequired"
 			print "Server = " url
@@ -757,7 +761,7 @@ install_bootloader_zfs()
 		    die "ZFSBootMenu could not be built"
 	fi
 	efibootmgr --create --disk "$DISK" --part 1 \
-	    --label "VoltOS (ZFSBootMenu)" \
+	    --label "OpenSun OS (ZFSBootMenu)" \
 	    --loader '\EFI\zbm\zfsbootmenu.EFI' >>"$LOG" 2>&1 ||
 	    log "efibootmgr failed; the removable-media path EFI/BOOT/$fallback will be used"
 }
@@ -786,7 +790,7 @@ install_bootloader_hfsplus()
 		[ -f "$kimg" ] || continue
 		pkgbase=${kimg##*/vmlinuz-}
 		{
-			echo "title   VoltOS (HFS+, experimental)"
+			echo "title   OpenSun OS (HFS+, experimental)"
 			echo "linux   /vmlinuz-$pkgbase"
 			for ucode in amd-ucode intel-ucode; do
 				[ ! -f "$TARGET/boot/$ucode.img" ] || echo "initrd  /$ucode.img"
@@ -804,7 +808,7 @@ install_bootloader_hfsplus()
 	local efi=systemd-bootx64.efi
 	[ "$(uname -m)" != aarch64 ] || efi=systemd-bootaa64.efi
 	efibootmgr --create --disk "$DISK" --part 1 \
-	    --label "VoltOS (HFS+)" \
+	    --label "OpenSun OS (HFS+)" \
 	    --loader "\\EFI\\systemd\\$efi" >>"$LOG" 2>&1 ||
 	    log "efibootmgr failed; the removable-media path EFI/BOOT will be used"
 }
@@ -965,7 +969,7 @@ finish_hfsplus()
 		sleep 2
 	done
 	if [ "$HFS_DIRECT" = 1 ]; then
-		log "VoltOS is installed on $DISK."
+		log "OpenSun OS is installed on $DISK."
 		return 0
 	fi
 	run zfs snapshot "$POOL/hfsroot@install"
@@ -976,7 +980,7 @@ finish_hfsplus()
 		stop_target_processes all
 		sleep 2
 	done
-	log "VoltOS is installed on $DISK."
+	log "OpenSun OS is installed on $DISK."
 }
 
 finish()
@@ -1004,7 +1008,7 @@ finish()
 		sleep 2
 		zfs umount -a >>"$LOG" 2>&1 || true
 	done
-	log "VoltOS is installed on $DISK."
+	log "OpenSun OS is installed on $DISK."
 }
 
 main()
@@ -1038,19 +1042,19 @@ main()
 	if [ "$UNATTENDED" -eq 0 ]; then
 		local note="" boot_note
 		boot_note="ZFSBootMenu will
-start VoltOS; press Escape at its countdown to pick another
+start OpenSun OS; press Escape at its countdown to pick another
 boot environment or roll back to a snapshot."
 		[ "$FILESYSTEM" = zfs ] ||
 		    boot_note="systemd-boot will
-start VoltOS from its HFS+ root (experimental)."
+start OpenSun OS from its HFS+ root (experimental)."
 		[ -z "$MISSING" ] || note="
 
 Not installed: $MISSING
 Reason: ${FAIL_REASON:-the download failed}
 Everything else was installed.  Once connected to the Internet,
 finish with:  doas voltos-finish-install"
-		dialog --title "VoltOS installed" --msgbox \
-"VoltOS has been installed on $DISK.
+		dialog --title "OpenSun OS installed" --msgbox \
+"OpenSun OS has been installed on $DISK.
 
 Remove the installation medium and restart.  $boot_note$note" 20 70 || true
 		clear

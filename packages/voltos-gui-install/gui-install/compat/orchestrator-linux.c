@@ -540,7 +540,7 @@ stage(Install *in, const gchar *msg)
 	} else if (g_str_has_prefix(msg, "Copying the system")) {
 		report(in, OM_TARGET_INSTANTIATION, 100, NULL);
 		in->copying = TRUE;
-		report(in, OM_SOFTWARE_UPDATE, 1, "Copying VoltOS to the disk");
+		report(in, OM_SOFTWARE_UPDATE, 1, "Copying OpenSun OS to the disk");
 	} else if (g_str_has_prefix(msg, "Configuring")) {
 		in->copying = FALSE;
 		report(in, OM_SOFTWARE_UPDATE, 85, "Configuring the new system");

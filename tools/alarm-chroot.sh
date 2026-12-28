@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Run a command inside a build root made by alarm-buildroot.sh, with the
-# VoltOS checkout mounted at /voltos.
+# OpenSun OS checkout mounted at /voltos.
 #
 #   sudo tools/alarm-chroot.sh /path/to/root 'command ...'
 #
