@@ -176,6 +176,35 @@ diff --git a/src/gdu-gtk/Makefile.am b/src/gdu-gtk/Makefile.am
  	$(GNOME_KEYRING_LIBS)				\
  	$(GTK2_LIBS)					\
  	$(INTLLIBS)					\
+diff --git a/src/gdu-gtk/gdu-add-component-linux-md-dialog.c b/src/gdu-gtk/gdu-add-component-linux-md-dialog.c
+--- a/src/gdu-gtk/gdu-add-component-linux-md-dialog.c
++++ b/src/gdu-gtk/gdu-add-component-linux-md-dialog.c
+@@ -235,7 +235,9 @@ gdu_add_component_linux_md_dialog_constructed (GObject *object)
+                                        GTK_RESPONSE_APPLY);
+         } else if (dialog->priv->flags & GDU_ADD_COMPONENT_LINUX_MD_FLAGS_EXPANSION) {
+                 s = g_strdup_printf (_("Expand %s"), array_name);
+-                s2 = g_strdup_printf (_("Select one or more devices to use %s on for expanding the RAID Array \"%s\" (%s)"),
++                s2 = g_strdup_printf (_("Select one or more devices to use %s on for expanding the RAID Array \"%s\" (%s). "
++                                        "This can take hours. Back up the data on the array first. The file system on it "
++                                        "keeps its size."),
+                                      component_size_str,
+                                      array_name,
+                                      array_name_vpd);
+diff --git a/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c b/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c
+--- a/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c
++++ b/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c
+@@ -184,6 +184,11 @@ on_is_drive_ignored (GduDiskSelectionWidget *widget,
+                 ignored_reason = g_strdup (_("The VG to add a PV to."));
+                 goto out;
+         }
++        if (GDU_IS_LINUX_LVM2_VOLUME_GROUP (drive)) {
++                /* LVM doesn't look for PVs on logical volumes */
++                ignored_reason = g_strdup (_("Volume Groups can't be part of a Volume Group."));
++                goto out;
++        }
+ 
+         /* TODO: check if drive has one or more PVs for our VG - if so, return something like
+          * "Device is already part of the VG".
 diff --git a/src/gdu-gtk/gdu-ata-smart-dialog.c b/src/gdu-gtk/gdu-ata-smart-dialog.c
 --- a/src/gdu-gtk/gdu-ata-smart-dialog.c
 +++ b/src/gdu-gtk/gdu-ata-smart-dialog.c
@@ -744,46 +773,30 @@ diff --git a/src/gdu-gtk/gdu-drive-benchmark-dialog.c b/src/gdu-gtk/gdu-drive-be
 diff --git a/src/gdu-gtk/gdu-edit-linux-md-dialog.c b/src/gdu-gtk/gdu-edit-linux-md-dialog.c
 --- a/src/gdu-gtk/gdu-edit-linux-md-dialog.c
 +++ b/src/gdu-gtk/gdu-edit-linux-md-dialog.c
-@@ -44,7 +44,6 @@ struct GduEditLinuxMdDialogPrivate
-         GduDetailsElement *component_device_element;
+@@ -789,10 +789,23 @@ update_details (GduEditLinuxMdDialog *dialog)
+         gboolean show_component_attach_button;
+         gboolean show_component_remove_button;
+         GduLinuxMdDriveSlaveFlags slave_flags;
++        GduDevice *array_device;
++        const gchar *level;
++        gboolean show_expand_button;
  
-         GduButtonElement *add_spare_button;
--        GduButtonElement *expand_button;
-         GduButtonElement *component_attach_button;
-         GduButtonElement *component_remove_button;
+         show_component_attach_button = FALSE;
+         show_component_remove_button = FALSE;
  
-@@ -184,14 +183,6 @@ on_add_spare_button_clicked (GduButtonElement *button_element,
-         g_signal_emit (dialog, signals[ADD_SPARE_BUTTON_CLICKED_SIGNAL], 0);
- }
++        /* a mirror would only get more copies, and RAID-0 can't be expanded in place */
++        array_device = gdu_presentable_get_device (gdu_dialog_get_presentable (GDU_DIALOG (dialog)));
++        level = array_device != NULL ? gdu_device_linux_md_get_level (array_device) : NULL;
++        show_expand_button = g_strcmp0 (level, "raid4") == 0 ||
++                             g_strcmp0 (level, "raid5") == 0 ||
++                             g_strcmp0 (level, "raid6") == 0;
++        gdu_button_element_set_visible (dialog->priv->expand_button, show_expand_button);
++        if (array_device != NULL)
++                g_object_unref (array_device);
++
+         slave_drive_device = NULL;
  
--static void
--on_expand_button_clicked (GduButtonElement *button_element,
--                          gpointer          user_data)
--{
--        GduEditLinuxMdDialog *dialog = GDU_EDIT_LINUX_MD_DIALOG (user_data);
--        g_signal_emit (dialog, signals[EXPAND_BUTTON_CLICKED_SIGNAL], 0);
--}
--
- static void
- on_component_attach_button_clicked (GduButtonElement *button_element,
-                                     gpointer          user_data)
-@@ -481,16 +472,6 @@ gdu_edit_linux_md_dialog_constructed (GObject *object)
-         g_ptr_array_add (elements, button_element);
-         dialog->priv->add_spare_button = button_element;
- 
--        button_element = gdu_button_element_new (GTK_STOCK_NEW,
--                                                 _("_Expand Array"),
--                                                 _("Increase the capacity of the array"));
--        g_signal_connect (button_element,
--                          "clicked",
--                          G_CALLBACK (on_expand_button_clicked),
--                          dialog);
--        g_ptr_array_add (elements, button_element);
--        dialog->priv->expand_button = button_element;
--
-         button_element = gdu_button_element_new (GTK_STOCK_ADD,
-                                                  _("_Attach Component"),
-                                                  _("Attach the component to the array"));
+         slave_device = get_selected_component (dialog);
 diff --git a/src/gdu-gtk/gdu-gtk.c b/src/gdu-gtk/gdu-gtk.c
 --- a/src/gdu-gtk/gdu-gtk.c
 +++ b/src/gdu-gtk/gdu-gtk.c
@@ -875,7 +888,15 @@ diff --git a/src/gdu/Makefile.am b/src/gdu/Makefile.am
  	$(NULL)
  
  libgdu_la_CPPFLAGS = 					\
-@@ -101,7 +71,7 @@ libgdu_la_CFLAGS = 					\
+@@ -94,6 +64,7 @@ libgdu_la_CPPFLAGS = 					\
+ 	$(DISABLE_DEPRECATED)				\
+ 	$(AM_CPPFLAGS)					\
+ 	-DGDU_API_IS_SUBJECT_TO_CHANGE			\
++	-DGDU_GROW_ARRAY=\"$(libexecdir)/gdu-grow-array\"	\
+ 	-DGDU_COMPILATION
+ 
+ libgdu_la_CFLAGS = 					\
+@@ -101,7 +72,7 @@ libgdu_la_CFLAGS = 					\
  	$(GOBJECT2_CFLAGS)				\
  	$(GIO2_CFLAGS)					\
  	$(GIO_UNIX2_CFLAGS)				\
@@ -884,7 +905,7 @@ diff --git a/src/gdu/Makefile.am b/src/gdu/Makefile.am
  	$(GNOME_KEYRING_CFLAGS)				\
  	$(WARN_CFLAGS)					\
  	$(AM_CFLAGS)
-@@ -110,7 +80,7 @@ libgdu_la_LIBADD = 					\
+@@ -110,20 +81,24 @@ libgdu_la_LIBADD = 					\
  	$(GLIB2_LIBS)					\
  	$(GIO2_LIBS)					\
  	$(GIO_UNIX2_LIBS)				\
@@ -893,7 +914,14 @@ diff --git a/src/gdu/Makefile.am b/src/gdu/Makefile.am
  	$(GNOME_KEYRING_LIBS)				\
  	$(INTLLIBS)
  
-@@ -120,10 +90,9 @@ libgdu_la_LDFLAGS = -version-info $(LT_CURRENT):$(LT_REVISION):$(LT_AGE) \
+ libgdu_la_LDFLAGS = -version-info $(LT_CURRENT):$(LT_REVISION):$(LT_AGE) \
+ 		    -export-dynamic -no-undefined -export-symbols-regex '(^gdu_.*)'
+ 
++libexec_SCRIPTS = gdu-grow-array
++
++polkitdir = $(datadir)/polkit-1/actions
++dist_polkit_DATA = org.gnome.palimpsest.policy
++
  pkgconfigdir = $(libdir)/pkgconfig
  pkgconfig_DATA = gdu.pc
  
@@ -1106,6 +1134,24 @@ diff --git a/src/gdu/gdu-adapter.c b/src/gdu/gdu-adapter.c
  const gchar *
  gdu_adapter_get_object_path (GduAdapter *adapter)
  {
+diff --git a/src/gdu/gdu-callbacks.h b/src/gdu/gdu-callbacks.h
+--- a/src/gdu/gdu-callbacks.h
++++ b/src/gdu/gdu-callbacks.h
+@@ -201,6 +201,14 @@ typedef void (*GduPoolLinuxLvm2VGAddPVCompletedFunc) (GduPool    *pool,
+                                                       GError     *error,
+                                                       gpointer    user_data);
+ 
++typedef void (*GduPoolLinuxLvm2VGCreateCompletedFunc) (GduPool    *pool,
++                                                      GError     *error,
++                                                      gpointer    user_data);
++
++typedef void (*GduPoolLinuxLvm2VGDeleteCompletedFunc) (GduPool    *pool,
++                                                      GError     *error,
++                                                      gpointer    user_data);
++
+ typedef void (*GduPoolLinuxLvm2VGRemovePVCompletedFunc) (GduPool    *pool,
+                                                          GError     *error,
+                                                          gpointer    user_data);
 diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
 --- a/src/gdu/gdu-device.c
 +++ b/src/gdu/gdu-device.c
@@ -1930,27 +1976,27 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
 +/* 0 if unknown */
 +guint64
 +gdu_device_drive_ata_smart_get_power_on_seconds (GduDevice *device)
- {
--        gconstpointer ret;
++{
 +        return device->priv->props->drive_ata_smart_power_on_seconds;
 +}
- 
--        ret = device->priv->props->drive_ata_smart_blob;
--        if (out_size != NULL)
--                *out_size = device->priv->props->drive_ata_smart_blob_size;
++
 +/* in kelvin, 0 if unknown */
 +gdouble
 +gdu_device_drive_ata_smart_get_temperature (GduDevice *device)
 +{
 +        return device->priv->props->drive_ata_smart_temperature;
 +}
- 
++
 +const char *
 +gdu_device_drive_ata_smart_get_selftest_status (GduDevice *device)
-+{
+ {
+-        gconstpointer ret;
 +        return device->priv->props->drive_ata_smart_selftest_status;
 +}
-+
+ 
+-        ret = device->priv->props->drive_ata_smart_blob;
+-        if (out_size != NULL)
+-                *out_size = device->priv->props->drive_ata_smart_blob_size;
 +/* The attributes that were read last, as an array of (ysqiiixia{sv}): number, name, flags, value, worst,
 + * threshold, interpreted value and its unit, and more.  Free with g_variant_unref().
 + */
@@ -1959,7 +2005,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
 +                                           GError    **error)
 +{
 +        GVariant *ret;
-+
+ 
 +        ret = _gdu_ud_device_drive_ata_smart_get_attributes (device->priv->proxy, error);
 +        if (ret == NULL && error != NULL)
 +                _gdu_error_fixup (*error);
@@ -2356,23 +2402,33 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxMdExpandData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2569,11 +1977,10 @@ gdu_device_op_linux_md_expand (GduDevice                            *device,
+@@ -2559,7 +1967,6 @@ gdu_device_op_linux_md_expand (GduDevice                            *device,
+                                GduDeviceLinuxMdExpandCompletedFunc   callback,
+                                gpointer                              user_data)
+ {
+-        char *options[16];
+         LinuxMdExpandData *data;
  
-         options[0] = NULL;
+         data = g_new0 (LinuxMdExpandData, 1);
+@@ -2567,13 +1974,10 @@ gdu_device_op_linux_md_expand (GduDevice                            *device,
+         data->callback = callback;
+         data->user_data = user_data;
  
+-        options[0] = NULL;
+-
 -        org_freedesktop_UDisks_Device_linux_md_expand_async (device->priv->proxy,
 -                                                             component_objpaths,
 -                                                             (const char **) options,
 -                                                             op_expand_to_linux_md_array_cb,
 -                                                             data);
-+        _gdu_ud_not_supported_async (device->priv->proxy,
-+                                     _("Expanding a RAID array is not supported"),
-+                                     op_expand_to_linux_md_array_cb,
-+                                     data);
++        _gdu_ud_device_linux_md_expand_async (device->priv->proxy,
++                                              component_objpaths,
++                                              op_expand_to_linux_md_array_cb,
++                                              data);
  }
  
  /* -------------------------------------------------------------------------------- */
-@@ -2585,7 +1992,7 @@ typedef struct {
+@@ -2585,7 +1989,7 @@ typedef struct {
  } LinuxMdRemoveComponentData;
  
  static void
@@ -2381,7 +2437,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxMdRemoveComponentData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2613,7 +2020,7 @@ gdu_device_op_linux_md_remove_component (GduDevice
+@@ -2613,7 +2017,7 @@ gdu_device_op_linux_md_remove_component (GduDevice
          n = 0;
          options[n] = NULL;
  
@@ -2390,7 +2446,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                         component_objpath,
                                                                         (const char **) options,
                                                                         op_remove_component_from_linux_md_array_cb,
-@@ -2632,7 +2039,7 @@ typedef struct {
+@@ -2632,7 +2036,7 @@ typedef struct {
  } CancelJobData;
  
  static void
@@ -2399,7 +2455,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          CancelJobData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2652,7 +2059,7 @@ gdu_device_op_cancel_job (GduDevice *device, GduDeviceCancelJobCompletedFunc cal
+@@ -2652,7 +2056,7 @@ gdu_device_op_cancel_job (GduDevice *device, GduDeviceCancelJobCompletedFunc cal
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2408,7 +2464,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                          op_cancel_job_cb,
                                                          data);
  }
-@@ -2666,7 +2073,7 @@ typedef struct {
+@@ -2666,7 +2070,7 @@ typedef struct {
  } DriveEjectData;
  
  static void
@@ -2417,7 +2473,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          DriveEjectData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2690,7 +2097,7 @@ gdu_device_op_drive_eject (GduDevice                        *device,
+@@ -2690,7 +2094,7 @@ gdu_device_op_drive_eject (GduDevice                        *device,
          data->user_data = user_data;
          options[0] = NULL;
  
@@ -2426,7 +2482,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                           (const char **) options,
                                                           op_eject_cb,
                                                           data);
-@@ -2705,7 +2112,7 @@ typedef struct {
+@@ -2705,7 +2109,7 @@ typedef struct {
  } DriveDetachData;
  
  static void
@@ -2435,7 +2491,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          DriveDetachData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2729,7 +2136,7 @@ gdu_device_op_drive_detach (GduDevice                        *device,
+@@ -2729,7 +2133,7 @@ gdu_device_op_drive_detach (GduDevice                        *device,
          data->user_data = user_data;
          options[0] = NULL;
  
@@ -2444,7 +2500,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                            (const char **) options,
                                                            op_detach_cb,
                                                            data);
-@@ -2744,7 +2151,7 @@ typedef struct {
+@@ -2744,7 +2148,7 @@ typedef struct {
  } DrivePollMediaData;
  
  static void
@@ -2453,7 +2509,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          DrivePollMediaData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2766,7 +2173,7 @@ gdu_device_op_drive_poll_media (GduDevice                        *device,
+@@ -2766,7 +2170,7 @@ gdu_device_op_drive_poll_media (GduDevice                        *device,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2462,7 +2518,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                op_poll_media_cb,
                                                                data);
  }
-@@ -2780,7 +2187,7 @@ typedef struct {
+@@ -2780,7 +2184,7 @@ typedef struct {
  } DriveBenchmarkData;
  
  static void
@@ -2471,7 +2527,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                         GPtrArray *read_transfer_rate_results,
                         GPtrArray *write_transfer_rate_results,
                         GPtrArray *access_time_results,
-@@ -2815,7 +2222,7 @@ void gdu_device_op_drive_benchmark (GduDevice                             *devic
+@@ -2815,7 +2219,7 @@ void gdu_device_op_drive_benchmark (GduDevice                             *devic
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2480,7 +2536,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                               do_write_benchmark,
                                                               (const gchar **) options,
                                                               op_drive_benchmark_cb,
-@@ -2832,7 +2239,7 @@ typedef struct {
+@@ -2832,7 +2236,7 @@ typedef struct {
  } LinuxLvm2LVStopData;
  
  static void
@@ -2489,18 +2545,29 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxLvm2LVStopData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2857,10 +2264,10 @@ gdu_device_op_linux_lvm2_lv_stop (GduDevice                             *device,
+@@ -2847,7 +2251,6 @@ gdu_device_op_linux_lvm2_lv_stop (GduDevice                             *device,
+                                   GduDeviceLinuxLvm2LVStopCompletedFunc  callback,
+                                   gpointer                               user_data)
+ {
+-        char *options[16];
+         LinuxLvm2LVStopData *data;
  
-         options[0] = NULL;
+         data = g_new0 (LinuxLvm2LVStopData, 1);
+@@ -2855,12 +2258,11 @@ gdu_device_op_linux_lvm2_lv_stop (GduDevice                             *device,
+         data->callback = callback;
+         data->user_data = user_data;
  
+-        options[0] = NULL;
+-
 -        org_freedesktop_UDisks_Device_linux_lvm2_lv_stop_async (device->priv->proxy,
 -                                                                (const char **) options,
 -                                                                op_stop_linux_lvm2_lv_array_cb,
 -                                                                data);
-+        _gdu_ud_not_supported_async (device->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_stop_linux_lvm2_lv_array_cb,
-+                                     data);
++        _gdu_ud_device_lvm_lv_stop_async (device->priv->proxy,
++                                          gdu_device_linux_lvm2_lv_get_group_uuid (device),
++                                          gdu_device_linux_lvm2_lv_get_uuid (device),
++                                          op_stop_linux_lvm2_lv_array_cb,
++                                          data);
  }
  
  /* -------------------------------------------------------------------------------- */
@@ -2877,6 +2944,65 @@ diff --git a/src/gdu/gdu-expander.c b/src/gdu/gdu-expander.c
  const gchar *
  gdu_expander_get_object_path (GduExpander *expander)
  {
+diff --git a/src/gdu/gdu-grow-array b/src/gdu/gdu-grow-array
+new file mode 100755
+--- /dev/null
++++ b/src/gdu/gdu-grow-array
+@@ -0,0 +1,54 @@
++#!/bin/bash -p
++#
++# gdu-grow-array ARRAY RAID-DEVICES
++#
++# Spreads the data of a RAID 4, 5 or 6 array over more devices.  The new ones
++# must be spares of the array already.  udisks 2 has no way to do that, so
++# libgdu runs this as root through pkexec.  ARRAY is the kernel's name, such as
++# md127.  The kernel moves the data in the background.
++set -u
++export PATH=/usr/bin:/usr/sbin:/bin:/sbin LC_ALL=C
++umask 077
++
++die() {
++    echo "$*" >&2
++    exit 1
++}
++
++[ $# -eq 2 ] || die "usage: gdu-grow-array ARRAY RAID-DEVICES"
++name=$1
++want=$2
++[[ $name =~ ^md[0-9]+$ ]] || die "$name is not the name of a RAID array"
++[[ $want =~ ^[1-9][0-9]{0,2}$ ]] || die "$want is not a number of devices"
++md=/sys/block/$name/md
++[ -r "$md/level" ] || die "There is no RAID array $name"
++
++case $(<"$md/level") in
++raid4 | raid5 | raid6) ;;
++*) die "Only RAID-4, RAID-5 and RAID-6 arrays can be expanded" ;;
++esac
++
++# The kernel looks at a new spare first, so the array can be busy for a moment.
++have=
++for ((i = 0; i < 100; i++)); do
++    have=$(<"$md/raid_disks")
++    have=${have%% *}
++    [[ $have =~ ^[0-9]+$ ]] || die "The array has an unknown number of devices"
++    [ "$want" -gt "$have" ] || die "The array has $have devices already"
++    [ "$(<"$md/degraded")" = 0 ] || die "The array is degraded.  Repair it before you expand it."
++    spares=0
++    for state in "$md"/dev-*/state; do
++        [ -r "$state" ] && [ "$(<"$state")" = spare ] && spares=$((spares + 1))
++    done
++    [ "$(<"$md/sync_action")" != idle ] || [ "$spares" -lt $((want - have)) ] || break
++    [ "$i" -lt 99 ] || die "The array is busy, or has only $spares of $((want - have)) spares"
++    sleep 0.1
++done
++
++# mdadm can leave a process behind that keeps its output open.
++log=$(mktemp) || die "Can't make a temporary file"
++trap 'rm -f "$log"' EXIT
++mdadm --grow "/dev/$name" --raid-devices="$want" </dev/null >"$log" 2>&1
++status=$?
++cat "$log" >&2
++exit "$status"
 diff --git a/src/gdu/gdu-hub.c b/src/gdu/gdu-hub.c
 --- a/src/gdu/gdu-hub.c
 +++ b/src/gdu/gdu-hub.c
@@ -3019,7 +3145,7 @@ diff --git a/src/gdu/gdu-known-filesystem.c b/src/gdu/gdu-known-filesystem.c
 diff --git a/src/gdu/gdu-linux-lvm2-volume-group.c b/src/gdu/gdu-linux-lvm2-volume-group.c
 --- a/src/gdu/gdu-linux-lvm2-volume-group.c
 +++ b/src/gdu/gdu-linux-lvm2-volume-group.c
-@@ -22,7 +22,6 @@
+@@ -22,13 +22,13 @@
  #include <glib/gi18n-lib.h>
  
  #include <string.h>
@@ -3027,6 +3153,67 @@ diff --git a/src/gdu/gdu-linux-lvm2-volume-group.c b/src/gdu/gdu-linux-lvm2-volu
  
  #include "gdu-private.h"
  #include "gdu-util.h"
+ #include "gdu-pool.h"
+ #include "gdu-device.h"
+ #include "gdu-linux-lvm2-volume-group.h"
++#include "gdu-error.h"
+ #include "gdu-linux-lvm2-volume.h"
+ #include "gdu-presentable.h"
+ #include "gdu-volume-hole.h"
+@@ -231,6 +231,7 @@ find_pvs (GduLinuxLvm2VolumeGroup *vg)
+                 emitted_changed = TRUE;
+ 
+         } else if (vg->priv->pv == NULL ||
++            g_list_find (vg->priv->pv_devices, vg->priv->pv) == NULL ||
+             (gdu_device_linux_lvm2_pv_get_group_sequence_number (pv_to_use) >
+              gdu_device_linux_lvm2_pv_get_group_sequence_number (vg->priv->pv))) {
+                 /* ok, switch to the new PV */
+@@ -248,15 +249,15 @@ find_pvs (GduLinuxLvm2VolumeGroup *vg)
+                 new_pvs = g_strjoinv (",", gdu_device_linux_lvm2_pv_get_group_physical_volumes (vg->priv->pv));
+         }
+ 
+-        g_free (old_pvs);
+-        g_free (new_pvs);
+-
+         /* If *anything* on the PVs changed - also emit ::changed ourselves */
+         if (g_strcmp0 (old_pvs, new_pvs) != 0) {
+                 emit_changed (vg);
+                 emitted_changed = TRUE;
+         }
+ 
++        g_free (old_pvs);
++        g_free (new_pvs);
++
+         return emitted_changed;
+ }
+ 
+@@ -643,14 +644,18 @@ lvm2_lv_create_op_callback (GduPool    *pool,
+                 GduPresentable *volume;
+ 
+                 d = gdu_pool_get_by_object_path (pool, created_device_object_path);
+-                g_assert (d != NULL);
+-
+-                volume = gdu_pool_get_volume_by_device (pool, d);
+-                g_assert (volume != NULL);
+-
+-                g_simple_async_result_set_op_res_gpointer (simple, volume, g_object_unref);
+-
+-                g_object_unref (d);
++                volume = d != NULL ? gdu_pool_get_volume_by_device (pool, d) : NULL;
++                if (volume != NULL)
++                        g_simple_async_result_set_op_res_gpointer (simple, volume, g_object_unref);
++                else
++                        g_simple_async_result_set_error (simple,
++                                                         GDU_ERROR,
++                                                         GDU_ERROR_FAILED,
++                                                         _("The new volume is no longer there"));
++
++                if (d != NULL)
++                        g_object_unref (d);
++                g_free (created_device_object_path);
+         }
+         g_simple_async_result_complete_in_idle (simple);
+ }
 diff --git a/src/gdu/gdu-linux-lvm2-volume-hole.c b/src/gdu/gdu-linux-lvm2-volume-hole.c
 --- a/src/gdu/gdu-linux-lvm2-volume-hole.c
 +++ b/src/gdu/gdu-linux-lvm2-volume-hole.c
@@ -3229,6 +3416,19 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                                  }
  
                                  drive = _gdu_drive_new_from_device (pool, device, drive_parent);
+@@ -1280,9 +1305,9 @@ recompute_presentables (GduPool *pool)
+                                 for (n = 0; lvs != NULL && lvs[n] != NULL; n++) {
+                                         const gchar *lv_desc = lvs[n];
+                                         gchar **tokens;
+-                                        gchar *name;
+-                                        gchar *uuid;
+-                                        guint64 size;
++                                        gchar *name = NULL;
++                                        gchar *uuid = NULL;
++                                        guint64 size = 0;
+                                         guint m;
+ 
+                                         tokens = g_strsplit (lv_desc, ";", 0);
 @@ -1450,468 +1475,194 @@ recompute_presentables (GduPool *pool)
          g_list_free (expanders);
  }
@@ -3238,7 +3438,8 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -static void
 -device_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
 -
--static void
++/* Handlers of the signals may start a main loop, and that may end up here again */
+ static void
 -device_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
 -{
 -        GduPool *pool;
@@ -3270,8 +3471,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        ;
 -}
 -
-+/* Handlers of the signals may start a main loop, and that may end up here again */
- static void
+-static void
 -device_removed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
 -{
 -        GduPool *pool;
@@ -3314,19 +3514,19 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        if (device == NULL) {
 -                g_warning ("Ignoring change event on non-existant device %s", object_path);
 -                goto out;
--        }
--
--        if (_gdu_device_changed (device)) {
--                g_signal_emit (pool, signals[DEVICE_CHANGED], 0, device);
--                g_signal_emit_by_name (device, "changed");
 +        if (pool->priv->is_recomputing) {
 +                pool->priv->recompute_again = TRUE;
 +                return;
          }
+ 
+-        if (_gdu_device_changed (device)) {
+-                g_signal_emit (pool, signals[DEVICE_CHANGED], 0, device);
+-                g_signal_emit_by_name (device, "changed");
+-        }
 -        g_object_unref (device);
 -
 -        recompute_presentables (pool);
- 
+-
 - out:
 -        ;
 -}
@@ -3371,8 +3571,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -
 -static void
 -adapter_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
-+typedef struct
- {
+-{
 -        GduPool *pool;
 -        GduAdapter *adapter;
 -
@@ -3404,7 +3603,8 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -
 -static void
 -adapter_removed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
--{
++typedef struct
+ {
 -        GduPool *pool;
 -        GduAdapter *adapter;
 -
@@ -3593,7 +3793,10 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 - out:
 -        ;
 -}
--
++        need_recompute = (added != NULL || removed != NULL);
++        added = g_list_reverse (added);
++        changed = g_list_reverse (changed);
+ 
 -static void
 -expander_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
 -{
@@ -3601,10 +3804,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        GduExpander *expander;
 -
 -        pool = GDU_POOL (user_data);
-+        need_recompute = (added != NULL || removed != NULL);
-+        added = g_list_reverse (added);
-+        changed = g_list_reverse (changed);
- 
+-
 -        expander = gdu_pool_get_expander_by_object_path (pool, object_path);
 -        if (expander == NULL) {
 -                g_warning ("Ignoring change event on non-existant expander %s", object_path);
@@ -3632,9 +3832,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -}
 -
 -/* ---------------------------------------------------------------------------------------------------- */
-+        for (l = changed; l != NULL; l = l->next) {
-+                ChangedDevice *c = l->data;
- 
+-
 -static void
 -port_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
 -
@@ -3645,7 +3843,9 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        GduPort *port;
 -
 -        pool = GDU_POOL (user_data);
--
++        for (l = changed; l != NULL; l = l->next) {
++                ChangedDevice *c = l->data;
+ 
 -        port = gdu_pool_get_port_by_object_path (pool, object_path);
 -        if (port != NULL) {
 -                g_object_unref (port);
@@ -3678,12 +3878,12 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                             port);
 -        g_signal_emit (pool, signals[PORT_ADDED], 0, port);
 -        //g_debug ("Added port %s", object_path);
+-
+-        recompute_presentables (pool);
 +        g_list_free (changed);
 +        g_list_free_full (added, g_object_unref);
 +        g_list_free_full (removed, g_object_unref);
  
--        recompute_presentables (pool);
--
 - out:
 -        ;
 +        return need_recompute;
@@ -3842,7 +4042,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  /**
   * gdu_pool_new:
   *
-@@ -1939,261 +1690,54 @@ gdu_pool_new (void)
+@@ -1939,261 +1690,57 @@ gdu_pool_new (void)
          return pool;
  }
  
@@ -3917,9 +4117,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                                    on_ssh_process_terminated,
 -                                                                    pool);
 -        }
-+        UDisksManager *manager;
-+        gboolean again;
- 
+-
 -        pool->priv->machine = GDU_PRESENTABLE (_gdu_machine_new (pool));
 -
 -        dbus_g_object_register_marshaller (
@@ -3954,14 +4152,8 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        if (!get_properties (pool)) {
 -                g_warning ("Couldn't get daemon properties");
 -                goto error;
-+        if (ssh_address != NULL) {
-+                g_set_error_literal (error,
-+                                     GDU_ERROR,
-+                                     GDU_ERROR_NOT_SUPPORTED,
-+                                     _("Managing the disks of another computer is not supported"));
-+                return NULL;
-         }
- 
+-        }
+-
 -        dbus_g_proxy_connect_signal (pool->priv->proxy, "DeviceAdded",
 -                                     G_CALLBACK (device_added_signal_handler), pool, NULL);
 -        dbus_g_proxy_connect_signal (pool->priv->proxy, "DeviceRemoved",
@@ -4017,13 +4209,21 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                GduDevice *device;
 -
 -                object_path = devices->pdata[n];
--
++        UDisksManager *manager;
++        gboolean again;
+ 
 -                device = _gdu_device_new_from_object_path (pool, object_path);
 -
 -                g_hash_table_insert (pool->priv->object_path_to_device,
 -                                     (gpointer) gdu_device_get_object_path (device),
 -                                     device);
--        }
++        if (ssh_address != NULL) {
++                g_set_error_literal (error,
++                                     GDU_ERROR,
++                                     GDU_ERROR_NOT_SUPPORTED,
++                                     _("Managing the disks of another computer is not supported"));
++                return NULL;
+         }
 -        g_ptr_array_foreach (devices, (GFunc) g_free, NULL);
 -        g_ptr_array_free (devices, TRUE);
 -
@@ -4040,7 +4240,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                GduAdapter *adapter;
 -
 -                object_path = adapters->pdata[n];
--
+ 
 -                adapter = _gdu_adapter_new_from_object_path (pool, object_path);
 +        pool = GDU_POOL (g_object_new (GDU_TYPE_POOL, NULL));
  
@@ -4066,9 +4266,9 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                GduExpander *expander;
 -
 -                object_path = expanders->pdata[n];
- 
--                expander = _gdu_expander_new_from_object_path (pool, object_path);
 -
+-                expander = _gdu_expander_new_from_object_path (pool, object_path);
+ 
 -                g_hash_table_insert (pool->priv->object_path_to_expander,
 -                                     (gpointer) gdu_expander_get_object_path (expander),
 -                                     expander);
@@ -4096,7 +4296,9 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                GduPort *port;
  
 -                object_path = ports->pdata[n];
--
++        /* The groups appear a little later.  Without the module LVM's volumes are shown as drives. */
++        udisks_manager_call_enable_module_sync (manager, "lvm2", TRUE, NULL, NULL);
+ 
 -                port = _gdu_port_new_from_object_path (pool, object_path);
 -
 -                g_hash_table_insert (pool->priv->object_path_to_port,
@@ -4130,7 +4332,33 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
          return NULL;
  }
  
-@@ -2801,7 +2345,7 @@ typedef struct {
+@@ -2410,6 +1957,25 @@ device_recurse (GduPool *pool, GduDevice *device, GList **ret, guint depth)
+                 }
+         }
+ 
++        if (gdu_device_is_linux_lvm2_lv (device)) {
++                GList *devices;
++                GList *l;
++
++                /* the objects of a volume group are made for its first physical volume, and must be there
++                 * for what is unlocked from a logical volume
++                 */
++                devices = gdu_pool_get_devices (pool);
++                for (l = devices; l != NULL; l = l->next) {
++                        if (l->data != device &&
++                            gdu_device_is_linux_lvm2_pv (l->data) &&
++                            g_strcmp0 (gdu_device_linux_lvm2_pv_get_group_uuid (l->data),
++                                       gdu_device_linux_lvm2_lv_get_group_uuid (device)) == 0)
++                                device_recurse (pool, l->data, ret, depth + 1);
++                }
++                g_list_foreach (devices, (GFunc) g_object_unref, NULL);
++                g_list_free (devices);
++        }
++
+         if (gdu_device_is_linux_md (device)) {
+                 gchar **slaves;
+                 guint n;
+@@ -2801,7 +2367,7 @@ typedef struct {
  } LinuxMdStartData;
  
  static void
@@ -4139,7 +4367,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxMdStartData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2838,7 +2382,7 @@ gdu_pool_op_linux_md_start (GduPool *pool,
+@@ -2838,7 +2404,7 @@ gdu_pool_op_linux_md_start (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4148,7 +4376,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                                                       component_objpaths,
                                                       (const char **) options,
                                                       op_linux_md_start_cb,
-@@ -2854,7 +2398,7 @@ typedef struct {
+@@ -2854,7 +2420,7 @@ typedef struct {
  } LinuxMdCreateData;
  
  static void
@@ -4157,7 +4385,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxMdCreateData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2896,7 +2440,7 @@ gdu_pool_op_linux_md_create (GduPool *pool,
+@@ -2896,7 +2462,7 @@ gdu_pool_op_linux_md_create (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4166,7 +4394,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                                                        component_objpaths,
                                                        level,
                                                        stripe_size,
-@@ -2915,7 +2459,7 @@ typedef struct {
+@@ -2915,7 +2481,7 @@ typedef struct {
  } LinuxLvm2VGStartData;
  
  static void
@@ -4175,7 +4403,18 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGStartData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2943,11 +2487,10 @@ gdu_pool_op_linux_lvm2_vg_start (GduPool *pool,
+@@ -2932,22 +2498,15 @@ gdu_pool_op_linux_lvm2_vg_start (GduPool *pool,
+                                  gpointer user_data)
+ {
+         LinuxLvm2VGStartData *data;
+-        char *options[16];
+ 
+         g_assert (pool != NULL);
+ 
+-        options[0] = NULL;
+-
+         data = g_new0 (LinuxLvm2VGStartData, 1);
+         data->pool = g_object_ref (pool);
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4184,14 +4423,11 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                          (const char **) options,
 -                                                          op_linux_lvm2_vg_start_cb,
 -                                                          data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_vg_start_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_vg_start_async (pool->priv->proxy, uuid, op_linux_lvm2_vg_start_cb, data);
  }
  
  
-@@ -2960,7 +2503,7 @@ typedef struct {
+@@ -2960,7 +2519,7 @@ typedef struct {
  } LinuxLvm2VGStopData;
  
  static void
@@ -4200,7 +4436,18 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGStopData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2988,11 +2531,10 @@ gdu_pool_op_linux_lvm2_vg_stop (GduPool *pool,
+@@ -2977,22 +2536,15 @@ gdu_pool_op_linux_lvm2_vg_stop (GduPool *pool,
+                                 gpointer user_data)
+ {
+         LinuxLvm2VGStopData *data;
+-        char *options[16];
+ 
+         g_assert (pool != NULL);
+ 
+-        options[0] = NULL;
+-
+         data = g_new0 (LinuxLvm2VGStopData, 1);
+         data->pool = g_object_ref (pool);
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4209,14 +4456,11 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                          (const char **) options,
 -                                                          op_linux_lvm2_vg_stop_cb,
 -                                                          data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_vg_stop_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_vg_stop_async (pool->priv->proxy, uuid, op_linux_lvm2_vg_stop_cb, data);
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3004,7 +2546,7 @@ typedef struct {
+@@ -3004,7 +2556,7 @@ typedef struct {
  } LinuxLvm2LVStartData;
  
  static void
@@ -4225,7 +4469,18 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2LVStartData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3033,12 +2575,10 @@ gdu_pool_op_linux_lvm2_lv_start (GduPool *pool,
+@@ -3022,23 +2574,15 @@ gdu_pool_op_linux_lvm2_lv_start (GduPool *pool,
+                                  gpointer user_data)
+ {
+         LinuxLvm2LVStartData *data;
+-        char *options[16];
+ 
+         g_assert (pool != NULL);
+ 
+-        options[0] = NULL;
+-
+         data = g_new0 (LinuxLvm2LVStartData, 1);
+         data->pool = g_object_ref (pool);
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4235,14 +4490,11 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                          (const char **) options,
 -                                                          op_linux_lvm2_lv_start_cb,
 -                                                          data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_lv_start_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_lv_start_async (pool->priv->proxy, group_uuid, uuid, op_linux_lvm2_lv_start_cb, data);
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3051,7 +2591,7 @@ typedef struct {
+@@ -3051,7 +2595,7 @@ typedef struct {
  } LinuxLvm2VGSetNameData;
  
  static void
@@ -4251,7 +4503,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGSetNameData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3077,11 +2617,10 @@ gdu_pool_op_linux_lvm2_vg_set_name (GduPool *pool,
+@@ -3077,11 +2621,7 @@ gdu_pool_op_linux_lvm2_vg_set_name (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4260,14 +4512,11 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                             new_name,
 -                                                             op_linux_lvm2_vg_set_name_cb,
 -                                                             data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_vg_set_name_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_vg_set_name_async (pool->priv->proxy, uuid, new_name, op_linux_lvm2_vg_set_name_cb, data);
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3093,7 +2632,7 @@ typedef struct {
+@@ -3093,7 +2633,7 @@ typedef struct {
  } LinuxLvm2LVSetNameData;
  
  static void
@@ -4276,7 +4525,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2LVSetNameData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3120,12 +2659,10 @@ gdu_pool_op_linux_lvm2_lv_set_name (GduPool *pool,
+@@ -3120,12 +2660,8 @@ gdu_pool_op_linux_lvm2_lv_set_name (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4286,14 +4535,12 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                             new_name,
 -                                                             op_linux_lvm2_lv_set_name_cb,
 -                                                             data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_lv_set_name_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_lv_set_name_async (pool->priv->proxy, group_uuid, uuid, new_name,
++                                            op_linux_lvm2_lv_set_name_cb, data);
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3137,7 +2674,7 @@ typedef struct {
+@@ -3137,7 +2673,7 @@ typedef struct {
  } LinuxLvm2LVRemoveData;
  
  static void
@@ -4302,7 +4549,18 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2LVRemoveData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3166,12 +2703,10 @@ gdu_pool_op_linux_lvm2_lv_remove (GduPool *pool,
+@@ -3155,23 +2691,15 @@ gdu_pool_op_linux_lvm2_lv_remove (GduPool *pool,
+                                   gpointer user_data)
+ {
+         LinuxLvm2LVRemoveData *data;
+-        char *options[16];
+ 
+         g_assert (pool != NULL);
+ 
+-        options[0] = NULL;
+-
+         data = g_new0 (LinuxLvm2LVRemoveData, 1);
+         data->pool = g_object_ref (pool);
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4312,14 +4570,11 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                           (const char **) options,
 -                                                           op_linux_lvm2_lv_remove_cb,
 -                                                           data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_lv_remove_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_lv_remove_async (pool->priv->proxy, group_uuid, uuid, op_linux_lvm2_lv_remove_cb, data);
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3183,7 +2718,7 @@ typedef struct {
+@@ -3183,7 +2711,7 @@ typedef struct {
  } LinuxLvm2LVCreateData;
  
  static void
@@ -4328,22 +4583,27 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                              char       *create_logical_volume_object_path,
                              GError *error,
                              gpointer user_data)
-@@ -3196,6 +2731,14 @@ op_linux_lvm2_lv_create_cb (DBusGProxy *proxy,
-         g_free (data);
- }
+@@ -3212,9 +2740,8 @@ gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
+                                   gpointer user_data)
+ {
+         LinuxLvm2LVCreateData *data;
+-        char *options[16];
+         char *fsoptions[16];
+-        guint n;
++        gint n;
  
-+static void
-+op_linux_lvm2_lv_create_failed_cb (GduUdProxy *proxy,
-+                                   GError     *error,
-+                                   gpointer    user_data)
-+{
-+        op_linux_lvm2_lv_create_cb (proxy, NULL, error, user_data);
-+}
-+
- void
- gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
-                                   const gchar *group_uuid,
-@@ -3238,18 +2781,10 @@ gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
+         g_assert (pool != NULL);
+ 
+@@ -3223,8 +2750,6 @@ gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
+         data->callback = callback;
+         data->user_data = user_data;
+ 
+-        options[0] = NULL;
+-
+         n = 0;
+         if (fslabel != NULL && strlen (fslabel) > 0) {
+                 fsoptions[n++] = g_strdup_printf ("label=%s", fslabel);
+@@ -3238,18 +2763,17 @@ gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
          }
          fsoptions[n] = NULL;
  
@@ -4359,14 +4619,21 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                           (const char **) fsoptions,
 -                                                           op_linux_lvm2_lv_create_cb,
 -                                                           data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_lv_create_failed_cb,
-+                                     data);
++        /* nothing in the application asks for stripes or mirrors */
++        _gdu_ud_pool_lvm_lv_create_async (pool->priv->proxy, group_uuid, name, size,
++                                          fstype, (const char **) fsoptions,
++                                          op_linux_lvm2_lv_create_cb, data);
++
++        while (n >= 0) {
++                /* one can be the passphrase */
++                if (fsoptions[n] != NULL)
++                        explicit_bzero (fsoptions[n], strlen (fsoptions[n]));
++                g_free (fsoptions[n--]);
++        }
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3261,7 +2796,7 @@ typedef struct {
+@@ -3261,7 +2785,7 @@ typedef struct {
  } LinuxLvm2VGAddPVData;
  
  static void
@@ -4375,7 +4642,18 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGAddPVData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3290,12 +2825,10 @@ gdu_pool_op_linux_lvm2_vg_add_pv (GduPool *pool,
+@@ -3279,23 +2803,16 @@ gdu_pool_op_linux_lvm2_vg_add_pv (GduPool *pool,
+                                   gpointer user_data)
+ {
+         LinuxLvm2VGAddPVData *data;
+-        char *options[16];
+ 
+         g_assert (pool != NULL);
+ 
+-        options[0] = NULL;
+-
+         data = g_new0 (LinuxLvm2VGAddPVData, 1);
+         data->pool = g_object_ref (pool);
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4385,14 +4663,12 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                           (const gchar **) options,
 -                                                           op_linux_lvm2_vg_add_pv_cb,
 -                                                           data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_vg_add_pv_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_vg_add_pv_async (pool->priv->proxy, uuid, physical_volume_object_path,
++                                          op_linux_lvm2_vg_add_pv_cb, data);
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3307,7 +2840,7 @@ typedef struct {
+@@ -3307,7 +2824,7 @@ typedef struct {
  } LinuxLvm2VGRemovePVData;
  
  static void
@@ -4401,7 +4677,18 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGRemovePVData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3336,12 +2869,10 @@ gdu_pool_op_linux_lvm2_vg_remove_pv (GduPool *pool,
+@@ -3325,23 +2842,90 @@ gdu_pool_op_linux_lvm2_vg_remove_pv (GduPool *pool,
+                                      gpointer user_data)
+ {
+         LinuxLvm2VGRemovePVData *data;
+-        char *options[16];
+ 
+         g_assert (pool != NULL);
+ 
+-        options[0] = NULL;
+-
+         data = g_new0 (LinuxLvm2VGRemovePVData, 1);
+         data->pool = g_object_ref (pool);
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4411,14 +4698,86 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                                                              (const gchar **) options,
 -                                                              op_linux_lvm2_vg_remove_pv_cb,
 -                                                              data);
-+        _gdu_ud_not_supported_async (pool->priv->proxy,
-+                                     _("Changing LVM volumes is not supported"),
-+                                     op_linux_lvm2_vg_remove_pv_cb,
-+                                     data);
++        _gdu_ud_pool_lvm_vg_remove_pv_async (pool->priv->proxy, vg_uuid, pv_uuid, op_linux_lvm2_vg_remove_pv_cb, data);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++typedef struct {
++        GduPool *pool;
++        GduPoolLinuxLvm2VGCreateCompletedFunc callback;
++        gpointer user_data;
++} LinuxLvm2VGCreateData;
++
++static void
++op_linux_lvm2_vg_create_cb (GduUdProxy *proxy, GError *error, gpointer user_data)
++{
++        LinuxLvm2VGCreateData *data = user_data;
++        _gdu_error_fixup (error);
++        if (data->callback != NULL)
++                data->callback (data->pool, error, data->user_data);
++        g_object_unref (data->pool);
++        g_free (data);
++}
++
++void
++gdu_pool_op_linux_lvm2_vg_create (GduPool     *pool,
++                                  const gchar *name,
++                                  GPtrArray   *device_object_paths,
++                                  GduPoolLinuxLvm2VGCreateCompletedFunc callback,
++                                  gpointer     user_data)
++{
++        LinuxLvm2VGCreateData *data;
++
++        g_assert (pool != NULL);
++
++        data = g_new0 (LinuxLvm2VGCreateData, 1);
++        data->pool = g_object_ref (pool);
++        data->callback = callback;
++        data->user_data = user_data;
++
++        _gdu_ud_pool_lvm_vg_create_async (pool->priv->proxy, name, device_object_paths, op_linux_lvm2_vg_create_cb, data);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++typedef struct {
++        GduPool *pool;
++        GduPoolLinuxLvm2VGDeleteCompletedFunc callback;
++        gpointer user_data;
++} LinuxLvm2VGDeleteData;
++
++static void
++op_linux_lvm2_vg_delete_cb (GduUdProxy *proxy, GError *error, gpointer user_data)
++{
++        LinuxLvm2VGDeleteData *data = user_data;
++        _gdu_error_fixup (error);
++        if (data->callback != NULL)
++                data->callback (data->pool, error, data->user_data);
++        g_object_unref (data->pool);
++        g_free (data);
++}
++
++void
++gdu_pool_op_linux_lvm2_vg_delete (GduPool     *pool,
++                                  const gchar *uuid,
++                                  GduPoolLinuxLvm2VGDeleteCompletedFunc callback,
++                                  gpointer     user_data)
++{
++        LinuxLvm2VGDeleteData *data;
++
++        g_assert (pool != NULL);
++
++        data = g_new0 (LinuxLvm2VGDeleteData, 1);
++        data->pool = g_object_ref (pool);
++        data->callback = callback;
++        data->user_data = user_data;
++
++        _gdu_ud_pool_lvm_vg_delete_async (pool->priv->proxy, uuid, op_linux_lvm2_vg_delete_cb, data);
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3372,47 +2903,12 @@ gdu_pool_get_daemon_version (GduPool *pool)
+@@ -3372,47 +2956,12 @@ gdu_pool_get_daemon_version (GduPool *pool)
  gboolean
  gdu_pool_is_daemon_inhibited (GduPool *pool)
  {
@@ -4468,7 +4827,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  /**
   * gdu_pool_get_known_filesystems:
   * @pool: A #GduPool.
-@@ -3484,14 +2980,14 @@ const gchar *
+@@ -3484,14 +3033,14 @@ const gchar *
  gdu_pool_get_ssh_user_name (GduPool *pool)
  {
          g_assert (pool != NULL);
@@ -4485,7 +4844,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  static void
-@@ -3514,23 +3010,13 @@ remove_all_objects_and_dbus_proxies (GduPool *pool)
+@@ -3514,23 +3063,13 @@ remove_all_objects_and_dbus_proxies (GduPool *pool)
          pool->priv->presentables = NULL;
  
          if (pool->priv->proxy != NULL) {
@@ -4514,6 +4873,27 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        pool->priv->is_disconnected = TRUE;
 -        g_signal_emit (pool, signals[DISCONNECTED], 0);
 -}
+diff --git a/src/gdu/gdu-pool.h b/src/gdu/gdu-pool.h
+--- a/src/gdu/gdu-pool.h
++++ b/src/gdu/gdu-pool.h
+@@ -196,6 +196,17 @@ void gdu_pool_op_linux_lvm2_vg_remove_pv (GduPool *pool,
+                                           GduPoolLinuxLvm2VGRemovePVCompletedFunc callback,
+                                           gpointer user_data);
+ 
++void gdu_pool_op_linux_lvm2_vg_create (GduPool     *pool,
++                                       const gchar *name,
++                                       GPtrArray   *device_object_paths,
++                                       GduPoolLinuxLvm2VGCreateCompletedFunc callback,
++                                       gpointer     user_data);
++
++void gdu_pool_op_linux_lvm2_vg_delete (GduPool     *pool,
++                                       const gchar *uuid,
++                                       GduPoolLinuxLvm2VGDeleteCompletedFunc callback,
++                                       gpointer     user_data);
++
+ G_END_DECLS
+ 
+ #endif /* __GDU_POOL_H */
 diff --git a/src/gdu/gdu-port.c b/src/gdu/gdu-port.c
 --- a/src/gdu/gdu-port.c
 +++ b/src/gdu/gdu-port.c
@@ -4940,7 +5320,7 @@ diff --git a/src/gdu/gdu-util.c b/src/gdu/gdu-util.c
          } else if (strcmp (fstype, "minix") == 0) {
                  if (long_string) {
                          /* Translators: long filesystem type for minix */
-@@ -403,12 +426,10 @@ gdu_get_job_description (const char *job_id)
+@@ -403,12 +426,26 @@ gdu_get_job_description (const char *job_id)
                  s = g_strdup (_("Checking RAID Array"));
          } else if (strcmp (job_id, "LinuxMdRepair") == 0) {
                  s = g_strdup (_("Repairing RAID Array"));
@@ -4950,6 +5330,22 @@ diff --git a/src/gdu/gdu-util.c b/src/gdu/gdu-util.c
 -                s = g_strdup (_("Running Extended SMART Self-Test"));
 -        } else if (strcmp (job_id, "DriveAtaSmartSelftestConveyance") == 0) {
 -                s = g_strdup (_("Running Conveyance SMART Self-Test"));
++        } else if (strcmp (job_id, "LinuxLvm2VGAddPV") == 0) {
++                s = g_strdup (_("Adding Physical Volume to Volume Group"));
++        } else if (strcmp (job_id, "LinuxLvm2VGRemovePV") == 0) {
++                s = g_strdup (_("Removing Physical Volume from Volume Group"));
++        } else if (strcmp (job_id, "LinuxLvm2VGSetName") == 0) {
++                s = g_strdup (_("Setting Name for Volume Group"));
++        } else if (strcmp (job_id, "LinuxLvm2LVCreate") == 0) {
++                s = g_strdup (_("Creating Logical Volume"));
++        } else if (strcmp (job_id, "LinuxLvm2LVRemove") == 0) {
++                s = g_strdup (_("Deleting Logical Volume"));
++        } else if (strcmp (job_id, "LinuxLvm2LVSetName") == 0) {
++                s = g_strdup (_("Setting Name for Logical Volume"));
++        } else if (strcmp (job_id, "LinuxLvm2LVStart") == 0) {
++                s = g_strdup (_("Starting Logical Volume"));
++        } else if (strcmp (job_id, "LinuxLvm2LVStop") == 0) {
++                s = g_strdup (_("Stopping Logical Volume"));
 +        } else if (strcmp (job_id, "DriveAtaSmartSelftest") == 0) {
 +                s = g_strdup (_("Running SMART Self-Test"));
 +        } else if (strcmp (job_id, "DriveBenchmark") == 0) {
@@ -4957,7 +5353,7 @@ diff --git a/src/gdu/gdu-util.c b/src/gdu/gdu-util.c
          } else if (strcmp (job_id, "DriveEject") == 0) {
                  s = g_strdup (_("Ejecting Media"));
          } else if (strcmp (job_id, "DriveDetach") == 0) {
-@@ -433,6 +454,7 @@ static struct {
+@@ -433,6 +470,7 @@ static struct {
  
          /* Linux */
          {"gpt", "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", N_("Linux Basic Data Partition")}, /* Same as MS BDP */
@@ -4965,7 +5361,7 @@ diff --git a/src/gdu/gdu-util.c b/src/gdu/gdu-util.c
          {"gpt", "A19D880F-05FC-4D3B-A006-743F0F84911E", N_("Linux RAID Partition")},
          {"gpt", "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F", N_("Linux Swap Partition")},
          {"gpt", "E6D6D379-F507-44C2-A23C-238F2A3DF928", N_("Linux LVM Partition")},
-@@ -659,7 +681,8 @@ gdu_util_get_default_part_type_for_scheme_and_fstype (const char *scheme, const
+@@ -659,7 +697,8 @@ gdu_util_get_default_part_type_for_scheme_and_fstype (const char *scheme, const
                          type = "0x0c";
                  } else if (g_strcmp0 (fstype, "swap") == 0) {
                          type = "0x82";
@@ -4975,7 +5371,7 @@ diff --git a/src/gdu/gdu-util.c b/src/gdu/gdu-util.c
                          type = "0x07";
                  } else if (g_strcmp0 (fstype, "minix") == 0) {
                          type = "0x81";
-@@ -670,9 +693,14 @@ gdu_util_get_default_part_type_for_scheme_and_fstype (const char *scheme, const
+@@ -670,9 +709,14 @@ gdu_util_get_default_part_type_for_scheme_and_fstype (const char *scheme, const
                  if (g_strcmp0 (fstype, "swap") == 0) {
                          /* Linux Swap Partition */
                          type = "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F";
@@ -4992,7 +5388,7 @@ diff --git a/src/gdu/gdu-util.c b/src/gdu/gdu-util.c
                  }
          } else if (g_strcmp0 (scheme, "apm") == 0) {
                  type = "Windows_FAT_32";
-@@ -929,6 +957,12 @@ gdu_util_get_connection_for_display (const char *connection_interface, guint64 c
+@@ -929,6 +973,12 @@ gdu_util_get_connection_for_display (const char *connection_interface, guint64 c
                  } else if (strcmp (connection_interface, "sdio") == 0) {
                          /* Translators: interface name for SDIO disks */
                          name = _("SDIO");
@@ -5027,6 +5423,27 @@ diff --git a/src/gdu/gdu-volume.c b/src/gdu/gdu-volume.c
  #include <stdlib.h>
  
  #include "gdu-private.h"
+diff --git a/src/gdu/org.gnome.palimpsest.policy b/src/gdu/org.gnome.palimpsest.policy
+new file mode 100644
+--- /dev/null
++++ b/src/gdu/org.gnome.palimpsest.policy
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
++ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
++<policyconfig>
++  <action id="org.gnome.palimpsest.grow-array">
++    <description>Expand a RAID array</description>
++    <message>Authentication is required to expand a RAID array</message>
++    <icon_name>gdu-raid-array</icon_name>
++    <defaults>
++      <allow_any>auth_admin</allow_any>
++      <allow_inactive>auth_admin</allow_inactive>
++      <allow_active>auth_admin_keep</allow_active>
++    </defaults>
++    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/gnome-disk-utility/gdu-grow-array</annotate>
++  </action>
++</policyconfig>
 diff --git a/src/palimpsest/Makefile.am b/src/palimpsest/Makefile.am
 --- a/src/palimpsest/Makefile.am
 +++ b/src/palimpsest/Makefile.am
@@ -5080,6 +5497,123 @@ diff --git a/src/palimpsest/gdu-section-linux-lvm2-volume-group.c b/src/palimpse
 -#include <dbus/dbus-glib.h>
  #include <stdlib.h>
  #include <math.h>
+ 
+@@ -46,6 +45,7 @@ struct _GduSectionLinuxLvm2VolumeGroupPrivate
+         GduButtonElement *vg_stop_button;
+         GduButtonElement *vg_edit_name_button;
+         GduButtonElement *vg_edit_pvs_button;
++        GduButtonElement *vg_delete_button;
+ };
+ 
+ G_DEFINE_TYPE (GduSectionLinuxLvm2VolumeGroup, gdu_section_linux_lvm2_volume_group, GDU_TYPE_SECTION)
+@@ -222,6 +222,56 @@ on_vg_edit_name_clicked (GduButtonElement *button_element,
+ 
+ /* ---------------------------------------------------------------------------------------------------- */
+ 
++static void
++lvm2_vg_delete_op_callback (GduPool   *pool,
++                            GError    *error,
++                            gpointer   user_data)
++{
++        GduShell *shell = GDU_SHELL (user_data);
++
++        if (error != NULL) {
++                gdu_shell_raise_error (shell, NULL, error, _("Error deleting Volume Group"));
++                g_error_free (error);
++        }
++        g_object_unref (shell);
++}
++
++static void
++on_vg_delete_button_clicked (GduButtonElement *button_element,
++                             gpointer          user_data)
++{
++        GduSectionLinuxLvm2VolumeGroup *section = GDU_SECTION_LINUX_LVM2_VOLUME_GROUP (user_data);
++        GduLinuxLvm2VolumeGroup *vg;
++        GduShell *shell;
++        GduPool *pool;
++        GtkWidget *dialog;
++        gint response;
++
++        /* the group can go away while the dialog is open */
++        vg = g_object_ref (GDU_LINUX_LVM2_VOLUME_GROUP (gdu_section_get_presentable (GDU_SECTION (section))));
++        shell = g_object_ref (gdu_section_get_shell (GDU_SECTION (section)));
++        pool = gdu_presentable_get_pool (GDU_PRESENTABLE (vg));
++
++        dialog = gdu_confirmation_dialog_new (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
++                                              GDU_PRESENTABLE (vg),
++                                              _("Are you sure you want to delete the volume group?"),
++                                              _("_Delete"));
++        gtk_widget_show_all (dialog);
++        response = gtk_dialog_run (GTK_DIALOG (dialog));
++        gtk_widget_destroy (dialog);
++        if (response == GTK_RESPONSE_OK)
++                gdu_pool_op_linux_lvm2_vg_delete (pool,
++                                                  gdu_linux_lvm2_volume_group_get_uuid (vg),
++                                                  lvm2_vg_delete_op_callback,
++                                                  g_object_ref (shell));
++
++        g_object_unref (pool);
++        g_object_unref (shell);
++        g_object_unref (vg);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
+ typedef struct {
+         GduShell *shell;
+         GduLinuxLvm2VolumeGroup *vg;
+@@ -556,7 +606,9 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
+         gchar *state_str;
+         gboolean show_vg_start_button;
+         gboolean show_vg_stop_button;
++        gboolean show_vg_delete_button;
+ 
++        show_vg_delete_button = FALSE;
+         show_vg_start_button = FALSE;
+         show_vg_stop_button = FALSE;
+ 
+@@ -590,12 +642,15 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
+         gdu_details_element_set_text (section->priv->num_pvs_element, s);
+         g_free (s);
+ 
++        /* it only goes away without its volumes, and there is nothing to start then */
++        show_vg_delete_button = gdu_linux_lvm2_volume_group_get_num_lvs (vg) == 0;
++
+         state = gdu_linux_lvm2_volume_group_get_state (vg);
+ 
+         switch (state) {
+         case GDU_LINUX_LVM2_VOLUME_GROUP_STATE_NOT_RUNNING:
+                 state_str = g_strdup (_("Not Running"));
+-                show_vg_start_button = TRUE;
++                show_vg_start_button = !show_vg_delete_button;
+                 break;
+         case GDU_LINUX_LVM2_VOLUME_GROUP_STATE_PARTIALLY_RUNNING:
+                 state_str = g_strdup (_("Partially Running"));
+@@ -618,6 +673,7 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
+  out:
+         gdu_button_element_set_visible (section->priv->vg_start_button, show_vg_start_button);
+         gdu_button_element_set_visible (section->priv->vg_stop_button, show_vg_stop_button);
++        gdu_button_element_set_visible (section->priv->vg_delete_button, show_vg_delete_button);
+ 
+         if (pv_device != NULL)
+                 g_object_unref (pv_device);
+@@ -743,6 +799,16 @@ gdu_section_linux_lvm2_volume_group_constructed (GObject *object)
+         g_ptr_array_add (elements, button_element);
+         section->priv->vg_edit_pvs_button = button_element;
+ 
++        button_element = gdu_button_element_new (GTK_STOCK_DELETE,
++                                                 _("_Delete Volume Group"),
++                                                 _("Delete the empty Volume Group"));
++        g_signal_connect (button_element,
++                          "clicked",
++                          G_CALLBACK (on_vg_delete_button_clicked),
++                          section);
++        g_ptr_array_add (elements, button_element);
++        section->priv->vg_delete_button = button_element;
++
+         gdu_button_table_set_elements (GDU_BUTTON_TABLE (table), elements);
+         g_ptr_array_unref (elements);
  
 diff --git a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimpsest/gdu-section-linux-md-drive.c
 --- a/src/palimpsest/gdu-section-linux-md-drive.c
@@ -5165,4 +5699,232 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
 +                        }
                          g_ptr_array_add (objpaths, (gpointer) gdu_device_get_object_path (d));
                  }
+ 
+@@ -725,6 +743,211 @@ new_linux_md_array_callback (GtkAction *action, gpointer user_data)
+ 
+ /* ---------------------------------------------------------------------------------------------------- */
+ 
++typedef struct {
++        GduShell *shell;
++        GduPool *pool;
++        gchar *name;
++        GPtrArray *drives;
++
++        /* List of created physical volumes - GduDevice objects */
++        GPtrArray *devices;
++} CreateVolumeGroupData;
++
++static void create_volume_group_do (CreateVolumeGroupData *data);
++
++/* takes @error, which is NULL on success */
++static void
++create_volume_group_done (CreateVolumeGroupData *data,
++                          GError                *error)
++{
++        if (error != NULL) {
++                gdu_shell_raise_error (data->shell, NULL, error, _("Error creating Volume Group"));
++                g_error_free (error);
++        }
++        g_object_unref (data->shell);
++        g_object_unref (data->pool);
++        g_free (data->name);
++        g_ptr_array_unref (data->drives);
++        g_ptr_array_unref (data->devices);
++        g_free (data);
++}
++
++static void
++create_volume_group_cb (GduPool  *pool,
++                        GError   *error,
++                        gpointer  user_data)
++{
++        create_volume_group_done (user_data, error);
++}
++
++static void
++create_volume_group_partition_cb (GduDrive     *drive,
++                                  GAsyncResult *res,
++                                  gpointer      user_data)
++{
++        CreateVolumeGroupData *data = user_data;
++        GduVolume *volume;
++        GduDevice *device;
++        GError *error = NULL;
++
++        volume = gdu_drive_create_volume_finish (drive, res, &error);
++        if (volume == NULL) {
++                create_volume_group_done (data, error);
++                return;
++        }
++        device = gdu_presentable_get_device (GDU_PRESENTABLE (volume));
++        g_object_unref (volume);
++        if (device == NULL) {
++                create_volume_group_done (data, g_error_new (GDU_ERROR, GDU_ERROR_FAILED,
++                                                             _("A new partition was removed in the meantime")));
++                return;
++        }
++        g_ptr_array_add (data->devices, device);
++        create_volume_group_do (data);
++}
++
++static void
++create_volume_group_do (CreateVolumeGroupData *data)
++{
++        GPtrArray *object_paths;
++        guint n;
++
++        if (data->devices->len < data->drives->len) {
++                GduDrive *drive = GDU_DRIVE (data->drives->pdata[data->devices->len]);
++                guint64 size = 0;
++
++                /* all the space that it can offer */
++                gdu_drive_can_create_volume (drive, NULL, &size, NULL, NULL);
++                gdu_drive_create_volume (drive,
++                                         size,
++                                         data->name,
++                                         GDU_CREATE_VOLUME_FLAGS_LINUX_LVM2,
++                                         (GAsyncReadyCallback) create_volume_group_partition_cb,
++                                         data);
++                return;
++        }
++
++        object_paths = g_ptr_array_new ();
++        for (n = 0; n < data->devices->len; n++) {
++                if (gdu_device_is_gone (data->devices->pdata[n])) {
++                        g_ptr_array_unref (object_paths);
++                        create_volume_group_done (data, g_error_new (GDU_ERROR, GDU_ERROR_FAILED,
++                                                                     _("A new partition was removed in the meantime")));
++                        return;
++                }
++                g_ptr_array_add (object_paths, (gpointer) gdu_device_get_object_path (data->devices->pdata[n]));
++        }
++        gdu_pool_op_linux_lvm2_vg_create (data->pool,
++                                          data->name,
++                                          object_paths,
++                                          create_volume_group_cb,
++                                          data);
++        g_ptr_array_unref (object_paths);
++}
++
++static gchar *
++volume_group_dialog_is_drive_ignored (GduDiskSelectionWidget *widget,
++                                      GduDrive               *drive,
++                                      gpointer                user_data)
++{
++        /* LVM doesn't look for physical volumes on logical volumes */
++        if (GDU_IS_LINUX_LVM2_VOLUME_GROUP (drive))
++                return g_strdup (_("Volume Groups can't be part of a Volume Group."));
++        return NULL;
++}
++
++static void
++volume_group_dialog_update (GtkDialog *dialog)
++{
++        GtkWidget *entry = g_object_get_data (G_OBJECT (dialog), "gdu-entry");
++        GtkWidget *disks = g_object_get_data (G_OBJECT (dialog), "gdu-disks");
++        GPtrArray *drives;
++
++        drives = gdu_disk_selection_widget_get_selected_drives (GDU_DISK_SELECTION_WIDGET (disks));
++        gtk_dialog_set_response_sensitive (dialog,
++                                           GTK_RESPONSE_OK,
++                                           drives->len > 0 && gtk_entry_get_text_length (GTK_ENTRY (entry)) > 0);
++        g_ptr_array_unref (drives);
++}
++
++static void
++new_linux_lvm2_volume_group_callback (GtkAction *action, gpointer user_data)
++{
++        GduShell *shell = GDU_SHELL (user_data);
++        GtkWidget *dialog;
++        GtkWidget *vbox;
++        GtkWidget *hbox;
++        GtkWidget *label;
++        GtkWidget *entry;
++        GtkWidget *disks;
++        GduPool *pool;
++
++        pool = gdu_shell_get_pool_for_selected_presentable (shell);
++
++        dialog = gtk_dialog_new_with_buttons (_("Create Volume Group"),
++                                              GTK_WINDOW (shell->priv->app_window),
++                                              GTK_DIALOG_MODAL | GTK_DIALOG_NO_SEPARATOR,
++                                              GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
++                                              _("C_reate"), GTK_RESPONSE_OK,
++                                              NULL);
++        gtk_dialog_set_default_response (GTK_DIALOG (dialog), GTK_RESPONSE_OK);
++        gtk_window_set_icon_name (GTK_WINDOW (dialog), "gdu-raid-array");
++        gtk_container_set_border_width (GTK_CONTAINER (dialog), 6);
++
++        vbox = gtk_vbox_new (FALSE, 12);
++        gtk_container_set_border_width (GTK_CONTAINER (vbox), 6);
++        gtk_box_pack_start (GTK_BOX (gtk_dialog_get_content_area (GTK_DIALOG (dialog))), vbox, TRUE, TRUE, 0);
++
++        hbox = gtk_hbox_new (FALSE, 12);
++        gtk_box_pack_start (GTK_BOX (vbox), hbox, FALSE, FALSE, 0);
++        label = gtk_label_new_with_mnemonic (_("_Name:"));
++        gtk_box_pack_start (GTK_BOX (hbox), label, FALSE, FALSE, 0);
++        entry = gtk_entry_new ();
++        gtk_entry_set_max_length (GTK_ENTRY (entry), 127);
++        /* Translators: the default name of a new volume group. Only A to Z, digits and _ are allowed. */
++        gtk_entry_set_text (GTK_ENTRY (entry), _("Volume_Group"));
++        gtk_entry_set_activates_default (GTK_ENTRY (entry), TRUE);
++        gtk_label_set_mnemonic_widget (GTK_LABEL (label), entry);
++        gtk_box_pack_start (GTK_BOX (hbox), entry, TRUE, TRUE, 0);
++
++        label = gtk_label_new (_("Select the disks to use. The group gets a partition in the largest free space "
++                                 "of each. Other partitions stay as they are."));
++        gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
++        gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
++        gtk_label_set_width_chars (GTK_LABEL (label), 70);
++        gtk_box_pack_start (GTK_BOX (vbox), label, FALSE, FALSE, 0);
++
++        disks = gdu_disk_selection_widget_new (pool, GDU_DISK_SELECTION_WIDGET_FLAGS_ALLOW_MULTIPLE);
++        g_signal_connect (disks,
++                          "is-drive-ignored",
++                          G_CALLBACK (volume_group_dialog_is_drive_ignored),
++                          NULL);
++        gtk_box_pack_start (GTK_BOX (vbox), disks, TRUE, TRUE, 0);
++
++        g_object_set_data (G_OBJECT (dialog), "gdu-entry", entry);
++        g_object_set_data (G_OBJECT (dialog), "gdu-disks", disks);
++        g_signal_connect_swapped (entry, "changed", G_CALLBACK (volume_group_dialog_update), dialog);
++        g_signal_connect_swapped (disks, "changed", G_CALLBACK (volume_group_dialog_update), dialog);
++        volume_group_dialog_update (GTK_DIALOG (dialog));
++
++        gtk_widget_set_size_request (dialog, 550, 450);
++        gtk_widget_show_all (dialog);
++        if (gtk_dialog_run (GTK_DIALOG (dialog)) == GTK_RESPONSE_OK) {
++                CreateVolumeGroupData *data;
++
++                data = g_new0 (CreateVolumeGroupData, 1);
++                data->shell = g_object_ref (shell);
++                data->pool = g_object_ref (pool);
++                data->name = g_strdup (gtk_entry_get_text (GTK_ENTRY (entry)));
++                data->drives = gdu_disk_selection_widget_get_selected_drives (GDU_DISK_SELECTION_WIDGET (disks));
++                data->devices = g_ptr_array_new_with_free_func (g_object_unref);
++                create_volume_group_do (data);
++        }
++        gtk_widget_destroy (dialog);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
+ static void
+ on_file_connect_action (GtkAction *action,
+                         gpointer   user_data)
+@@ -821,6 +1044,7 @@ static const gchar *ui =
+ #endif
+         "      <menu action='file-create'>"
+         "        <menuitem action='file-create-linux-md-array'/>"
++        "        <menuitem action='file-create-linux-lvm2-volume-group'/>"
+         "      </menu>"
+         "      <menuitem action='quit'/>"
+         "    </menu>"
+@@ -838,6 +1062,7 @@ static GtkActionEntry entries[] = {
+         {"file-connect", "gtk-connect", N_("Connect to _Server..."), NULL, N_("Manage storage devices on another machine"), G_CALLBACK (on_file_connect_action)},
+         {"file-create", NULL, N_("_Create"), NULL, NULL, NULL },
+         {"file-create-linux-md-array", "gdu-raid-array", N_("_RAID Array..."), NULL, N_("Create a RAID array"), G_CALLBACK (new_linux_md_array_callback)},
++        {"file-create-linux-lvm2-volume-group", "gdu-raid-array", N_("_Volume Group..."), NULL, N_("Create an LVM2 Volume Group"), G_CALLBACK (new_linux_lvm2_volume_group_callback)},
+         {"edit", NULL, N_("_Edit"), NULL, NULL, NULL },
+         {"help", NULL, N_("_Help"), NULL, NULL, NULL },
  

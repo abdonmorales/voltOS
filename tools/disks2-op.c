@@ -144,6 +144,72 @@ object_paths (char **files)
         return ret;
 }
 
+/* Whether to look at the group again: the daemon can still be reading it */
+static gboolean
+on_tick (gpointer data)
+{
+        g_main_loop_quit (loop);
+        return G_SOURCE_REMOVE;
+}
+
+/* The UUID of the group that a device belongs to.  It can take a moment until it is known. */
+static const char *
+group_uuid (GduDevice *device)
+{
+        int i;
+
+        for (i = 0; i < 100 && !gdu_device_is_linux_lvm2_pv (device); i++) {
+                g_timeout_add (100, on_tick, NULL);
+                g_main_loop_run (loop);
+        }
+        if (!gdu_device_is_linux_lvm2_pv (device)) {
+                fprintf (stderr, "not a physical volume of a group: %s\n", gdu_device_get_device_file (device));
+                exit (1);
+        }
+        return gdu_device_linux_lvm2_pv_get_group_uuid (device);
+}
+
+/* The UUID of a volume of the group */
+static char *
+volume_uuid (GduDevice *device, const char *name)
+{
+        char **volumes, *start = g_strdup_printf ("name=%s;uuid=", name);
+        int i;
+
+        group_uuid (device);
+        volumes = gdu_device_linux_lvm2_pv_get_group_logical_volumes (device);
+        for (i = 0; volumes[i] != NULL; i++) {
+                if (g_str_has_prefix (volumes[i], start)) {
+                        char *uuid = g_strdup (volumes[i] + strlen (start));
+
+                        *strchr (uuid, ';') = '\0';
+                        g_free (start);
+                        return uuid;
+                }
+        }
+        fprintf (stderr, "no volume %s\n", name);
+        exit (1);
+}
+
+static GduDevice *
+volume_device (const char *uuid)
+{
+        GList *devices = gdu_pool_get_devices (pool), *l;
+        GduDevice *ret = NULL;
+
+        for (l = devices; l != NULL && ret == NULL; l = l->next) {
+                if (gdu_device_is_linux_lvm2_lv (l->data) &&
+                    g_strcmp0 (gdu_device_linux_lvm2_lv_get_uuid (l->data), uuid) == 0)
+                        ret = g_object_ref (l->data);
+        }
+        g_list_free_full (devices, g_object_unref);
+        if (ret == NULL) {
+                fprintf (stderr, "volume has no device\n");
+                exit (1);
+        }
+        return ret;
+}
+
 static gboolean
 on_meanwhile_settled (gpointer data)
 {
@@ -271,6 +337,42 @@ main (int argc, char **argv)
         else if (g_str_equal (op, "md-remove") && n == 1)
                 gdu_device_op_linux_md_remove_component (device, object_paths (args)->pdata[0],
                                                          (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "md-expand"))                         /* device... */
+                gdu_device_op_linux_md_expand (device, object_paths (args), (gpointer) on_void, NULL);
+        /* LVM: DEVICE is a physical volume of the group */
+        else if (g_str_equal (op, "vg-create") && n >= 2)               /* name device... */
+                gdu_pool_op_linux_lvm2_vg_create (pool, args[0], object_paths (args + 1), (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "vg-delete") && n == 0)
+                gdu_pool_op_linux_lvm2_vg_delete (pool, group_uuid (device), (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "vg-start") && n == 0)
+                gdu_pool_op_linux_lvm2_vg_start (pool, group_uuid (device), (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "vg-stop") && n == 0)
+                gdu_pool_op_linux_lvm2_vg_stop (pool, group_uuid (device), (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "vg-rename") && n == 1)
+                gdu_pool_op_linux_lvm2_vg_set_name (pool, group_uuid (device), args[0], (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "vg-add") && n == 1)                  /* device */
+                gdu_pool_op_linux_lvm2_vg_add_pv (pool, group_uuid (device), object_paths (args)->pdata[0],
+                                                  (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "vg-remove") && n == 0)               /* removes DEVICE */
+                gdu_pool_op_linux_lvm2_vg_remove_pv (pool, group_uuid (device),
+                                                     gdu_device_linux_lvm2_pv_get_uuid (device),
+                                                     (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "lv-create") && (n == 4 || n == 5))   /* name size fs label [passphrase] */
+                gdu_pool_op_linux_lvm2_lv_create (pool, group_uuid (device), args[0],
+                                                  g_ascii_strtoull (args[1], NULL, 10), 0, 0, 0,
+                                                  args[2], args[3], args[4], TRUE, (gpointer) on_device, NULL);
+        else if (g_str_equal (op, "lv-start") && n == 1)
+                gdu_pool_op_linux_lvm2_lv_start (pool, group_uuid (device), volume_uuid (device, args[0]),
+                                                 (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "lv-stop") && n == 1)
+                gdu_device_op_linux_lvm2_lv_stop (volume_device (volume_uuid (device, args[0])),
+                                                  (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "lv-rename") && n == 2)               /* old new */
+                gdu_pool_op_linux_lvm2_lv_set_name (pool, group_uuid (device), volume_uuid (device, args[0]), args[1],
+                                                    (gpointer) on_void, NULL);
+        else if (g_str_equal (op, "lv-delete") && n == 1)
+                gdu_pool_op_linux_lvm2_lv_remove (pool, group_uuid (device), volume_uuid (device, args[0]),
+                                                  (gpointer) on_void, NULL);
         else {
                 fprintf (stderr, "bad operation %s\n", op);
                 return 2;

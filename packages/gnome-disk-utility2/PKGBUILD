@@ -1,25 +1,26 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 #
-# TEST BUILD: not in tools/build-packages.sh, not on the ISO, and not part of
-# voltos-gnome2.  It replaces Arch's gnome-disk-utility where installed.
-#
 # GNOME 2.32's Disk Utility (Palimpsest), the GTK 2 application, moved from
 # udisks 1 to udisks 2:
 #   gdu-udisks2.c, .h   everything that talks to udisks 2 (new)
-#   udisks2.patch       makes the rest of libgdu and the windows use it
-# Left out: what udisks 2 can't do (expanding a RAID array, changing LVM
-# volumes, creating an Apple partition map, managing another computer's
-# disks), the help manual and the Nautilus extension.
+#   udisks2.patch       makes the rest of libgdu and the windows use it, and
+#                       adds creating and deleting LVM volume groups and the
+#                       program that expands a RAID array (gdu-grow-array)
+# Left out: creating an Apple partition map and managing another computer's
+# disks, which udisks 2 can't do, the help manual and the Nautilus extension.
+#
+# It replaces Arch's gnome-disk-utility where installed.
 
 pkgname=gnome-disk-utility2
 pkgver=2.32.1
-pkgrel=2
+pkgrel=1
 pkgdesc="GNOME 2.32 Disk Utility (Palimpsest)"
 arch=('x86_64' 'aarch64')
 url="https://wiki.gnome.org/Apps/Disks"
 license=('LGPL-2.0-or-later')
 depends=('gtk2' 'glib2' 'libunique' 'libnotify' 'libgnome-keyring'
-         'libatasmart' 'libx11' 'udisks2')
+         'libatasmart' 'libx11' 'udisks2' 'udisks2-lvm2' 'lvm2' 'mdadm'
+         'polkit' 'bash')
 makedepends=('intltool' 'glib2-devel')
 optdepends=('dosfstools: FAT file systems'
             'exfatprogs: exFAT file systems'
@@ -36,9 +37,9 @@ source=("$_ubuntu/gnome-disk-utility_$pkgver.orig.tar.gz"
         gdu-connect-to-server-stub.c)
 # The first from gnome-disk-utility_2.32.1-0ubuntu4.dsc.
 sha256sums=('f04c9e5fb960e05924289ef79da44ec39852714a9a0329e05e352dfd1b7dda55'
-            '48ec1d798e350a548cc98bedeb8812799c105d25d692fb7b9ad619c5fd19927f'
-            '20f39caef0373c490a2beb12e809022d11e9a3c86234ff216c4ef2a518bfc90f'
-            'a6ec188a80345b368ce7b4849945cef569d31e0fd7ae468d44846e5dc1996602'
+            '9ede9c661fb08ca9f684070f5d1d4ceb59a5a22fc076239fc1c2bf07e3e1b6db'
+            '01ed8fb52cb318146f28bc8466ec50629a5356bd6f940260416f11b1cda96487'
+            'cbe83363fe80c087462112dc3a0bfbd4e909e2ddff7ea2d6838f261dd9ad7ad5'
             '58142103dc9a8e46d7ccb99576fcfcf7ec1e982c27e7ba483d9b57c01695f1f7')
 
 prepare() {

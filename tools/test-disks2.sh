@@ -20,12 +20,27 @@ pacman -Syu --noconfirm --needed base-devel git sudo
 "$top/tools/build-packages.sh" gtk2 libunique libgnome-keyring gnome-disk-utility2
 cp "$top"/out/repo/gnome-disk-utility2-[0-9]*.pkg.tar.zst "$out/"
 pacman -U --noconfirm --needed "$top"/out/repo/{gtk2,libunique,libgnome-keyring,gnome-disk-utility2}-[0-9]*.pkg.tar.zst
-pacman -S --noconfirm --needed cryptsetup mdadm dosfstools exfatprogs ntfsprogs xfsprogs \
+pacman -S --noconfirm --needed cryptsetup dosfstools exfatprogs ntfsprogs xfsprogs \
     btrfs-progs xorg-server-xvfb xdotool imagemagick ttf-dejavu
 gcc -Wall -Wno-deprecated-declarations -o /usr/local/bin/disks2-op "$top/tools/disks2-op.c" \
     -DGDU_API_IS_SUBJECT_TO_CHANGE $(pkg-config --cflags --libs gdu)
 
 loops=()
+# Whether a device is one of this script's loop devices, a partition of one, or
+# made only of those.
+is_ours() {     # device
+    local name=${1#/dev/} slave found=
+    if [[ $name =~ ^(loop[0-9]+)(p[0-9]+)?$ ]]; then
+        [[ " ${loops[*]} " == *" /dev/${BASH_REMATCH[1]} "* ]]
+        return
+    fi
+    [[ $name =~ ^(dm-|md)[0-9]+$ ]] || return 1
+    for slave in "/sys/block/$name"/slaves/*; do
+        [ -e "$slave" ] && is_ours "/dev/${slave##*/}" || return 1
+        found=1
+    done
+    [ -n "$found" ]
+}
 # Prints what the kernel made of a loop device or its partitions: RAID arrays
 # and unlocked volumes, as md127 or dm-0.
 holders() {     # device
@@ -33,28 +48,29 @@ holders() {     # device
     find "/sys/block/$base/holders" "/sys/block/$base/$base"p*/holders \
         -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort -u || :
 }
-# Whether a RAID array consists only of this script's loop devices.
-is_our_array() {    # device
-    local slave name found=
-    for slave in "/sys/block/${1#/dev/}"/slaves/*; do
-        [ -e "$slave" ] || return 1
-        name=${slave##*/}
-        [[ $name =~ ^(loop[0-9]+)(p[0-9]+)?$ ]] || return 1
-        [[ " ${loops[*]} " == *" /dev/${BASH_REMATCH[1]} "* ]] || return 1
-        found=1
-    done
-    [ -n "$found" ]
-}
 cleanup() {
     cp /tmp/udisks2.log /tmp/palimpsest.log "$out/" 2>/dev/null || :
     local l h
     umount /run/media/*/disks2-* /media/disks2-* 2>/dev/null || :
+    # Its name is unlikely enough to be another one's, but check the devices too.
+    for h in $(vgs --noheadings -o vg_name -S 'vg_name=~"^disks2vg"' 2>/dev/null); do
+        for l in $(vgs --noheadings -o pv_name "$h" 2>/dev/null); do
+            is_ours "$l" || continue 2
+        done
+        for l in $(lvs --noheadings -o lv_dm_path "$h" 2>/dev/null); do
+            l=$(basename "$(readlink -f "$l")")
+            for l in $(ls "/sys/block/$l/holders" 2>/dev/null); do
+                cryptsetup close "$(cat "/sys/block/$l/dm/name")" 2>/dev/null || :
+            done
+        done
+        vgchange -an "$h" >/dev/null 2>&1 || :
+    done
     for l in "${loops[@]}"; do
         swapoff "$l"p* 2>/dev/null || :
         for h in $(holders "$l"); do
             case $h in
             dm-*) cryptsetup close "$(cat "/sys/block/$h/dm/name")" 2>/dev/null || : ;;
-            md*)  ! is_our_array "/dev/$h" || mdadm --stop "/dev/$h" 2>/dev/null || : ;;
+            md*)  ! is_ours "/dev/$h" || mdadm --stop "/dev/$h" 2>/dev/null || : ;;
             esac
         done
         losetup -d "$l" 2>/dev/null || :
@@ -78,19 +94,13 @@ new_disk() {    # name size
     disk=$(losetup -fP --show "$work/$1.img")
     loops+=("$disk")
 }
-# Runs an operation of the application's library.  Refuses anything but a loop
-# device backed by one of this script's files, a partition of one, or the RAID
-# array made of them.
+# Runs an operation of the application's library, as $user if that is set.
+# Refuses anything but this script's loop devices and what was made of them, and
+# a disk with a ZFS pool that the caller made for this.
+user=
 op() {          # device operation args...
-    local base
-    if [ "$1" = "${md:-none}" ]; then
-        is_our_array "$1" || { echo "not our array: $1" >&2; exit 1; }
-    else
-        [[ $1 =~ ^(/dev/loop[0-9]+)(p[0-9]+)?$ ]] || { echo "not a loop device: $1" >&2; exit 1; }
-        base=${BASH_REMATCH[1]}
-        [[ $(losetup -n -O BACK-FILE "$base") == "$work"/* ]] || { echo "not ours: $1" >&2; exit 1; }
-    fi
-    timeout 120 disks2-op "$@"
+    [ "$1" = "${DISKS2_ZFS_DISK:-none}" ] || is_ours "$1" || { echo "not ours: $1" >&2; exit 1; }
+    timeout 170 ${user:+sudo -u "$user"} disks2-op "$@"
 }
 failed=0
 check() {       # description command...
@@ -249,7 +259,7 @@ check "create RAID 1" op "$c" md-create raid1 disks2 "$c" "$d"
 # Leaves the array made of $c and $d in $md.
 find_array() {
     md=/dev/$(holders "$c" | grep -m 1 '^md') &&
-        [ "/dev/$(holders "$d" | grep -m 1 '^md')" = "$md" ] && is_our_array "$md" ||
+        [ "/dev/$(holders "$d" | grep -m 1 '^md')" = "$md" ] && is_ours "$md" ||
         { echo "FAIL  the array is not there" | tee -a "$out/results.txt"; exit 1; }
 }
 find_array
@@ -295,6 +305,196 @@ check "partition in an array is not deleted" refused "another device" "${e}p1" d
 check "it is still in the table" is "${e}p1" PART_ENTRY_NUMBER 1
 mdadm --stop /dev/md/disks2-one
 check "partition is deleted after that" op "${e}p1" delete
+
+# RAID 5: expanding it, also while it is in use, and with a missing disk
+raid=()
+for i in 0 1 2 3 4; do
+    new_disk "raid$i" 300M
+    raid+=("$disk")
+done
+check "create RAID 5" op "${raid[0]}" md-create raid5 disks2-five "${raid[@]:0:3}"
+md=/dev/$(holders "${raid[0]}" | grep -m 1 '^md') && is_ours "$md" ||
+    { echo "FAIL  the RAID 5 is not there"; exit 1; }
+sys=/sys/block/${md#/dev/}
+mdadm --wait "$md" || :
+check "it is a RAID 5" grep -q raid5 "$sys/md/level"
+check "format it" op "$md" format ext4 disks2-five
+check "mount it" op "$md" mount
+dir=$(findmnt -n -o TARGET "$md")
+dd if=/dev/urandom of="$dir/data" bs=1M count=200 conv=fsync status=none
+sum=$(sha256sum <"$dir/data")
+size5=$(blockdev --getsize64 "$md")
+# Everything but this test's programs needs a password for this user.
+useradd -m disks2-user
+cat >/etc/polkit-1/rules.d/00-disks2-test.rules <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (subject.user == "disks2-user" &&
+        (action.id.indexOf("org.freedesktop.udisks2.") == 0 || action.id == "org.gnome.palimpsest.grow-array"))
+        return polkit.Result.YES;
+});
+EOF
+sleep 2
+check "the user can't run others as root" fails sudo -u disks2-user pkexec /usr/bin/true
+user=disks2-user
+check "mounted disk isn't added" refused mounted "$md" md-expand "$md"
+check "expand the RAID 5 with a 4th disk" op "$md" md-expand "${raid[3]}"
+user=
+check "it has 4 devices" grep -q '^4' "$sys/md/raid_disks"
+check "the data is there while it is expanded" test "$(sha256sum <"$dir/data")" = "$sum"
+mdadm --wait "$md" || :
+for i in {1..60}; do [ "$(cat "$sys/md/sync_action")" = idle ] && break; sleep 1; done
+check "expanding it is finished" grep -q idle "$sys/md/sync_action"
+check "it is larger" test "$(blockdev --getsize64 "$md")" -gt $((size5 * 14 / 10))
+sync
+echo 3 >/proc/sys/vm/drop_caches
+check "the data is there afterwards" test "$(sha256sum <"$dir/data")" = "$sum"
+check "no part of it is out of step" op "$md" md-check
+mdadm --fail "$md" "${raid[1]}"
+check "broken array is listed" bash -c "disks2-op list | grep -F '$md '"
+check "broken array isn't expanded" refused degraded "$md" md-expand "${raid[4]}"
+check "the new disk wasn't added to it" fails test -e "$sys/slaves/$(basename "${raid[4]}")"
+check "the broken disk is removed" op "$md" md-remove "${raid[1]}"
+check "the data is there without it" test "$(sha256sum <"$dir/data")" = "$sum"
+check "unmount it" op "$md" unmount
+check "stop the array with a missing disk" op "$md" md-stop
+check "start it without the disk" op "${raid[0]}" md-start "${raid[0]}" "${raid[2]}" "${raid[3]}"
+md=/dev/$(holders "${raid[0]}" | grep -m 1 '^md') && is_ours "$md" ||
+    { echo "FAIL  the RAID 5 is not there again"; exit 1; }
+sys=/sys/block/${md#/dev/}
+check "it kept its file system" is "$md" LABEL disks2-five
+check "add a disk in place of the broken one" op "$md" md-add "${raid[4]}"
+mdadm --wait "$md" || :
+check "it is complete again" grep -qx 0 "$sys/md/degraded"
+check "stop the RAID 5" op "$md" md-stop
+
+check "RAID 1 for expanding" op "$c" md-create raid1 disks2-one "$c" "$d"
+find_array
+check "RAID 1 isn't expanded" refused RAID-5 "$md" md-expand "${raid[1]}"
+mdadm --wait "$md" || :
+check "stop this RAID 1" op "$md" md-stop
+
+# LVM.  f and g have a partition for it, h is used whole.
+vg=disks2vg$$
+new_disk f 1G; f=$disk
+new_disk g 1G; g=$disk
+new_disk h 1G; h=$disk
+lvm=E6D6D379-F507-44C2-A23C-238F2A3DF928
+for l in "$f" "$g"; do
+    check "partition table for LVM" op "$l" table gpt
+    check "partition for LVM" op "$l" partition 0 1073741824 $lvm "LVM2: a name that is much too long for this table" "" ""
+done
+group() {       # vgs-field value [group]
+    [ "$(vgs --noheadings --units b --nosuffix -o "$1" "${3:-$vg}" | tr -d ' ')" = "$2" ]
+}
+volume() {      # lvs-field value volume
+    [ "$(lvs --noheadings -o "$1" "$vg/$3" | tr -d ' ')" = "$2" ]
+}
+blank() { ! blkid -p "$1"; }
+check "group with a bad name is refused" refused name "${f}p1" vg-create -ff "${f}p1"
+check "disk with partitions is not used for LVM" refused partitions "$f" vg-create "$vg" "$f"
+check "create a volume group" op "${f}p1" vg-create "$vg" "${f}p1" "${g}p1"
+check "it has 2 devices" group pv_count 2
+check "group is listed" bash -c "disks2-op list | grep '$vg \[Volume Group\]'"
+check "a second group with this name is refused" refused already "$h" vg-create "$vg" "$h"
+check "disk in a group isn't used for another" refused "volume group" "${f}p1" vg-create "${vg}x" "${f}p1"
+check "disk in a group isn't added to an array" refused "volume group" "${f}p1" md-create raid1 x "${f}p1" "$h"
+check "partition in a group without volumes is not deleted" refused "volume group" "${f}p1" delete
+lv() { op "$@" >"$work/lv" && cat "$work/lv"; }
+check "create a volume with ext4" lv "${f}p1" lv-create data 700000000 ext4 disks2-lv
+lv=$(tail -n 1 "$work/lv")
+is_ours "$lv" || { echo "FAIL  the volume $lv is not there"; exit 1; }
+check "it is ext4" is "$lv" LABEL disks2-lv
+check "it is large enough" test "$(blockdev --getsize64 "$lv")" -ge 700000000
+check "volume is listed in the group" bash -c "disks2-op list | grep '^    .* $lv '"
+check "volume with the same name is refused" refused "" "${f}p1" lv-create data 10000000 "" ""
+check "mount the volume" op "$lv" mount
+dir=$(findmnt -n -o TARGET "$lv")
+dd if=/dev/urandom of="$dir/data" bs=1M count=500 conv=fsync status=none
+sum=$(sha256sum <"$dir/data")
+check "mounted volume is not deleted" refused mounted "${f}p1" lv-delete data
+check "mounted volume is not stopped" refused mounted "${f}p1" lv-stop data
+check "its group is not stopped" refused mounted "${f}p1" vg-stop
+check "group with volumes is not deleted" refused "logical volumes" "${f}p1" vg-delete
+check "disk of the group is not formatted" refused "" "${f}p1" format ext4 no
+check "volume is still active" volume lv_active active data
+check "add a disk to the group" op "${f}p1" vg-add "$h"
+check "group has 3 devices" group pv_count 3
+check "remove the disk with the volume, while it is mounted" op "${f}p1" vg-remove
+check "group has 2 devices" group pv_count 2
+check "removed device is blank" blank "${f}p1"
+echo 3 >/proc/sys/vm/drop_caches
+check "the volume kept its data" test "$(sha256sum <"$dir/data")" = "$sum"
+check "partition is deleted then" op "${f}p1" delete
+check "create a large volume" op "$h" lv-create big 900000000 "" ""
+check "device without room elsewhere is not removed" refused "free space" "$h" vg-remove
+check "unmount the volume" op "$lv" unmount
+check "stop the volume" op "$h" lv-stop data
+check "it is stopped" volume lv_active "" data
+check "stopped volume is listed" bash -c "disks2-op list | grep 'Volume.* - 7[0-9]*$'"
+check "rename the stopped volume" op "$h" lv-rename data data2
+check "start the volume" op "$h" lv-start data2
+check "it is active" volume lv_active active data2
+check "rename the active volume" op "$h" lv-rename data2 data3
+check "volume with a bad name is refused" refused name "$h" lv-rename data3 "a b"
+check "rename the group" op "$h" vg-rename "${vg}n"
+vg=${vg}n
+check "stop the group" op "$h" vg-stop
+check "nothing is active" bash -c "! lvs --noheadings -o lv_active '$vg' | grep -q active"
+check "start the group" op "$h" vg-start
+check "all is active" test "$(lvs --noheadings -o lv_active "$vg" | grep -c active)" = 2
+check "file system is still there" is "/dev/$vg/data3" LABEL disks2-lv
+check "delete the large volume" op "$h" lv-delete big
+lvcreate -y -s -n snap -L 50M "$vg/data3" >/dev/null || { echo "FAIL  can't make a snapshot"; failed=1; }
+sleep 2
+check "volume with a snapshot is not deleted" refused snapshots "$h" lv-delete data3
+check "delete the snapshot" op "$h" lv-delete snap
+check "create an encrypted volume" lv "$h" lv-create secret 100000000 ext4 disks2-secret disks2-test-passphrase
+clear=$(tail -n 1 "$work/lv")
+is_ours "$clear" || { echo "FAIL  the unlocked volume $clear is not there"; exit 1; }
+check "it is LUKS" is "/dev/$vg/secret" TYPE crypto_LUKS
+check "its content is listed" bash -c "disks2-op list | grep '^      .* $clear '"
+check "unlocked volume is not deleted" refused unlocked "$h" lv-delete secret
+check "lock it" op "$(readlink -f "/dev/$vg/secret")" lock
+check "delete the locked volume" op "$h" lv-delete secret
+
+# A group with a missing disk: nothing may be lost, and it comes back.
+check "volume on both disks" op "$h" lv-create both 1100000000 "" ""
+check "stop the group for the missing disk" op "$h" vg-stop
+losetup -d "$g"
+udevadm settle
+for i in {1..20}; do [ -e "${g}p1" ] || break; sleep 0.5; done
+sleep 3
+check "group with a missing disk is listed" bash -c "disks2-op list | grep '$vg'"
+check "volume with a missing part is not started" refused "" "$h" lv-start both
+check "no disk is removed from it" refused missing "$h" vg-remove
+check "all volumes are still there" test "$(lvs --noheadings -o lv_name "$vg" | wc -l)" = 2
+losetup -P "$g" "$work/g.img"
+udevadm settle
+sleep 3
+check "group is complete again" group vg_missing_pv_count 0
+check "start the group again" op "$h" vg-start
+check "the data is still there" is "/dev/$vg/data3" LABEL disks2-lv
+check "delete one volume" op "$h" lv-delete both
+check "delete the other" op "$h" lv-delete data3
+check "delete the group" op "$h" vg-delete
+check "group is gone" fails vgs "$vg"
+check "its disk is blank" blank "$h"
+check "disk is shown as unused" bash -c "disks2-op list | grep -F ' $h ' | grep -q Unknown"
+check "its partition can be deleted" op "${g}p1" delete
+
+# Disks that are in use in other ways
+check "partition to be mounted" op "$f" partition 0 500000000 $linux "" ext4 inuse
+check "mount it" op "${f}p1" mount
+check "mounted partition is not used for LVM" refused mounted "${f}p1" vg-create "$vg" "${f}p1"
+check "mounted partition is not used for RAID" refused mounted "${f}p1" md-create raid1 x "${f}p1" "$h"
+check "unmount it" op "${f}p1" unmount
+if [ -n "${DISKS2_ZFS_DISK:-}" ]; then
+    z=$DISKS2_ZFS_DISK
+    check "disk of a ZFS pool is not used for LVM" refused "" "$z" vg-create "$vg" "$z"
+    check "disk of a ZFS pool is not used for RAID" refused "" "$z" md-create raid1 x "$z" "$h"
+    check "disk of a ZFS pool is not formatted" refused "" "$z" format ext4 no
+    check "it still has the pool" is "$z" TYPE zfs_member
+fi
 
 # The application itself: it starts, lists the disks and stays up.
 export DISPLAY=:9 DBUS_SESSION_BUS_ADDRESS=unix:path=$work/session

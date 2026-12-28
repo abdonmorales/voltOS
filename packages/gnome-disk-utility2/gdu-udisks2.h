@@ -316,6 +316,31 @@ void _gdu_ud_pool_linux_md_create_async (GduUdProxy *proxy, GPtrArray *component
                                          guint64 stripe_size, const char *name, const char **options,
                                          GduUdStringReply callback, gpointer user_data);
 
+void _gdu_ud_device_linux_md_expand_async (GduUdProxy *proxy, GPtrArray *components,
+                                           GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_vg_start_async (GduUdProxy *proxy, const char *uuid, GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_vg_stop_async (GduUdProxy *proxy, const char *uuid, GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_vg_set_name_async (GduUdProxy *proxy, const char *uuid, const char *name,
+                                    GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_vg_create_async (GduUdProxy *proxy, const char *name, GPtrArray *devices,
+                                  GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_vg_delete_async (GduUdProxy *proxy, const char *uuid, GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_vg_add_pv_async (GduUdProxy *proxy, const char *uuid, const char *device,
+                                  GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_vg_remove_pv_async (GduUdProxy *proxy, const char *uuid, const char *pv_uuid,
+                                     GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_lv_start_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                 GduUdReply callback, gpointer user_data);
+void _gdu_ud_device_lvm_lv_stop_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                  GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_lv_set_name_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                    const char *name, GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_lv_remove_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                  GduUdReply callback, gpointer user_data);
+void _gdu_ud_pool_lvm_lv_create_async (GduUdProxy *proxy, const char *group_uuid, const char *name, guint64 size,
+                                  const char *fstype, const char **fsoptions,
+                                  GduUdStringReply callback, gpointer user_data);
+
 /* For what udisks 2 can't do: fails with GDU_ERROR_NOT_SUPPORTED, from the main loop */
 void _gdu_ud_not_supported_async (GduUdProxy *proxy, const char *message, GduUdReply callback, gpointer user_data);
 

@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
@@ -747,6 +748,16 @@ static const struct {
         { "md-raid-add-device",       "LinuxMdAddSpare" },
         { "md-raid-remove-device",    "LinuxMdRemoveComponent" },
         { "md-raid-fault-device",     "LinuxMdRemoveComponent" },
+        { "lvm-pv-create",            "LinuxLvm2VGAddPV" },
+        { "lvm-vg-add-device",        "LinuxLvm2VGAddPV" },
+        { "lvm-vg-empty-device",      "LinuxLvm2VGRemovePV" },
+        { "lvm-vg-rem-device",        "LinuxLvm2VGRemovePV" },
+        { "lvm-vg-rename",            "LinuxLvm2VGSetName" },
+        { "lvm-vg-create-volume",     "LinuxLvm2LVCreate" },
+        { "lvm-lvol-delete",          "LinuxLvm2LVRemove" },
+        { "lvm-lvol-rename",          "LinuxLvm2LVSetName" },
+        { "lvm-lvol-activate",        "LinuxLvm2LVStart" },
+        { "lvm-lvol-deactivate",      "LinuxLvm2LVStop" },
         { "drive-eject",              "DriveEject" },
         /* udisks 2 doesn't say which one it is */
         { "ata-smart-selftest",       "DriveAtaSmartSelftest" },
@@ -790,6 +801,221 @@ fill_job (DeviceProperties *props, GduUdSnapshot *s, UDisksObject *object)
         props->job_initiated_by_uid = udisks_job_get_started_by_uid (job);
         props->job_is_cancellable = udisks_job_get_cancelable (job);
         props->job_percentage = udisks_job_get_progress_valid (job) ? udisks_job_get_progress (job) * 100.0 : -1.0;
+}
+
+/* ---------------------------------------------------------------------------------------------------- */
+/* LVM is in a module of the daemon, which has its own library, so these use plain proxies */
+
+static UDisksObject *get_object (GduUdProxy *proxy, const gchar *path);
+
+static GDBusProxy *
+get_lvm_iface (UDisksObject *object, const gchar *name)
+{
+        gchar *full_name = g_strconcat ("org.freedesktop.UDisks2.", name, NULL);
+        GDBusInterface *iface = g_dbus_object_get_interface (G_DBUS_OBJECT (object), full_name);
+
+        g_free (full_name);
+        return iface != NULL ? G_DBUS_PROXY (iface) : NULL;
+}
+
+/* For strings and object paths; never NULL */
+static gchar *
+dup_lvm_string (GDBusProxy *proxy, const gchar *property)
+{
+        GVariant *value = proxy != NULL ? g_dbus_proxy_get_cached_property (proxy, property) : NULL;
+        gchar *ret;
+
+        ret = g_strdup (value != NULL && (g_variant_is_of_type (value, G_VARIANT_TYPE_STRING) ||
+                                          g_variant_is_of_type (value, G_VARIANT_TYPE_OBJECT_PATH)) ?
+                        g_variant_get_string (value, NULL) : "");
+        g_clear_pointer (&value, g_variant_unref);
+        return ret;
+}
+
+static guint64
+get_lvm_uint64 (GDBusProxy *proxy, const gchar *property)
+{
+        GVariant *value = proxy != NULL ? g_dbus_proxy_get_cached_property (proxy, property) : NULL;
+        guint64 ret;
+
+        ret = value != NULL && g_variant_is_of_type (value, G_VARIANT_TYPE_UINT64) ? g_variant_get_uint64 (value) : 0;
+        g_clear_pointer (&value, g_variant_unref);
+        return ret;
+}
+
+static gboolean
+get_lvm_boolean (GDBusProxy *proxy, const gchar *property)
+{
+        GVariant *value = proxy != NULL ? g_dbus_proxy_get_cached_property (proxy, property) : NULL;
+        gboolean ret;
+
+        ret = value != NULL && g_variant_is_of_type (value, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean (value);
+        g_clear_pointer (&value, g_variant_unref);
+        return ret;
+}
+
+/* The volumes of a group, to be freed with g_list_free_full(..., g_object_unref), in order of their
+ * paths.  Pools for thin volumes have no device and can only be deleted along with their volumes, so
+ * they are left out.
+ */
+static gint
+compare_proxies (gconstpointer a, gconstpointer b)
+{
+        return strcmp (g_dbus_proxy_get_object_path ((GDBusProxy *) a),
+                       g_dbus_proxy_get_object_path ((GDBusProxy *) b));
+}
+
+static GList *
+get_group_members (GList *objects, const gchar *interface, const gchar *group_path)
+{
+        GList *l;
+        GList *ret = NULL;
+
+        for (l = objects; l != NULL; l = l->next) {
+                GDBusProxy *member = get_lvm_iface (UDISKS_OBJECT (l->data), interface);
+                gchar *path = dup_lvm_string (member, "VolumeGroup");
+
+                if (member != NULL && g_strcmp0 (path, group_path) == 0)
+                        ret = g_list_prepend (ret, g_object_ref (member));
+                g_free (path);
+                g_clear_object (&member);
+        }
+        return g_list_sort (ret, compare_proxies);
+}
+
+static gboolean
+is_volume_pool (GDBusProxy *volume)
+{
+        gchar *type = dup_lvm_string (volume, "Type");
+        gboolean ret = strcmp (type, "pool") == 0;
+
+        g_free (type);
+        return ret;
+}
+
+/* The daemon can leave the path of a deleted group in the property, so look for the group too */
+static gboolean
+is_in_no_group (GduUdProxy *proxy, const gchar *path, const gchar *unused)
+{
+        UDisksObject *object = get_object (proxy, path);
+        GDBusProxy *device = object != NULL ? get_lvm_iface (object, "PhysicalVolume") : NULL;
+        gchar *group_path = dup_lvm_string (device, "VolumeGroup");
+        UDisksObject *group = get_object (proxy, group_path);
+        gboolean ret = group == NULL;
+
+        g_clear_object (&group);
+        g_free (group_path);
+        g_clear_object (&device);
+        g_clear_object (&object);
+        return ret;
+}
+
+static void
+fill_lvm_group (DeviceProperties *props, GduUdSnapshot *s, const gchar *group_path, GDBusProxy *group)
+{
+        GPtrArray *volumes = g_ptr_array_new ();
+        GPtrArray *devices = g_ptr_array_new ();
+        GVariant *missing;
+        GList *members;
+        GList *l;
+
+        props->linux_lvm2_pv_group_name = dup_lvm_string (group, "Name");
+        props->linux_lvm2_pv_group_uuid = dup_lvm_string (group, "UUID");
+        props->linux_lvm2_pv_group_size = get_lvm_uint64 (group, "Size");
+        props->linux_lvm2_pv_group_unallocated_size = get_lvm_uint64 (group, "FreeSize");
+        props->linux_lvm2_pv_group_extent_size = get_lvm_uint64 (group, "ExtentSize");
+
+        members = get_group_members (s->objects, "LogicalVolume", group_path);
+        for (l = members; l != NULL; l = l->next) {
+                gchar *name = dup_lvm_string (l->data, "Name");
+                gchar *uuid = dup_lvm_string (l->data, "UUID");
+
+                if (!is_volume_pool (l->data) && *uuid != '\0')
+                        g_ptr_array_add (volumes, g_strdup_printf ("name=%s;uuid=%s;size=%" G_GUINT64_FORMAT,
+                                                                   name, uuid, get_lvm_uint64 (l->data, "Size")));
+                g_free (uuid);
+                g_free (name);
+        }
+        g_list_free_full (members, g_object_unref);
+
+        members = get_group_members (s->objects, "PhysicalVolume", group_path);
+        for (l = members; l != NULL; l = l->next) {
+                UDisksObject *object = lookup (s->path_to_object, g_dbus_proxy_get_object_path (l->data));
+                UDisksBlock *block = object != NULL ? udisks_object_peek_block (object) : NULL;
+                guint64 size = get_lvm_uint64 (l->data, "Size");
+                guint64 free_size = get_lvm_uint64 (l->data, "FreeSize");
+
+                if (block != NULL && udisks_block_get_id_uuid (block) != NULL)
+                        g_ptr_array_add (devices, g_strdup_printf ("uuid=%s;size=%" G_GUINT64_FORMAT
+                                                                   ";allocated_size=%" G_GUINT64_FORMAT,
+                                                                   udisks_block_get_id_uuid (block), size,
+                                                                   size - MIN (free_size, size)));
+        }
+        g_list_free_full (members, g_object_unref);
+
+        missing = g_dbus_proxy_get_cached_property (group, "MissingPhysicalVolumes");
+        if (missing != NULL && g_variant_is_of_type (missing, G_VARIANT_TYPE_STRING_ARRAY)) {
+                GVariantIter iter;
+                const gchar *uuid;
+
+                g_variant_iter_init (&iter, missing);
+                while (g_variant_iter_next (&iter, "&s", &uuid))
+                        g_ptr_array_add (devices, g_strdup_printf ("uuid=%s;size=0;allocated_size=0", uuid));
+        }
+        g_clear_pointer (&missing, g_variant_unref);
+
+        props->linux_lvm2_pv_group_logical_volumes = ptr_array_to_strv (volumes, FALSE);
+        props->linux_lvm2_pv_group_physical_volumes = ptr_array_to_strv (devices, FALSE);
+}
+
+static void
+fill_lvm (DeviceProperties *props, GduUdSnapshot *s, UDisksObject *object, UDisksBlock *block)
+{
+        GDBusProxy *device = get_lvm_iface (object, "PhysicalVolume");
+        GDBusProxy *lvm_block = get_lvm_iface (object, "Block.LVM2");
+        GDBusProxy *volume = NULL;
+        GDBusProxy *group = NULL;
+        UDisksObject *other;
+        gchar *path;
+
+        path = dup_lvm_string (device, "VolumeGroup");
+        other = lookup (s->path_to_object, path);
+        group = other != NULL ? get_lvm_iface (other, "VolumeGroup") : NULL;
+        if (group != NULL) {
+                props->device_is_linux_lvm2_pv = TRUE;
+                props->linux_lvm2_pv_uuid = dup_str (udisks_block_get_id_uuid (block));
+                props->linux_lvm2_pv_num_metadata_areas = 1;
+                fill_lvm_group (props, s, path, group);
+        }
+        g_clear_object (&group);
+        g_free (path);
+
+        path = dup_lvm_string (lvm_block, "LogicalVolume");
+        other = lookup (s->path_to_object, path);
+        volume = other != NULL ? get_lvm_iface (other, "LogicalVolume") : NULL;
+        g_free (path);
+        path = dup_lvm_string (volume, "VolumeGroup");
+        other = lookup (s->path_to_object, path);
+        group = other != NULL ? get_lvm_iface (other, "VolumeGroup") : NULL;
+        if (group != NULL) {
+                /* shown in its group */
+                props->device_is_linux_lvm2_lv = TRUE;
+                props->device_is_drive = FALSE;
+                props->linux_lvm2_lv_name = dup_lvm_string (volume, "Name");
+                props->linux_lvm2_lv_uuid = dup_lvm_string (volume, "UUID");
+                props->linux_lvm2_lv_group_name = dup_lvm_string (group, "Name");
+                props->linux_lvm2_lv_group_uuid = dup_lvm_string (group, "UUID");
+        }
+        g_clear_object (&group);
+        g_clear_object (&volume);
+        g_free (path);
+        g_clear_object (&lvm_block);
+        g_clear_object (&device);
+
+        if (props->linux_lvm2_pv_group_logical_volumes == NULL)
+                props->linux_lvm2_pv_group_logical_volumes = empty_strv ();
+        if (props->linux_lvm2_pv_group_physical_volumes == NULL)
+                props->linux_lvm2_pv_group_physical_volumes = empty_strv ();
 }
 
 /* The name in /sys/class/block, such as sda1, or etherd!e0.0 for /dev/etherd/e0.0 */
@@ -871,6 +1097,7 @@ _gdu_ud_device_properties_new (GduUdSnapshot *s,
         props->device_is_drive = !props->device_is_partition && !props->device_is_luks_cleartext;
 
         fill_md (props, s, object_path, block);
+        fill_lvm (props, s, object, block);
 
         /* each path to a multipath drive; the drive itself is another device */
         if (strcmp (props->id_type, "mpath_member") == 0)
@@ -2158,6 +2385,7 @@ partition_create (Op *op, GError **error)
         const gchar *label = op->str[1];
         const gchar *fstype = op->str[2];
         gchar *scheme;
+        gchar *short_label = NULL;
         gchar *path = NULL;
         gchar *found;
         gboolean extended = FALSE;
@@ -2182,6 +2410,11 @@ partition_create (Op *op, GError **error)
                 label = "";     /* there are none in these tables */
         } else if (g_strcmp0 (scheme, "gpt") == 0) {
                 round_up_in_gpt (proxy, op->num[0], &op->num[1]);
+                /* there is no room for more */
+                if (label != NULL && g_utf8_validate (label, -1, NULL) && g_utf8_strlen (label, -1) > 36) {
+                        short_label = g_utf8_substring (label, 0, 36);
+                        label = short_label;
+                }
         }
 
         if (!udisks_partition_table_call_create_partition_sync (table, op->num[0], op->num[1],
@@ -2225,6 +2458,7 @@ partition_create (Op *op, GError **error)
         ret = TRUE;
  out:
         g_free (path);
+        g_free (short_label);
         g_free (scheme);
         g_object_unref (table);
         return ret;
@@ -2284,6 +2518,10 @@ check_not_in_use (GduUdProxy *proxy, const gchar *path, GError **error)
         g_clear_object (&object);
         if (in_use)
                 return set_busy (error, _("The partition is used as swap space"));
+
+        /* also if no volume of the group is active */
+        if (!is_in_no_group (proxy, path, NULL))
+                return set_busy (error, _("The partition is a physical volume of a volume group"));
 
         block = get_iface (proxy, path, "Block", error);
         if (block == NULL)
@@ -3161,6 +3399,34 @@ _gdu_ud_device_linux_md_check_async (GduUdProxy *proxy, const char **options,
         op_start (op);
 }
 
+static gchar **
+ptr_array_dup_to_strv (GPtrArray *a)
+{
+        GPtrArray *copy = g_ptr_array_new ();
+        guint n;
+
+        for (n = 0; n < a->len; n++)
+                g_ptr_array_add (copy, g_strdup (a->pdata[n]));
+        return ptr_array_to_strv (copy, FALSE);
+}
+
+/* Whether a device can be erased to make it a part of a RAID array or a volume group */
+static gboolean
+check_can_become_member (GduUdProxy *proxy, const gchar *path, GError **error)
+{
+        UDisksObject *object;
+        gboolean has_table;
+
+        if (!check_not_in_use (proxy, path, error))
+                return FALSE;
+        object = get_object (proxy, path);
+        has_table = object != NULL && udisks_object_peek_partition_table (object) != NULL;
+        g_clear_object (&object);
+        if (has_table)
+                return set_busy (error, _("The device has partitions"));
+        return TRUE;
+}
+
 static gboolean
 linux_md_add_spare (Op *op, GError **error)
 {
@@ -3168,6 +3434,8 @@ linux_md_add_spare (Op *op, GError **error)
         gchar *path = NULL;
         gboolean ret = FALSE;
 
+        if (!check_can_become_member (op->proxy, op->str[0], error))
+                return FALSE;
         raid = get_array_iface (op->proxy, &path, error);
         if (raid != NULL) {
                 ret = udisks_mdraid_call_add_device_sync (raid, op->str[0], no_options (), NULL, error);
@@ -3185,6 +3453,125 @@ _gdu_ud_device_linux_md_add_spare_async (GduUdProxy *proxy, const char *componen
 
         op->str[0] = g_strdup (component);
         op_add_device (op, component);
+        op_start (op);
+}
+
+/* udisks 2 can add a device to an array, but not have it hold data.  A program that runs as root does. */
+static gboolean
+grow_array (const gchar *name, guint num_devices, GError **error)
+{
+        gchar *number = g_strdup_printf ("%u", num_devices);
+        gchar *argv[5];
+        gchar *message = NULL;
+        gint status = 0;
+        guint n = 0;
+        gboolean ret;
+
+        if (geteuid () != 0)
+                argv[n++] = "pkexec";
+        argv[n++] = GDU_GROW_ARRAY;
+        argv[n++] = (gchar *) name;
+        argv[n++] = number;
+        argv[n] = NULL;
+        ret = g_spawn_sync ("/", argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL, NULL, NULL,
+                            NULL, &message, &status, error);
+        if (ret && !(WIFEXITED (status) && WEXITSTATUS (status) == 0)) {
+                ret = FALSE;
+                if (geteuid () != 0 && WIFEXITED (status) &&
+                    (WEXITSTATUS (status) == 126 || WEXITSTATUS (status) == 127))
+                        g_set_error (error, GDU_ERROR, GDU_ERROR_PERMISSION_DENIED,
+                                     _("Not authorized to expand the RAID array"));
+                else
+                        g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, "%s",
+                                     message != NULL ? g_strstrip (message) : "");
+        }
+        g_free (message);
+        g_free (number);
+        return ret;
+}
+
+static gboolean
+is_expandable (UDisksMDRaid *raid, GError **error)
+{
+        gchar *level = udisks_mdraid_dup_level (raid);
+        gchar *action = udisks_mdraid_dup_sync_action (raid);
+        gboolean ret = FALSE;
+
+        if (g_strcmp0 (level, "raid4") != 0 && g_strcmp0 (level, "raid5") != 0 && g_strcmp0 (level, "raid6") != 0)
+                g_set_error (error, GDU_ERROR, GDU_ERROR_NOT_SUPPORTED,
+                             _("Only RAID-4, RAID-5 and RAID-6 arrays can be expanded"));
+        else if (udisks_mdraid_get_degraded (raid) > 0)
+                set_busy (error, _("The array is degraded. Repair it before you expand it."));
+        else if (action != NULL && *action != '\0' && strcmp (action, "idle") != 0)
+                set_busy (error, _("The array is being synchronized. Try again when that is done."));
+        else
+                ret = TRUE;
+        g_free (action);
+        g_free (level);
+        return ret;
+}
+
+static gboolean
+linux_md_expand (Op *op, GError **error)
+{
+        UDisksMDRaid *raid;
+        UDisksBlock *block = NULL;
+        gchar *path = NULL;
+        gchar *name = NULL;
+        gint64 deadline;
+        guint num_devices = 0;
+        guint num_new;
+        guint num_added = 0;
+        guint n;
+        gboolean ret;
+
+        raid = get_array_iface (op->proxy, &path, error);
+        if (raid == NULL)
+                goto out;
+        block = get_iface (op->proxy, op->proxy->object_path, "Block", error);
+        ret = block != NULL && is_expandable (raid, error);
+        num_new = g_strv_length (op->strv);
+        for (n = 0; ret && n < num_new; n++)
+                ret = check_can_become_member (op->proxy, op->strv[n], error);
+        if (!ret)
+                goto out;
+        name = get_sysfs_name (block);
+        num_devices = udisks_mdraid_get_num_devices (raid) + num_new;
+
+        while (ret && num_added < num_new) {
+                ret = udisks_mdraid_call_add_device_sync (raid, op->strv[num_added], no_options (), NULL, error);
+                if (ret)
+                        num_added++;
+        }
+        ret = ret && grow_array (name, num_devices, error);
+        if (!ret) {
+                if (num_added > 0)
+                        g_prefix_error (error, _("The new disks are spares of the array now, but it was not "
+                                                 "expanded: "));
+                num_devices = 0;
+                goto out;
+        }
+        deadline = g_get_monotonic_time () + WAIT_MAX_USEC;
+        while (udisks_mdraid_get_num_devices (raid) != num_devices && g_get_monotonic_time () < deadline)
+                g_usleep (WAIT_STEP_USEC);
+ out:
+        g_free (name);
+        g_free (path);
+        g_clear_object (&block);
+        g_clear_object (&raid);
+        return num_devices > 0;
+}
+
+void
+_gdu_ud_device_linux_md_expand_async (GduUdProxy *proxy, GPtrArray *components,
+                                      GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, linux_md_expand, REPLY_VOID, G_CALLBACK (callback), user_data);
+        guint n;
+
+        op->strv = ptr_array_dup_to_strv (components);
+        for (n = 0; n < components->len; n++)
+                op_add_device (op, components->pdata[n]);
         op_start (op);
 }
 
@@ -3219,17 +3606,6 @@ _gdu_ud_device_linux_md_remove_component_async (GduUdProxy *proxy, const char *c
         op->str[0] = g_strdup (component);
         op_add_device (op, component);
         op_start (op);
-}
-
-static gchar **
-ptr_array_dup_to_strv (GPtrArray *a)
-{
-        GPtrArray *copy = g_ptr_array_new ();
-        guint n;
-
-        for (n = 0; n < a->len; n++)
-                g_ptr_array_add (copy, g_strdup (a->pdata[n]));
-        return ptr_array_to_strv (copy, FALSE);
 }
 
 static gboolean
@@ -3295,7 +3671,12 @@ linux_md_create (Op *op, GError **error)
         gchar *path = NULL;
         guint64 chunk = op->num[0];
         gboolean ret;
+        guint n;
 
+        for (n = 0; op->strv[n] != NULL; n++) {
+                if (!check_can_become_member (op->proxy, op->strv[n], error))
+                        return FALSE;
+        }
         if (g_strcmp0 (op->str[0], "raid1") == 0)
                 chunk = 0;      /* a mirror has none, and udisks insists */
 
@@ -3328,6 +3709,806 @@ _gdu_ud_pool_linux_md_create_async (GduUdProxy *proxy, GPtrArray *components, co
         op_start (op);
 }
 
+/* ---------------------------------------------------------------------------------------------------- */
+/* LVM.  Groups and volumes are found by their UUIDs, since their paths contain their names. */
+
+static gboolean
+call_lvm (GDBusProxy *proxy, const gchar *method, GVariant *parameters, gchar **out_path, GError **error)
+{
+        GVariant *result;
+
+        result = g_dbus_proxy_call_sync (proxy, method, parameters, G_DBUS_CALL_FLAGS_NONE, G_MAXINT, NULL, error);
+        if (result == NULL)
+                return FALSE;
+        if (out_path != NULL)
+                g_variant_get (result, "(o)", out_path);
+        g_variant_unref (result);
+        return TRUE;
+}
+
+static GList *
+get_objects (GduUdProxy *proxy)
+{
+        return g_dbus_object_manager_get_objects (udisks_client_get_object_manager (proxy->client));
+}
+
+static GDBusProxy *
+find_group (GduUdProxy *proxy, const gchar *uuid, GError **error)
+{
+        GList *objects = get_objects (proxy);
+        GList *l;
+        GDBusProxy *ret = NULL;
+
+        for (l = objects; l != NULL && ret == NULL; l = l->next) {
+                GDBusProxy *group = get_lvm_iface (UDISKS_OBJECT (l->data), "VolumeGroup");
+                gchar *group_uuid = dup_lvm_string (group, "UUID");
+
+                if (group != NULL && *group_uuid != '\0' && g_strcmp0 (group_uuid, uuid) == 0)
+                        ret = g_object_ref (group);
+                g_free (group_uuid);
+                g_clear_object (&group);
+        }
+        g_list_free_full (objects, g_object_unref);
+        if (ret == NULL)
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The volume group is no longer there"));
+        return ret;
+}
+
+/* The volumes or the devices of a group, to be freed with g_list_free_full(..., g_object_unref) */
+static GList *
+get_members (GduUdProxy *proxy, GDBusProxy *group, const gchar *interface)
+{
+        GList *objects = get_objects (proxy);
+        GList *ret = get_group_members (objects, interface, g_dbus_proxy_get_object_path (group));
+
+        g_list_free_full (objects, g_object_unref);
+        return ret;
+}
+
+static GDBusProxy *
+find_volume (GduUdProxy *proxy, const gchar *group_uuid, const gchar *uuid, GError **error)
+{
+        GDBusProxy *group = find_group (proxy, group_uuid, error);
+        GDBusProxy *ret = NULL;
+        GList *volumes;
+        GList *l;
+
+        if (group == NULL)
+                return NULL;
+        volumes = get_members (proxy, group, "LogicalVolume");
+        for (l = volumes; l != NULL && ret == NULL; l = l->next) {
+                gchar *volume_uuid = dup_lvm_string (l->data, "UUID");
+
+                if (*volume_uuid != '\0' && g_strcmp0 (volume_uuid, uuid) == 0)
+                        ret = g_object_ref (l->data);
+                g_free (volume_uuid);
+        }
+        g_list_free_full (volumes, g_object_unref);
+        g_object_unref (group);
+        if (ret == NULL)
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The logical volume is no longer there"));
+        return ret;
+}
+
+/* The daemon only shows what an operation did after it has looked at the group again */
+typedef gboolean (*LvmCheckFunc) (GduUdProxy *proxy, const gchar *a, const gchar *b);
+
+static gboolean
+wait_lvm (GduUdProxy *proxy, LvmCheckFunc func, const gchar *a, const gchar *b, GError **error)
+{
+        gint64 deadline = g_get_monotonic_time () + WAIT_MAX_USEC;
+        gboolean ret;
+
+        while (!(ret = func (proxy, a, b)) && g_get_monotonic_time () < deadline)
+                g_usleep (WAIT_STEP_USEC);
+        if (!ret)
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED,
+                             _("The volume group does not show the result of the operation"));
+        return ret;
+}
+
+static gboolean
+is_group_named (GduUdProxy *proxy, const gchar *uuid, const gchar *name)
+{
+        GDBusProxy *group = find_group (proxy, uuid, NULL);
+        gchar *group_name = dup_lvm_string (group, "Name");
+        gboolean ret = group != NULL && strcmp (group_name, name) == 0;
+
+        g_free (group_name);
+        g_clear_object (&group);
+        return ret;
+}
+
+static gboolean
+is_group_gone (GduUdProxy *proxy, const gchar *uuid, const gchar *unused)
+{
+        GDBusProxy *group = find_group (proxy, uuid, NULL);
+        gboolean ret = group == NULL;
+
+        g_clear_object (&group);
+        return ret;
+}
+
+/* The path of the device that shows a volume, once it is there and known to be the volume's */
+static gchar *
+wait_volume_block (GduUdProxy *proxy, const gchar *volume_path)
+{
+        UDisksObject *object = get_object (proxy, volume_path);
+        GDBusProxy *volume = object != NULL ? get_lvm_iface (object, "LogicalVolume") : NULL;
+        gchar *path = dup_lvm_string (volume, "BlockDevice");
+        gchar *block_volume;
+        GDBusProxy *block = NULL;
+        UDisksBlock *typed_block = NULL;
+
+        g_clear_object (&object);
+        if (is_set (path))
+                object = get_object (proxy, path);
+        if (object != NULL) {
+                block = get_lvm_iface (object, "Block.LVM2");
+                typed_block = udisks_object_get_block (object);
+        }
+        block_volume = dup_lvm_string (block, "LogicalVolume");
+        if (typed_block == NULL || strcmp (block_volume, volume_path) != 0)
+                g_clear_pointer (&path, g_free);
+        g_free (block_volume);
+        g_clear_object (&typed_block);
+        g_clear_object (&block);
+        g_clear_object (&object);
+        g_clear_object (&volume);
+        return path;
+}
+
+static gchar *
+wait_volume_inactive (GduUdProxy *proxy, const gchar *volume_path)
+{
+        UDisksObject *object = get_object (proxy, volume_path);
+        GDBusProxy *volume = object != NULL ? get_lvm_iface (object, "LogicalVolume") : NULL;
+        gchar *path = dup_lvm_string (volume, "BlockDevice");
+        gboolean ret = volume == NULL || (!get_lvm_boolean (volume, "Active") && !is_set (path));
+
+        g_free (path);
+        g_clear_object (&volume);
+        g_clear_object (&object);
+        return ret ? g_strdup (volume_path) : NULL;
+}
+
+/* These become arguments of LVM's programs, so nothing may look like an option.  The rest of what LVM
+ * doesn't allow, it says itself.
+ */
+static gboolean
+check_lvm_name (const gchar *name, GError **error)
+{
+        const gchar *c;
+        gboolean ok = name != NULL && *name != '\0' && *name != '-' &&
+                      strcmp (name, ".") != 0 && strcmp (name, "..") != 0 && strlen (name) <= 127;
+
+        for (c = name; ok && *c != '\0'; c++)
+                ok = g_ascii_isalnum (*c) || strchr ("+_.-", *c) != NULL;
+        if (!ok)
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED,
+                             _("The name can only contain the letters A to Z, digits and the characters "
+                               "+ _ . and -, and can't start with -"));
+        return ok;
+}
+
+static gboolean
+is_name_used (GduUdProxy *proxy, const gchar *name)
+{
+        GList *objects = get_objects (proxy);
+        GList *l;
+        gboolean ret = FALSE;
+
+        for (l = objects; l != NULL && !ret; l = l->next) {
+                GDBusProxy *group = get_lvm_iface (UDISKS_OBJECT (l->data), "VolumeGroup");
+                gchar *group_name = dup_lvm_string (group, "Name");
+
+                ret = group != NULL && strcmp (group_name, name) == 0;
+                g_free (group_name);
+                g_clear_object (&group);
+        }
+        g_list_free_full (objects, g_object_unref);
+        return ret;
+}
+
+static gboolean
+check_group_name (GduUdProxy *proxy, const gchar *name, GError **error)
+{
+        if (!check_lvm_name (name, error))
+                return FALSE;
+        if (is_name_used (proxy, name)) {
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("There already is a volume group with this name"));
+                return FALSE;
+        }
+        return TRUE;
+}
+
+/* A volume that isn't active has no device, and so can't be in use */
+static gboolean
+check_volume_not_in_use (GduUdProxy *proxy, GDBusProxy *volume, GError **error)
+{
+        gchar *path = dup_lvm_string (volume, "BlockDevice");
+        gboolean ret = !is_set (path) || check_not_in_use (proxy, path, error);
+
+        g_free (path);
+        return ret;
+}
+
+static gboolean
+start_volume (GduUdProxy *proxy, GDBusProxy *volume, GError **error)
+{
+        gchar *path;
+
+        if (!call_lvm (volume, "Activate", g_variant_new ("(@a{sv})", no_options ()), NULL, error))
+                return FALSE;
+        path = wait_for (proxy, wait_volume_block, g_dbus_proxy_get_object_path (volume));
+        if (path == NULL)
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The logical volume did not appear"));
+        g_free (path);
+        return path != NULL;
+}
+
+static gboolean
+stop_volume (GduUdProxy *proxy, GDBusProxy *volume, GError **error)
+{
+        return call_lvm (volume, "Deactivate", g_variant_new ("(@a{sv})", no_options ()), NULL, error) &&
+               wait_or_fail (proxy, wait_volume_inactive, g_dbus_proxy_get_object_path (volume), error);
+}
+
+static gboolean
+lvm_vg_start (Op *op, GError **error)
+{
+        GDBusProxy *group = find_group (op->proxy, op->str[0], error);
+        GList *volumes;
+        GList *l;
+        gboolean ret = TRUE;
+
+        if (group == NULL)
+                return FALSE;
+        volumes = get_members (op->proxy, group, "LogicalVolume");
+        for (l = volumes; l != NULL && ret; l = l->next) {
+                if (!is_volume_pool (l->data) && !get_lvm_boolean (l->data, "Active"))
+                        ret = start_volume (op->proxy, l->data, error);
+        }
+        g_list_free_full (volumes, g_object_unref);
+        g_object_unref (group);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_vg_start_async (GduUdProxy *proxy, const char *uuid, GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_vg_start, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (uuid);
+        op_start (op);
+}
+
+static gboolean
+lvm_vg_stop (Op *op, GError **error)
+{
+        GDBusProxy *group = find_group (op->proxy, op->str[0], error);
+        GList *volumes;
+        GList *l;
+        gboolean ret = TRUE;
+
+        if (group == NULL)
+                return FALSE;
+        volumes = get_members (op->proxy, group, "LogicalVolume");
+        /* all or nothing */
+        for (l = volumes; l != NULL && ret; l = l->next)
+                ret = check_volume_not_in_use (op->proxy, l->data, error);
+        for (l = volumes; l != NULL && ret; l = l->next) {
+                if (!is_volume_pool (l->data) && get_lvm_boolean (l->data, "Active"))
+                        ret = stop_volume (op->proxy, l->data, error);
+        }
+        g_list_free_full (volumes, g_object_unref);
+        g_object_unref (group);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_vg_stop_async (GduUdProxy *proxy, const char *uuid, GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_vg_stop, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (uuid);
+        op_start (op);
+}
+
+static gboolean
+lvm_vg_set_name (Op *op, GError **error)
+{
+        GDBusProxy *group;
+        gboolean ret;
+
+        if (is_group_named (op->proxy, op->str[0], op->str[1]))
+                return TRUE;
+        if (!check_group_name (op->proxy, op->str[1], error))
+                return FALSE;
+        group = find_group (op->proxy, op->str[0], error);
+        if (group == NULL)
+                return FALSE;
+        ret = call_lvm (group, "Rename", g_variant_new ("(s@a{sv})", op->str[1], no_options ()), NULL, error) &&
+              wait_lvm (op->proxy, is_group_named, op->str[0], op->str[1], error);
+        g_object_unref (group);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_vg_set_name_async (GduUdProxy *proxy, const char *uuid, const char *name,
+                                    GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_vg_set_name, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (uuid);
+        op->str[1] = g_strdup (name);
+        op_start (op);
+}
+
+static gboolean
+is_in_group (GduUdProxy *proxy, const gchar *path, const gchar *group_path)
+{
+        UDisksObject *object = get_object (proxy, path);
+        GDBusProxy *device = object != NULL ? get_lvm_iface (object, "PhysicalVolume") : NULL;
+        gchar *device_group = dup_lvm_string (device, "VolumeGroup");
+        /* the application finds the group through the UUID, which appears separately */
+        UDisksBlock *block = object != NULL ? udisks_object_get_block (object) : NULL;
+        gchar *uuid = block != NULL ? udisks_block_dup_id_uuid (block) : NULL;
+        gboolean ret = strcmp (device_group, group_path) == 0 && uuid != NULL && *uuid != '\0';
+
+        g_free (uuid);
+        g_clear_object (&block);
+        g_free (device_group);
+        g_clear_object (&device);
+        g_clear_object (&object);
+        return ret;
+}
+
+/* The daemon needs a moment to load the module */
+static gchar *
+wait_lvm_manager (GduUdProxy *proxy, const gchar *path)
+{
+        GDBusProxy *manager = get_iface (proxy, path, "Manager.LVM2", NULL);
+        gboolean ret = manager != NULL;
+
+        g_clear_object (&manager);
+        return ret ? g_strdup (path) : NULL;
+}
+
+static gboolean
+lvm_vg_create (Op *op, GError **error)
+{
+        GDBusProxy *manager;
+        gchar *path = NULL;
+        gboolean ret = FALSE;
+        guint n;
+
+        if (!check_group_name (op->proxy, op->str[0], error))
+                return FALSE;
+        for (n = 0; op->strv[n] != NULL; n++) {
+                if (!check_can_become_member (op->proxy, op->strv[n], error))
+                        return FALSE;
+        }
+        path = wait_for (op->proxy, wait_lvm_manager, "/org/freedesktop/UDisks2/Manager");
+        manager = get_iface (op->proxy, path, "Manager.LVM2", NULL);
+        g_clear_pointer (&path, g_free);
+        if (manager == NULL) {
+                g_set_error (error, GDU_ERROR, GDU_ERROR_NOT_SUPPORTED,
+                             _("The LVM module of the udisks daemon is not available"));
+                return FALSE;
+        }
+        ret = call_lvm (manager, "VolumeGroupCreate",
+                        g_variant_new ("(s^ao@a{sv})", op->str[0], op->strv, no_options ()), &path, error);
+        for (n = 0; ret && op->strv[n] != NULL; n++)
+                ret = wait_lvm (op->proxy, is_in_group, op->strv[n], path, error);
+        g_free (path);
+        g_object_unref (manager);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_vg_create_async (GduUdProxy *proxy, const char *name, GPtrArray *devices,
+                                  GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_vg_create, REPLY_VOID, G_CALLBACK (callback), user_data);
+        guint n;
+
+        op->str[0] = g_strdup (name);
+        op->strv = ptr_array_dup_to_strv (devices);
+        for (n = 0; n < devices->len; n++)
+                op_add_device (op, devices->pdata[n]);
+        op_start (op);
+}
+
+/* The daemon doesn't always notice that LVM has erased a device.  This only corrects what is shown, so
+ * it must not ask for a password.
+ */
+static void
+rescan (GduUdProxy *proxy, const gchar *path)
+{
+        UDisksBlock *block = get_iface (proxy, path, "Block", NULL);
+        GVariantBuilder options;
+
+        if (block == NULL)
+                return;
+        g_variant_builder_init (&options, G_VARIANT_TYPE_VARDICT);
+        g_variant_builder_add (&options, "{sv}", "auth.no_user_interaction", g_variant_new_boolean (TRUE));
+        udisks_block_call_rescan_sync (block, g_variant_builder_end (&options), NULL, NULL);
+        g_object_unref (block);
+}
+
+static gboolean
+lvm_vg_delete (Op *op, GError **error)
+{
+        GDBusProxy *group = find_group (op->proxy, op->str[0], error);
+        GList *volumes;
+        GList *devices;
+        GList *l;
+        gboolean ret;
+
+        if (group == NULL)
+                return FALSE;
+        volumes = get_members (op->proxy, group, "LogicalVolume");
+        devices = get_members (op->proxy, group, "PhysicalVolume");
+        if (volumes != NULL)
+                ret = set_busy (error, _("The volume group still has logical volumes. Delete them first."));
+        else
+                ret = call_lvm (group, "Delete", g_variant_new ("(b@a{sv})", TRUE, no_options ()), NULL, error) &&
+                      wait_lvm (op->proxy, is_group_gone, op->str[0], NULL, error);
+        for (l = devices; ret && l != NULL; l = l->next)
+                rescan (op->proxy, g_dbus_proxy_get_object_path (l->data));
+        g_list_free_full (devices, g_object_unref);
+        g_list_free_full (volumes, g_object_unref);
+        g_object_unref (group);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_vg_delete_async (GduUdProxy *proxy, const char *uuid, GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_vg_delete, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (uuid);
+        op_start (op);
+}
+
+static gboolean
+lvm_vg_add_pv (Op *op, GError **error)
+{
+        GDBusProxy *group = find_group (op->proxy, op->str[0], error);
+        gboolean ret;
+
+        if (group == NULL)
+                return FALSE;
+        ret = check_can_become_member (op->proxy, op->str[1], error) &&
+              call_lvm (group, "AddDevice", g_variant_new ("(o@a{sv})", op->str[1], no_options ()), NULL, error) &&
+              wait_lvm (op->proxy, is_in_group, op->str[1], g_dbus_proxy_get_object_path (group), error);
+        g_object_unref (group);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_vg_add_pv_async (GduUdProxy *proxy, const char *uuid, const char *device,
+                                  GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_vg_add_pv, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (uuid);
+        op->str[1] = g_strdup (device);
+        op_add_device (op, device);
+        op_start (op);
+}
+
+static gboolean
+is_empty_pv (GduUdProxy *proxy, const gchar *path, const gchar *unused)
+{
+        UDisksObject *object = get_object (proxy, path);
+        GDBusProxy *device = object != NULL ? get_lvm_iface (object, "PhysicalVolume") : NULL;
+        gboolean ret = device != NULL && get_lvm_uint64 (device, "FreeSize") == get_lvm_uint64 (device, "Size");
+
+        g_clear_object (&device);
+        g_clear_object (&object);
+        return ret;
+}
+
+static gboolean
+remove_pv (GduUdProxy *proxy, GDBusProxy *group, GDBusProxy *device, GError **error)
+{
+        const gchar *path = g_dbus_proxy_get_object_path (device);
+        guint64 size = get_lvm_uint64 (device, "Size");
+        guint64 free_size = get_lvm_uint64 (device, "FreeSize");
+
+        if (free_size < size) {
+                guint64 group_free_size = get_lvm_uint64 (group, "FreeSize");
+
+                if (group_free_size < free_size || group_free_size - free_size < size - free_size)
+                        return set_busy (error, _("The other physical volumes don't have enough free space for "
+                                                  "the data on this one"));
+                if (!call_lvm (group, "EmptyDevice", g_variant_new ("(o@a{sv})", path, no_options ()), NULL, error) ||
+                    !wait_lvm (proxy, is_empty_pv, path, NULL, error))
+                        return FALSE;
+        }
+        if (!call_lvm (group, "RemoveDevice", g_variant_new ("(ob@a{sv})", path, TRUE, no_options ()), NULL, error) ||
+            !wait_lvm (proxy, is_in_no_group, path, NULL, error))
+                return FALSE;
+        rescan (proxy, path);
+        return TRUE;
+}
+
+static gboolean
+lvm_vg_remove_pv (Op *op, GError **error)
+{
+        GDBusProxy *group = find_group (op->proxy, op->str[0], error);
+        GDBusProxy *device = NULL;
+        GVariant *missing;
+        GList *devices;
+        GList *l;
+        gboolean ret;
+
+        if (group == NULL)
+                return FALSE;
+        missing = g_dbus_proxy_get_cached_property (group, "MissingPhysicalVolumes");
+        devices = get_members (op->proxy, group, "PhysicalVolume");
+        for (l = devices; l != NULL && device == NULL; l = l->next) {
+                UDisksBlock *block = get_iface (op->proxy, g_dbus_proxy_get_object_path (l->data), "Block", NULL);
+                gchar *uuid = block != NULL ? udisks_block_dup_id_uuid (block) : NULL;
+
+                if (uuid != NULL && g_strcmp0 (uuid, op->str[1]) == 0)
+                        device = l->data;
+                g_free (uuid);
+                g_clear_object (&block);
+        }
+        if (missing != NULL && g_variant_n_children (missing) > 0)
+                /* LVM would delete all volumes that have a part on the missing one */
+                ret = set_busy (error, _("A physical volume of the group is missing. Connect it again before "
+                                         "you remove one."));
+        else if (device == NULL)
+                ret = set_busy (error, _("The physical volume is no longer there"));
+        else if (devices->next == NULL)
+                ret = set_busy (error, _("This is the only physical volume of the group. Delete the volume group "
+                                         "instead."));
+        else
+                ret = remove_pv (op->proxy, group, device, error);
+        g_clear_pointer (&missing, g_variant_unref);
+        g_list_free_full (devices, g_object_unref);
+        g_object_unref (group);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_vg_remove_pv_async (GduUdProxy *proxy, const char *uuid, const char *pv_uuid,
+                                     GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_vg_remove_pv, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (uuid);
+        op->str[1] = g_strdup (pv_uuid);
+        op_start (op);
+}
+
+static gboolean
+lvm_lv_start (Op *op, GError **error)
+{
+        GDBusProxy *volume = find_volume (op->proxy, op->str[0], op->str[1], error);
+        gboolean ret = volume != NULL && start_volume (op->proxy, volume, error);
+
+        g_clear_object (&volume);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_lv_start_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                 GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_lv_start, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (group_uuid);
+        op->str[1] = g_strdup (uuid);
+        op_start (op);
+}
+
+static gboolean
+lvm_lv_stop (Op *op, GError **error)
+{
+        GDBusProxy *volume = find_volume (op->proxy, op->str[0], op->str[1], error);
+        gboolean ret = volume != NULL &&
+                       check_volume_not_in_use (op->proxy, volume, error) &&
+                       stop_volume (op->proxy, volume, error);
+
+        g_clear_object (&volume);
+        return ret;
+}
+
+void
+_gdu_ud_device_lvm_lv_stop_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                  GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_lv_stop, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (group_uuid);
+        op->str[1] = g_strdup (uuid);
+        op_start (op);
+}
+
+/* The path of a volume contains its name, so find it by its UUID again */
+static gboolean
+lvm_lv_set_name (Op *op, GError **error)
+{
+        GDBusProxy *volume;
+        gint64 deadline;
+        gboolean ret;
+
+        if (!check_lvm_name (op->str[2], error))
+                return FALSE;
+        volume = find_volume (op->proxy, op->str[0], op->str[1], error);
+        if (volume == NULL)
+                return FALSE;
+        ret = call_lvm (volume, "Rename", g_variant_new ("(s@a{sv})", op->str[2], no_options ()), NULL, error);
+        g_clear_object (&volume);
+        if (!ret)
+                return FALSE;
+
+        deadline = g_get_monotonic_time () + WAIT_MAX_USEC;
+        do {
+                gchar *name;
+                gchar *block = NULL;
+
+                volume = find_volume (op->proxy, op->str[0], op->str[1], NULL);
+                name = dup_lvm_string (volume, "Name");
+                ret = volume != NULL && strcmp (name, op->str[2]) == 0;
+                if (ret && get_lvm_boolean (volume, "Active")) {
+                        block = wait_volume_block (op->proxy, g_dbus_proxy_get_object_path (volume));
+                        ret = block != NULL;
+                }
+                g_free (block);
+                g_free (name);
+                g_clear_object (&volume);
+                if (!ret)
+                        g_usleep (WAIT_STEP_USEC);
+        } while (!ret && g_get_monotonic_time () < deadline);
+        if (!ret)
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED,
+                             _("The volume group does not show the result of the operation"));
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_lv_set_name_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                    const char *name, GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_lv_set_name, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (group_uuid);
+        op->str[1] = g_strdup (uuid);
+        op->str[2] = g_strdup (name);
+        op_start (op);
+}
+
+static gboolean
+is_volume_gone (GduUdProxy *proxy, const gchar *group_uuid, const gchar *uuid)
+{
+        GDBusProxy *volume = find_volume (proxy, group_uuid, uuid, NULL);
+        gboolean ret = volume == NULL;
+
+        g_clear_object (&volume);
+        return ret;
+}
+
+static gboolean
+has_snapshots (GduUdProxy *proxy, GDBusProxy *volume)
+{
+        GList *objects = get_objects (proxy);
+        GList *l;
+        gboolean ret = FALSE;
+
+        for (l = objects; l != NULL && !ret; l = l->next) {
+                GDBusProxy *other = get_lvm_iface (UDISKS_OBJECT (l->data), "LogicalVolume");
+                gchar *origin = dup_lvm_string (other, "Origin");
+
+                ret = strcmp (origin, g_dbus_proxy_get_object_path (volume)) == 0;
+                g_free (origin);
+                g_clear_object (&other);
+        }
+        g_list_free_full (objects, g_object_unref);
+        return ret;
+}
+
+static gboolean
+lvm_lv_remove (Op *op, GError **error)
+{
+        GDBusProxy *volume = find_volume (op->proxy, op->str[0], op->str[1], error);
+        gboolean ret;
+
+        if (volume == NULL)
+                return FALSE;
+        if (has_snapshots (op->proxy, volume))
+                /* LVM would delete them too */
+                ret = set_busy (error, _("There are snapshots of the logical volume. Delete them first."));
+        else
+                ret = check_volume_not_in_use (op->proxy, volume, error) &&
+                      call_lvm (volume, "Delete", g_variant_new ("(@a{sv})", no_options ()), NULL, error) &&
+                      wait_lvm (op->proxy, is_volume_gone, op->str[0], op->str[1], error);
+        g_object_unref (volume);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_lv_remove_async (GduUdProxy *proxy, const char *group_uuid, const char *uuid,
+                                  GduUdReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_lv_remove, REPLY_VOID, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (group_uuid);
+        op->str[1] = g_strdup (uuid);
+        op_start (op);
+}
+
+static gboolean
+lvm_lv_create (Op *op, GError **error)
+{
+        GDBusProxy *group;
+        const gchar *fstype = op->str[2];
+        gchar *volume_path = NULL;
+        gchar *path = NULL;
+        guint64 extent_size;
+        guint64 free_size;
+        guint64 size = op->num[0];
+        gboolean ret = FALSE;
+
+        if (!check_lvm_name (op->str[1], error))
+                return FALSE;
+        group = find_group (op->proxy, op->str[0], error);
+        if (group == NULL)
+                return FALSE;
+
+        /* LVM only makes volumes of whole extents */
+        extent_size = get_lvm_uint64 (group, "ExtentSize");
+        free_size = get_lvm_uint64 (group, "FreeSize");
+        if (extent_size > 0)
+                size = MIN (size / extent_size + (size % extent_size != 0), free_size / extent_size) * extent_size;
+        if (size == 0) {
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("There is no free space in the volume group"));
+                goto out;
+        }
+
+        if (!call_lvm (group, "CreatePlainVolume",
+                       g_variant_new ("(st@a{sv})", op->str[1], size, no_options ()), &volume_path, error))
+                goto out;
+        path = wait_for (op->proxy, wait_volume_block, volume_path);
+        if (path == NULL) {
+                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The logical volume did not appear"));
+                goto out;
+        }
+        if (fstype != NULL && *fstype != '\0') {
+                if (!format (op->proxy, path, fstype, op->fsoptions, FALSE, error))
+                        goto out;
+                if (get_option (op->fsoptions, "luks_encrypt") != NULL)
+                        op->out_string = wait_for (op->proxy, wait_cleartext, path);
+        }
+        if (op->out_string == NULL)
+                op->out_string = g_steal_pointer (&path);
+        ret = TRUE;
+ out:
+        g_free (path);
+        g_free (volume_path);
+        g_object_unref (group);
+        return ret;
+}
+
+void
+_gdu_ud_pool_lvm_lv_create_async (GduUdProxy *proxy, const char *group_uuid, const char *name, guint64 size,
+                                  const char *fstype, const char **fsoptions,
+                                  GduUdStringReply callback, gpointer user_data)
+{
+        Op *op = op_new (proxy, lvm_lv_create, REPLY_STRING, G_CALLBACK (callback), user_data);
+
+        op->str[0] = g_strdup (group_uuid);
+        op->str[1] = g_strdup (name);
+        op->str[2] = g_strdup (fstype);
+        op->num[0] = size;
+        op->fsoptions = g_strdupv ((gchar **) fsoptions);
+        op_start (op);
+}
 /* ---------------------------------------------------------------------------------------------------- */
 
 static gboolean
