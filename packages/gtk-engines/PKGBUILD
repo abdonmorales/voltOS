@@ -1,0 +1,37 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# GNOME's GTK 2 theme engines (Clearlooks and others), which mate-themes'
+# GTK 2 themes draw with.  Arch moved them out of its repositories together
+# with GTK 2.
+
+pkgname=gtk-engines
+pkgver=2.20.2
+pkgrel=1
+pkgdesc="GTK 2 theme engines: Clearlooks and others"
+arch=('x86_64' 'aarch64')
+url="https://gitlab.gnome.org/Archive/gtk-engines"
+license=('LGPL-2.1-or-later')
+depends=('gtk2' 'glib2' 'cairo')
+makedepends=('intltool' 'glib2-devel' 'pkgconf' 'automake')
+options=('!libtool' '!lto')
+source=("https://download.gnome.org/sources/gtk-engines/${pkgver%.*}/gtk-engines-$pkgver.tar.bz2")
+sha256sums=('15b680abca6c773ecb85253521fa100dd3b8549befeecc7595b10209d62d66b5')
+
+prepare() {
+    cd "gtk-engines-$pkgver"
+    # config.guess from 2010 does not know aarch64.
+    cp -f /usr/share/automake-*/config.{guess,sub} .
+    # GLib no longer allows including its headers one by one.
+    sed -i 's|<glib/gtimer.h>|<glib.h>|' engines/clearlooks/src/animation.c
+}
+
+build() {
+    cd "gtk-engines-$pkgver"
+    CFLAGS+=" -std=gnu17" LIBS=-lm ./configure --prefix=/usr \
+        --sysconfdir=/etc --enable-animation --disable-lua
+    make
+}
+
+package() {
+    make -C "gtk-engines-$pkgver" DESTDIR="$pkgdir" install
+}

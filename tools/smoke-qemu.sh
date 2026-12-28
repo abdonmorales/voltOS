@@ -604,7 +604,8 @@ check_upgrade()
 			fi
 		done
 		pacman -Q voltos-branding voltos-installer zfs-dkms linux-lts
-		echo "services $(systemctl is-enabled cups.socket bluetooth.service | tr "\n" " ")"')
+		echo "services $(systemctl is-enabled cups.socket bluetooth.service | tr "\n" " ")"
+		echo "upkeep $(systemctl is-enabled systemd-timesyncd.service zfs-scrub-monthly@zroot.timer | tr "\n" " ")"')
 	kill "$http" 2>/dev/null || true
 	printf '%s\n' "$out"
 	printf '%s\n' "$out" | grep -q '^rc=0$' || {
@@ -620,6 +621,10 @@ check_upgrade()
 	# Printing and Bluetooth come with the update (voltos-desktop).
 	printf '%s\n' "$out" | grep -q '^services enabled enabled $' || {
 		echo "smoke-qemu.sh: the update did not enable printing and Bluetooth" >&2
+		exit 1
+	}
+	printf '%s\n' "$out" | grep -q '^upkeep enabled enabled $' || {
+		echo "smoke-qemu.sh: the update did not enable time sync and the ZFS scrub" >&2
 		exit 1
 	}
 	for pkg in voltos-branding voltos-installer; do
@@ -865,12 +870,18 @@ install)
 	fi
 	[ -z "${SMOKE_FILESYSTEM:-}" ] ||
 	    choices="$choices voltos.autoinstall.filesystem=$SMOKE_FILESYSTEM"
+	# The disk is given by its /dev/disk/by-id name, as a mass deployment
+	# would: the installer has to resolve it.  (Not to an earlier release's
+	# installer, which cannot.)
+	target=/dev/disk/by-id/virtio-voltos-smoke
+	[ "${SMOKE_UPGRADE:-0}" != 1 ] || target=/dev/vda
 	# shellcheck disable=SC2086
 	qemu_boot "$tmp/install.log" $uefi $(cdrom_args) \
-	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2" \
+	    -drive "if=none,id=target,file=$tmp/disk.qcow2,format=qcow2" \
+	    -device virtio-blk-pci,drive=target,serial=voltos-smoke \
 	    -kernel "$tmp/voltos/boot/$arch/vmlinuz-linux-lts" \
 	    -initrd "$tmp/voltos/boot/$arch/initramfs-linux-lts.img" \
-	    -append "archisobasedir=voltos archisolabel=$label console=$console voltos.autoinstall=/dev/vda voltos.autoinstall.reboot=poweroff voltos.autoinstall.serial=1 $choices"
+	    -append "archisobasedir=voltos archisolabel=$label console=$console voltos.autoinstall=$target voltos.autoinstall.reboot=poweroff voltos.autoinstall.serial=1 $choices"
 	wait_for "$tmp/install.log" 'VOLTOS_AUTOINSTALL_(OK|FAILED)' "$timeout"
 	stop_repo
 	# Software the installer could not download is not fatal to it, but
@@ -957,6 +968,16 @@ install)
 		exit 1
 	}
 	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_printing
+	# Time sync and the monthly scrub (none without a pool: journaled HFS+).
+	if [ "${SMOKE_UPGRADE:-0}" != 1 ]; then
+		units=systemd-timesyncd.service
+		[ "${hfs_journaled:-0}" = 1 ] || units="$units zfs-scrub-monthly@zroot.timer"
+		# shellcheck disable=SC2086
+		[ "$(guest_sh "systemctl is-enabled $units" | grep -cx enabled)" = "$(set -- $units; echo $#)" ] || {
+			echo "smoke-qemu.sh: not enabled on the installed system: one of $units" >&2
+			exit 1
+		}
+	fi
 	[ -z "${SMOKE_REPO:-}" ] || [ -z "${SMOKE_EXTRAS:-}" ] || check_extras "$SMOKE_EXTRAS"
 	[ -z "${SMOKE_REPO:-}" ] || check_updates "$SMOKE_REPO"
 

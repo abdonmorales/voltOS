@@ -1,0 +1,44 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# The Murrine GTK 2 theme engine, which mate-themes' GTK 2 themes draw with.
+# Arch moved it out of its repositories together with GTK 2.
+
+pkgname=gtk-engine-murrine
+pkgver=0.98.2
+pkgrel=1
+pkgdesc="Murrine GTK 2 theme engine"
+arch=('x86_64' 'aarch64')
+url="https://gitlab.gnome.org/Archive/murrine"
+license=('LGPL-2.1-only OR LGPL-3.0-only')
+depends=('gtk2' 'glib2' 'cairo' 'pixman')
+makedepends=('intltool' 'glib2-devel' 'pkgconf' 'automake')
+options=('!libtool' '!lto')
+source=("https://download.gnome.org/sources/murrine/${pkgver%.*}/murrine-$pkgver.tar.xz")
+sha256sums=('e9c68ae001b9130d0f9d1b311e8121a94e5c134b82553ba03971088e57d12c89')
+
+prepare() {
+    cd "murrine-$pkgver"
+    # config.guess from 2012 does not know aarch64.
+    cp -f /usr/share/automake-*/config.{guess,sub} .
+    # Declarations that current GCC insists on, and a layout update for
+    # current Pango (both as in Debian).
+    sed -i '/^GType murrine_style_get_type/a void murrine_style_register_types (GTypeModule *module);' \
+        src/murrine_style.h
+    sed -i '/^GType murrine_rc_style_get_type/a void murrine_rc_style_register_types (GTypeModule *module);' \
+        src/murrine_rc_style.h
+    sed -i '0,/^#endif \/\* SUPPORT_H \*\//s//gboolean murrine_object_is_a (const GObject *object, const gchar *type_name);\ngboolean murrine_widget_is_ltr (GtkWidget *widget);\n\n&/' \
+        src/support.h
+    sed -i 's/^\([[:space:]]*\)pango_cairo_layout_path (cr, layout);/\1pango_cairo_update_layout (cr, layout);\n&/' \
+        src/murrine_style.c
+}
+
+build() {
+    cd "murrine-$pkgver"
+    CFLAGS+=" -std=gnu17" LIBS=-lm ./configure --prefix=/usr \
+        --sysconfdir=/etc --enable-animation
+    make
+}
+
+package() {
+    make -C "murrine-$pkgver" DESTDIR="$pkgdir" install
+}
