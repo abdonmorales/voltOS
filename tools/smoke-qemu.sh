@@ -6,13 +6,11 @@
 #
 # The architecture follows the ISO's name (voltos-*-aarch64.iso: AArch64,
 # QEMU's "virt" machine with AAVMF; otherwise x86_64) or SMOKE_ARCH.  On
-# AArch64 only the UEFI modes (live-uefi, live-secureboot, install-gui,
+# AArch64 only the UEFI modes (live-uefi, install-gui,
 # install) exist.
 #
 #   tools/smoke-qemu.sh live-bios  <iso>   SeaBIOS, live desktop
 #   tools/smoke-qemu.sh live-uefi  <iso>   OVMF, live desktop
-#   tools/smoke-qemu.sh live-secureboot <iso>  signed ISO, Secure Boot on
-#                                          (SMOKE_SB_CERT=VoltOS certificate)
 #   tools/smoke-qemu.sh install-gui <iso>  OVMF, install with the graphical
 #                                          installer (test mode), then boot it
 #   tools/smoke-qemu.sh install    <iso>   OVMF, install to a ZFS disk,
@@ -730,60 +728,6 @@ live-uefi)
 	sleep 30
 	screenshot
 	app_screenshots
-	;;
-live-secureboot)
-	# Secure Boot enforced, firmware trusting Microsoft's keys (for shim)
-	# and the VoltOS certificate (SMOKE_SB_CERT) - what a PC that enrolled
-	# the VoltOS key with MokManager amounts to.  Needs a signed ISO
-	# (tools/sign-iso.sh) and virt-fw-vars.
-	cert=${SMOKE_SB_CERT:?SMOKE_SB_CERT must name the VoltOS certificate}
-	[ -n "$ovmf_secboot" ] || { echo "secure boot OVMF not found" >&2; exit 1; }
-	virt-fw-vars -i "$ovmf_vars" -o "$tmp/sbvars.fd" --enroll-redhat \
-	    --add-db 3d8b2a7e-5b6c-4f2a-9c1e-6a1f0b9d7c45 "$cert" \
-	    --secure-boot >/dev/null
-	if [ "$arch" = aarch64 ]; then
-		# Both of virt's flash devices the same size (see below).
-		truncate -s "$(stat -L -c %s "$ovmf_secboot")" "$tmp/sbvars.fd"
-		# shellcheck disable=SC2046
-		qemu_boot "$tmp/serial.log" \
-		    -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_secboot" \
-		    -drive "if=pflash,format=raw,unit=1,file=$tmp/sbvars.fd" \
-		    $(cdrom_args)
-	else
-		qemu_boot "$tmp/serial.log" -machine smm=on \
-		    -global driver=cfi.pflash01,property=secure,value=on \
-		    -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_secboot" \
-		    -drive "if=pflash,format=raw,unit=1,file=$tmp/sbvars.fd" \
-		    -cdrom "$iso"
-	fi
-	wait_for "$tmp/serial.log" "$LIVE_RE" "$timeout"
-	# Secure Boot as the booted system sees it: the firmware's SecureBoot
-	# variable, and the kernel's own report (its log), through the guest
-	# agent, which can still be starting when the desktop reports ready.
-	info=
-	for _ in 1 2 3 4 5 6; do
-		info=$(guest_sh '
-			echo "efivar: $(od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>&1)"
-			ls -d /sys/firmware/efi /sys/firmware/efi/efivars 2>&1 | sed "s/^/sysfs: /"
-			findmnt -n -o FSTYPE,TARGET -t efivarfs | sed "s/^/mount: /"
-			dmesg | grep -i -E "secure ?boot|lockdown|efi: " | head -n 20 | sed "s/^/kernel: /"')
-		[ -n "$info" ] && break
-		sleep 10
-	done
-	printf '%s\n' "$info" | sed 's/^/smoke-qemu.sh: /'
-	if printf '%s\n' "$info" | grep -q '^efivar: .* 1$'; then
-		echo "smoke-qemu.sh: the firmware reports Secure Boot on"
-	elif printf '%s\n' "$info" | grep -qi '^kernel: .*secure boot enabled'; then
-		echo "smoke-qemu.sh: the kernel reports Secure Boot on"
-	elif grep -aq 'UEFI Secure Boot is enabled' "$tmp/serial.log"; then
-		# The kernel's EFI stub (AArch64) says so on the firmware console.
-		echo "smoke-qemu.sh: the kernel's EFI stub reports Secure Boot on"
-	else
-		echo "smoke-qemu.sh: live system did not boot with Secure Boot on" >&2
-		exit 1
-	fi
-	sleep 20
-	screenshot
 	;;
 install-gui)
 	# Install through the graphical installer: boot the live desktop with

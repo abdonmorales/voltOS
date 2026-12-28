@@ -45,7 +45,7 @@ what 1.0 means, the upgrade guide and the support policy.
 | Installer to ZFS + ZFSBootMenu | `make smoke-install`: unattended install, then the installed system boots from ZFS through ZFSBootMenu to the login screen |
 | Live ISO on BIOS | Boots to the live desktop under SeaBIOS in QEMU (CI) |
 | Graphical installer (OpenSolaris gui-install on GTK 3) | CI installs through the GUI (test mode), then boots the result to the login screen |
-| AArch64 | Packages and ISO built in CI on an Arch Linux ARM root; CI boots the live desktop (virtio-gpu) and installs to ZFS, then boots the result through ZFSBootMenu to the login screen on a firmware-only framebuffer (ramfb). CI also installs with the graphical installer, and enables Secure Boot on an installed system (`voltos-secureboot enable`) and boots it with Secure Boot enforced (AAVMF). The ISO is signed with Fedora's shim-aa64 (Microsoft UEFI CA 2023) when the signing secrets are set. Runs under emulation in CI (QEMU TCG); newer and less tested on real hardware than x86_64 |
+| AArch64 | Packages and ISO built in CI on an Arch Linux ARM root; CI boots the live desktop (virtio-gpu) and installs to ZFS, then boots the result through ZFSBootMenu to the login screen on a firmware-only framebuffer (ramfb). CI also installs with the graphical installer, and enables Secure Boot on an installed system (`voltos-secureboot enable`) and boots it with Secure Boot enforced (AAVMF). The ISO is not signed for Secure Boot. Runs under emulation in CI (QEMU TCG); newer and less tested on real hardware than x86_64 |
 | GNOME 2.32 desktop (GTK 2) | Built: GTK 2 with Nimbus's engine, the GNOME 2 platform, the desktop (Metacity, panel, session, settings daemon, Nautilus, terminal, control center) and its applications, with VoltOS's defaults in `voltos-gnome2`. Both installers offer it as the desktop (downloaded during installation: it does not fit on the ISO). CI installs it that way, logs in to a GNOME 2.32 session, and restarts and powers off the machine from its shutdown dialog (gnome-session through logind). MATE stays the default |
 | Science and engineering tools | `voltos-science`, `voltos-engineering`, `lc3tools`/`lc3tools-gui`, and on x86_64 `voltos-matlab` and `voltos-vivado`: offered by both installers (downloaded during installation). CI installs them and runs Octave, SciPy, R, an LC-3 program, a Verilog simulation and the Arm compiler |
 | Printing and Bluetooth | CUPS (Print Settings), Gutenprint, Avahi, Blueman, on the ISO and on updated systems |
@@ -84,8 +84,6 @@ tools/
   alarm-chroot.sh        run a command in that root
   smoke-qemu.sh          boot / install tests in QEMU
   mac-qemu.sh            try an ISO or installed system in a QEMU window on a Mac
-  sign-iso.sh            sign the ISO for Secure Boot (shim + VoltOS key)
-  make-secureboot-key.sh create the VoltOS Secure Boot key (run once)
   make-repo-key.sh       create the VoltOS package signing key (run once)
   publish-repo.sh        publish the package repository (CI)
 ```
@@ -359,38 +357,13 @@ screens are kept; what is Solaris-specific underneath was replaced:
   user `volt` / password `volt`. It exists for CI and mass deployment; never
   use it on a machine whose disk you need.
 
-## Secure Boot for the live ISO
+## Secure Boot and the live ISO
 
-CI signs the ISO when the repository has two Actions secrets,
-`VOLTOS_SB_KEY` and `VOLTOS_SB_CERT`. Create them once, on your own machine:
-
-```sh
-tools/make-secureboot-key.sh                 # -> secureboot-key/voltos-sb.{key,crt,cer}
-gh secret set VOLTOS_SB_KEY  --repo abdonmorales/voltOS < secureboot-key/voltos-sb.key
-gh secret set VOLTOS_SB_CERT --repo abdonmorales/voltOS < secureboot-key/voltos-sb.crt
-```
-
-Keep `voltos-sb.key` offline after that; anyone holding it can sign software
-that machines trusting the VoltOS key will boot.
-
-`tools/sign-iso.sh` turns the built ISO's UEFI boot path into
-Microsoft-signed shim (Fedora's build) -> systemd-boot and kernel signed with
-the VoltOS key. On a PC with Secure Boot on, the first boot stops in shim's
-MokManager (a blue "Perform MOK management" menu). This one-time step is
-unavoidable on stock firmware, unless you put the VoltOS key in the firmware's
-own key database or turn Secure Boot off, until a shim carrying the VoltOS key
-is signed by Microsoft:
-
-1. Choose *Enroll key from disk*.
-2. Choose the disk that holds `VOLTOS-SECUREBOOT.cer` (the VoltOS medium).
-3. Choose `VOLTOS-SECUREBOOT.cer`, then *Continue*, *Yes*, *Reboot*.
-
-The medium also carries these steps as `VOLTOS-SECUREBOOT-README.txt`, for
-reading on another computer (MokManager cannot show it). After that the
-medium (and later releases signed with the same key) boots normally. Turning
-Secure Boot off in the firmware settings skips the step. Without the secrets the ISO is
-unsigned and still boots wherever Secure Boot is off. CI boots the signed
-ISO with Secure Boot enforced (`tools/smoke-qemu.sh live-secureboot`).
+The live ISO is not signed for Secure Boot. Turn Secure Boot off in the
+firmware settings before booting it; with Secure Boot on, the firmware refuses
+the medium. After installing, `doas voltos-secureboot enable` turns Secure
+Boot on for the installed system with your own keys (put the firmware in Setup
+Mode first).
 
 ## Administrator access: doas
 
@@ -491,5 +464,4 @@ doas pacman -Sy voltos-keyring
 - OpenZFS packaging recipes adapted from the AUR `zfs-utils` and `zfs-dkms`
   packages (maintainers credited in each `PKGBUILD`).
 - ZFSBootMenu: the zbm-dev project (MIT).
-- shim: the rhboot project, Microsoft-signed build from Fedora.
 - Tux: Larry Ewing and The GIMP (see `packages/voltos-branding`).

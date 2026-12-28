@@ -12,9 +12,9 @@ Not released yet.  Planned for December 31, 2026.
 
 The first release VoltOS does not call a pre-release.  Since 0.3.0:
 
-- **Secure Boot on the live medium is documented.** The first boot with
-  Secure Boot on still needs one manual step in shim's MokManager; the steps
-  are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
+- **The live medium needs Secure Boot off.** The ISOs are no longer signed,
+  so there is no blue MokManager key-enrolment menu. Secure Boot on an
+  installed system still works: `doas voltos-secureboot enable`.
 - **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
   driver; the release ISOs still install to ZFS.
 - **HFS+ tools fixed** (`hfsprogs`). `fsck.hfsplus` no longer reports a false
@@ -37,8 +37,7 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   installed systems do not rely on ZFSBootMenu refusing an unsigned kernel.
   (On x86_64, ZFSBootMenu is upstream's prebuilt image with its own kernel;
   whether it locks down is untested.)
-- With Secure Boot on, the live medium needs the one-time MokManager step
-  above.
+- The live medium does not boot with Secure Boot on.
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
 - xnulinux has not been booted on VoltOS.
