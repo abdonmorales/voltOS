@@ -46,7 +46,7 @@ what 1.0 means, the upgrade guide and the support policy.
 | Live ISO on BIOS | Boots to the live desktop under SeaBIOS in QEMU (CI) |
 | Graphical installer (OpenSolaris gui-install on GTK 3) | CI installs through the GUI (test mode), then boots the result to the login screen |
 | AArch64 | Packages and ISO built in CI on an Arch Linux ARM root; CI boots the live desktop (virtio-gpu) and installs to ZFS, then boots the result through ZFSBootMenu to the login screen on a firmware-only framebuffer (ramfb). CI also installs with the graphical installer, and enables Secure Boot on an installed system (`voltos-secureboot enable`) and boots it with Secure Boot enforced (AAVMF). The ISO is not signed for Secure Boot. Runs under emulation in CI (QEMU TCG); newer and less tested on real hardware than x86_64 |
-| GNOME 2.32 desktop (GTK 2) | Built: GTK 2 with Nimbus's engine, the GNOME 2 platform, the desktop (Metacity, panel, session, settings daemon, Nautilus, terminal, control center) and its applications, with VoltOS's defaults in `voltos-gnome2`. Both installers offer it as the desktop (downloaded during installation: it does not fit on the ISO). CI installs it that way, logs in to a GNOME 2.32 session, and restarts and powers off the machine from its shutdown dialog (gnome-session through logind). MATE stays the default |
+| OpenSun desktop, based on GNOME 2.32 (GTK 2) | Built: GTK 2 with Nimbus's engine, the GNOME 2 platform, the desktop (Metacity, panel, session, settings daemon, Nautilus, terminal, control center) and its applications, with VoltOS's defaults in `voltos-gnome2`. Both installers offer it as the desktop (downloaded during installation: it does not fit on the ISO). CI installs it that way, logs in to an OpenSun session, and restarts and powers off the machine from its shutdown dialog (gnome-session through logind). MATE stays the default |
 | Science and engineering tools | `voltos-science`, `voltos-engineering`, `lc3tools`/`lc3tools-gui`, and on x86_64 `voltos-matlab` and `voltos-vivado`: offered by both installers (downloaded during installation). CI installs them and runs Octave, SciPy, R, an LC-3 program, a Verilog simulation and the Arm compiler |
 | Printing and Bluetooth | CUPS (Print Settings), Gutenprint, Avahi, Blueman, on the ISO and on updated systems |
 | Apache OpenOffice 4.1.17 | In the `[voltos]` repository (`doas pacman -S openoffice`). x86_64: Apache's build. AArch64: built from source with VoltOS's port (OpenOffice's own UNO bridge test passes; installed in an Arch Linux ARM root under qemu-user, Writer opens and edits a document). Too big for the ISO (2 GiB limit) |
@@ -230,7 +230,7 @@ screens are kept; what is Solaris-specific underneath was replaced:
 - **UI files and toolkit.** libglade files were converted to GtkBuilder
   (`tools/glade2builder.py`) and the code builds against GTK 3 through two
   small compatibility headers; the world map draws with cairo. The same
-  sources are meant to build against GTK 2 for the GNOME 2 desktop.
+  sources are meant to build against GTK 2 for the OpenSun desktop.
 - **Back end.** Solaris's liborchestrator becomes a Linux implementation of
   the same API: disks come from `lsblk`, and "Install" runs
   `pkexec voltos-install --config FILE` and turns its progress messages into
@@ -238,7 +238,7 @@ screens are kept; what is Solaris-specific underneath was replaced:
 - **VoltOS choices.** Whole-disk installs only (the fdisk partition editor and
   the upgrade screens are gone), no root password (the account created on the
   Users screen administers the system with doas), VoltOS branding, help and
-  slides. The Users screen also picks the desktop (MATE or GNOME 2.32) and
+  slides. The Users screen also picks the desktop (MATE or OpenSun) and
   the optional science and engineering tools; what is not on the ISO is
   downloaded at the end of the installation (`voltos-install`'s `DESKTOP`,
   `SCIENCE` and `ENGINEERING`). Without a connection the installation still
@@ -296,20 +296,21 @@ screens are kept; what is Solaris-specific underneath was replaced:
   fallback session, picked from the greeter's session menu. Both run on
   X11. The few GTK 4/libadwaita programs (such as the installer) get
   Nimbus colours from `~/.config/gtk-4.0/gtk.css` in new accounts.
-- **GNOME 2 itself.** A GNOME 2.32 desktop on GTK 2, with Nimbus's original
+- **OpenSun.** VoltOS's desktop based on GNOME 2.32, on GTK 2, with Nimbus's original
   GTK 2 engine, built as VoltOS's own packages (Arch no longer ships GTK 2
-  or any of GNOME 2). Its window manager and panel take the names GNOME
-  Flashback's use, so the two cannot be installed together: GNOME 2 is
+  or any of GNOME 2). OpenSun is VoltOS's own name for it and is not an
+  official GNOME release; the packages keep their names. Its window manager and panel take the names GNOME
+  Flashback's use, so the two cannot be installed together: OpenSun is
   planned to replace Flashback as the second session around VoltOS 1.5,
   after more testing; until then it is not on the ISO, and the installers
   download it when it is chosen as the desktop. To add it to an
   installed system, run `doas pacman -Syu voltos-gnome2` and answer yes to
-  removing GNOME Flashback and the GNOME 3 programs GNOME 2 takes the place
+  removing GNOME Flashback and the GNOME 3 programs OpenSun takes the place
   of (Metacity, gnome-panel, gnome-session, the settings daemon, Nautilus),
-  then pick "GNOME 2.32" in the greeter. To go back:
-  `doas pacman -S gnome-flashback metacity` (it offers to remove GNOME 2). `voltos-gnome2` sets the same look
+  then pick "OpenSun" in the greeter. To go back:
+  `doas pacman -S gnome-flashback metacity` (it offers to remove OpenSun's packages). `voltos-gnome2` sets the same look
   as MATE's (Nimbus, the blue gradient, desktop icons) as GConf defaults.
-  In the GNOME 2 session GNOME 2's own applications are the defaults,
+  In the OpenSun session GNOME 2's own applications are the defaults,
   built as VoltOS packages from GNOME's 2.30/2.32 releases: Nautilus
   (folders and the desktop), GNOME Terminal, gedit (on GtkSourceView 2),
   Eye of GNOME, Evince, File Roller, gcalctool, System Monitor (on
@@ -317,7 +318,7 @@ screens are kept; what is Solaris-specific underneath was replaced:
   Analyzer, Search for Files, System Log), with File Roller's and Evince's
   Nautilus extensions (Extract Here and Compress, document properties).
   MATE's counterparts, which are
-  their forks, are left out of GNOME 2's menus, and GNOME 2's out of
+  their forks, are left out of OpenSun's menus, and GNOME 2's out of
   MATE's; each session opens files with its own. The session's volume
   control (GNOME Media 2.32's, on PulseAudio/PipeWire), screensaver and
   locker (GNOME Screensaver 2.30) and power management (GNOME Power

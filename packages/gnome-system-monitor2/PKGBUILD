@@ -7,7 +7,7 @@
 
 pkgname=gnome-system-monitor2
 pkgver=2.28.2
-pkgrel=1
+pkgrel=2
 pkgdesc="System monitor of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-system-monitor"
@@ -18,9 +18,11 @@ makedepends=('intltool' 'gtk2' 'gtkmm2' 'glibmm' 'gconf' 'libgtop' 'libwnck'
              'librsvg' 'libxml2' 'dbus-glib' 'glib2-devel')
 conflicts=('gnome-system-monitor')
 _domain=gnome-system-monitor
-source=("https://download.gnome.org/sources/gnome-system-monitor/${pkgver%.*}/gnome-system-monitor-$pkgver.tar.bz2")
+source=("https://download.gnome.org/sources/gnome-system-monitor/${pkgver%.*}/gnome-system-monitor-$pkgver.tar.bz2"
+        'opensun-side.svg')
 # From GNOME's gnome-system-monitor-2.28.2.sha256sum.
-sha256sums=('b628edfd39e3a6b374ce133f367d3568475eb4e981a367f4f9d62a9784e5ae59')
+sha256sums=('b628edfd39e3a6b374ce133f367d3568475eb4e981a367f4f9d62a9784e5ae59'
+            'SKIP')
 
 prepare() {
     # The tarball's config.guess and config.sub predate AArch64; use the
@@ -58,6 +60,10 @@ build() {
 package() {
     cd gnome-system-monitor-$pkgver
     make GCONF_DISABLE_MAKEFILE_SCHEMA_INSTALL=1 DESTDIR="$pkgdir" install
+    # The desktop is OpenSun: its logo in place of the GNOME one on the
+    # System tab.
+    rsvg-convert "$srcdir/opensun-side.svg" \
+        -o "$pkgdir/usr/share/pixmaps/gnome-system-monitor/side.png"
     if compgen -G "$pkgdir/etc/gconf/schemas/*.schemas" >/dev/null; then
         install -d "$pkgdir/usr/share/gconf/schemas"
         gconf-merge-schema "$pkgdir/usr/share/gconf/schemas/$pkgname.schemas" \

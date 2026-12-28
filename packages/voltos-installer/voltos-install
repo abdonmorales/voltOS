@@ -175,7 +175,10 @@ boot_disk()
 {
 	local src
 	src=$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)
-	[ -n "$src" ] && lsblk -no PKNAME "$src" 2>/dev/null | head -n1
+	# The disk under the medium, which may be mounted from a partition or
+	# from the whole device (-s lists what $src sits on, itself included).
+	[ -n "$src" ] && lsblk -nrso NAME,TYPE "$src" 2>/dev/null |
+	    awk '$2 == "disk" { print $1; exit }'
 }
 
 candidate_disks()
@@ -252,10 +255,11 @@ Continue?" 10 70 || die "installation cancelled"
 	    "$KEYMAP"
 
 	DESKTOP=$(dialog --stdout --title "Desktop" --radiolist \
-"Choose the desktop.  GNOME 2.32 is downloaded during installation
-(Internet connection needed); MATE is on this medium." 12 70 2 \
+"Choose the desktop.  OpenSun (based on GNOME 2.32) is downloaded
+during installation (Internet connection needed); MATE is on this
+medium." 12 70 2 \
 	    mate "MATE (recommended)" on \
-	    gnome2 "GNOME 2.32" off) || die "installation cancelled"
+	    gnome2 "OpenSun (based on GNOME 2.32)" off) || die "installation cancelled"
 	local extras
 	extras=$(dialog --stdout --title "Additional software" --separate-output \
 	    --checklist \
@@ -269,7 +273,7 @@ Continue?" 10 70 || die "installation cancelled"
 	local where="Pool:      $POOL, boot environment $POOL/ROOT/voltos"
 	[ "$FILESYSTEM" = zfs ] || where="Root:      HFS+ (experimental)"
 	local software=MATE
-	[ "$DESKTOP" = mate ] || software="GNOME 2.32"
+	[ "$DESKTOP" = mate ] || software=OpenSun
 	[ "$SCIENCE" = no ] || software="$software, science tools"
 	[ "$ENGINEERING" = no ] || software="$software, engineering tools"
 	dialog --title "Ready to install" --yesno \
@@ -308,7 +312,12 @@ preflight()
 		    die "ZFSBootMenu ($ZBM_EFI, or the zfsbootmenu package) is missing"
 		modprobe zfs || die "the ZFS kernel module could not be loaded"
 	fi
+	# A /dev/disk/by-id (or by-path) name may not be there yet this early.
+	udevadm settle 2>/dev/null || true
 	[ -b "$DISK" ] || die "'$DISK' is not a block device"
+	# Go on with the kernel's name (/dev/sda, /dev/nvme0n1): part() and the
+	# live-medium check below do not work on a symlink.
+	DISK=$(readlink -f -- "$DISK") || die "cannot resolve the disk's path"
 	[ "$(lsblk -dno TYPE "$DISK")" = disk ] || die "'$DISK' is not a whole disk"
 	[ "/dev/$(boot_disk || true)" != "$DISK" ] ||
 	    die "$DISK holds the running live medium"
@@ -693,13 +702,19 @@ DOAS
 	# The display manager the live system uses (LightDM for VoltOS).
 	local dm=lightdm.service
 	[ -f "$TARGET/usr/lib/systemd/system/lightdm.service" ] || dm=gdm.service
-	in_target systemctl enable NetworkManager.service "$dm"
+	in_target systemctl enable NetworkManager.service "$dm" \
+	    systemd-timesyncd.service
 	if [ "$FILESYSTEM" = zfs ]; then
 		in_target systemctl enable zfs-import-cache.service \
 		    zfs-import.target zfs-mount.service zfs-zed.service zfs.target
 	else
 		# Keeps the boot loader on the ESP current across systemd updates.
 		in_target systemctl enable systemd-boot-update.service
+	fi
+	# A monthly scrub finds (and, with redundancy, repairs) silent disk
+	# corruption.  The journaled HFS+ layout has no pool.
+	if [ "$HFS_DIRECT" != 1 ]; then
+		in_target systemctl enable "zfs-scrub-monthly@$POOL.timer"
 	fi
 
 	# Fresh pacman keyring for the installed system.
