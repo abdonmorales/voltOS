@@ -252,12 +252,14 @@ screens are kept; what is Solaris-specific underneath was replaced:
 OpenSun OS collects nothing, and `voltos-branding` turns off what the software
 it ships would send by itself:
 
-- **Firefox**: telemetry, studies, sponsored shortcuts and stories, and the
+- **Firefox**: telemetry, studies, settings changed remotely by Mozilla
+  (rollouts), sponsored shortcuts and stories, and the
   parts of address-bar suggestions that go to Mozilla
   (`/etc/firefox/policies/policies.json`; edit it to change this, updates keep
   your version), and the crash reporter (`/etc/profile.d/voltos-privacy.sh`).
-  Firefox still looks for Wi-Fi login pages, updates its lists of dangerous
-  sites, and suggests searches as you type.
+  Firefox still contacts servers for its features: among others, it looks for
+  Wi-Fi login pages, updates its lists of dangerous sites, and suggests
+  searches as you type.
 - **NetworkManager**: the connectivity check, which asked
   `ping.archlinux.org` for a page every few minutes. To turn it on, put
   `[connectivity]` and `enabled=true` in

@@ -2,6 +2,7 @@
   "policies": {
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
+    "DisableRemoteImprovements": true,
     "FirefoxHome": {
       "SponsoredTopSites": false,
       "SponsoredStories": false

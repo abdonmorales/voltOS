@@ -4,7 +4,8 @@
 Asks the running browser, over Marionette, for the settings that
 packages/voltos-branding/firefox-policies.json turns off.  This also catches
 a policy file that Firefox does not read, or a policy that a newer Firefox
-has renamed.  Usage: check-firefox-policy.py [firefox]; smoke-qemu.sh runs it
+has renamed.  Sponsored shortcuts and address-bar suggestions are not checked:
+they read as off here without the policy too.  Usage: check-firefox-policy.py [firefox]; smoke-qemu.sh runs it
 on the installed system.
 """
 import json
@@ -21,16 +22,15 @@ WANT_OFF = {
     "datareporting.policy.dataSubmissionEnabled": True,
     "datareporting.usage.uploadEnabled": True,
     "toolkit.telemetry.archive.enabled": True,
-    "browser.newtabpage.activity-stream.showSponsoredTopSites": False,
     "browser.newtabpage.activity-stream.showSponsored": False,
     "browser.newtabpage.activity-stream.telemetry.privatePing.enabled": False,
-    "browser.urlbar.suggest.quicksuggest.sponsored": False,
     "browser.urlbar.quicksuggest.online.enabled": False,
     "browser.tabs.crashReporting.sendReport": False,
 }
 SCRIPT = """
 const out = {prefs: {}, status: Services.policies.status,
-             studies: Services.policies.isAllowed("Shield")};
+             studies: Services.policies.isAllowed("Shield"),
+             rollouts: Services.policies.isAllowed("NimbusRollouts")};
 for (const p of arguments[0]) {
   out.prefs[p] = [Services.prefs.getBoolPref(p, null), Services.prefs.prefIsLocked(p)];
 }
@@ -103,6 +103,8 @@ def main():
            if got["prefs"][p][0] is not False or (locked and not got["prefs"][p][1])]
     if got["studies"]:
         bad.append("studies are allowed")
+    if got["rollouts"]:
+        bad.append("Mozilla can change settings remotely (rollouts)")
     if bad:
         sys.exit("Firefox telemetry is not off (policy status %s):\n  %s"
                  % (got["status"], "\n  ".join(bad)))
