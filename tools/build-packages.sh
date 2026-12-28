@@ -151,6 +151,13 @@ for pkg in "${order[@]}"; do
 	if [ "${#mk[@]}" -gt 0 ]; then
 		$SUDO pacman --config "$buildconf" -Sy --needed --noconfirm "${mk[@]}"
 	fi
+	# Fetch the sources first, trying again when a server drops the
+	# connection; if all tries fail, the build below reports it.
+	for wait in 20 60 0; do
+		(cd "$dir" && as_builder makepkg --nodeps --verifysource \
+		    --noconfirm $pgp) && break
+		sleep "$wait"
+	done
 	(cd "$dir" && as_builder makepkg --nodeps --clean --cleanbuild --force \
 	    --noconfirm $pgp)
 	# Only the files this build made (makepkg --packagelist), not ones an

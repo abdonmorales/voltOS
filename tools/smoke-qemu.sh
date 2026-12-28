@@ -492,10 +492,10 @@ check_gnome2()
 	local out log
 	check_gnome2_installed
 	out=$(SMOKE_GUEST_WAIT=600 guest_sh '
-		pacman -S --noconfirm --needed xdotool >/tmp/xdotool.log 2>&1
+		pacman -S --noconfirm --needed xdotool xorg-xprop >/tmp/xdotool.log 2>&1
 		echo "rc=$?"')
 	printf '%s\n' "$out" | grep -q '^rc=0$' || {
-		echo "smoke-qemu.sh: installing xdotool failed" >&2
+		echo "smoke-qemu.sh: installing xdotool and xprop failed" >&2
 		guest_sh 'tail -n 20 /tmp/xdotool.log' >&2
 		exit 1
 	}
@@ -548,11 +548,14 @@ check_gnome2()
 	screenshot gnome2-apps
 	guest_sh 'pkill -u volt -x gedit; pkill -u volt -x eog' >/dev/null
 	sleep 2
-	# Disks (GTK 3), which should have Metacity's title bar here; only a
-	# screenshot, like app_screenshots.
+	# Disks (GTK 3), which should have Metacity's title bar here: a
+	# screenshot, and the frame Metacity gave it (left, right, top, bottom;
+	# a title bar makes the top the largest).  Never fails the test.
 	guest_sh "runuser -u volt -- env $g2env gnome-disks --block-device /dev/vda >/tmp/smoke-gnome2-disks.log 2>&1 &" >/dev/null
 	sleep 15
 	screenshot gnome2-disks
+	guest_sh "runuser -u volt -- env $g2env sh -c 'xprop -id \$(xdotool search --onlyvisible --class gnome-disks | tail -n 1) _NET_WM_NAME _NET_FRAME_EXTENTS _MOTIF_WM_HINTS' 2>&1" |
+	    sed 's/^/smoke-qemu.sh: Disks in GNOME 2.32: /'
 	[ -n "$(guest_sh 'pgrep -u volt -x gnome-disks')" ] || {
 		echo "smoke-qemu.sh: Disks is not running in GNOME 2.32; its output:"
 		guest_sh 'cat /tmp/smoke-gnome2-disks.log'
@@ -655,6 +658,13 @@ check_upgrade()
 	screenshot upgraded
 	out=$(guest_sh '. /usr/lib/os-release; echo "$PRETTY_NAME"; uname -r')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: upgraded system: /'
+	# It reports this tree's VoltOS version, not the earlier release's.
+	want=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' \
+	    "$(dirname "$0")/../packages/voltos-branding/os-release")
+	printf '%s\n' "$out" | grep -qF "$want" || {
+		echo "smoke-qemu.sh: the upgraded system does not report $want, got: ${out:-nothing}" >&2
+		exit 1
+	}
 }
 
 uefi_args()
