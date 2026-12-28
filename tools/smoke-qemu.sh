@@ -674,7 +674,8 @@ XFER
 	# names go, and the OpenSun desktop is downloaded.
 	out=$(SMOKE_GUEST_WAIT=1800 guest_sh '
 		i=0
-		while [ "$i" -lt 1500 ] && systemctl is-active opensun-convert.service | grep -q "^activ"; do
+		while [ "$i" -lt 1500 ] && { pacman -Q voltos-branding ||
+		    systemctl is-active opensun-convert.service | grep "^activ"; } >/dev/null 2>&1; do
 			sleep 5; i=$((i + 5))
 		done
 		journalctl -b -u opensun-convert.service --no-pager -o cat | grep "opensun"

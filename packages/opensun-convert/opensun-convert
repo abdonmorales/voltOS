@@ -44,6 +44,8 @@ PENDING=$R/var/lib/voltos/pending-software
 # There while this program runs pacman, to know its lock from others'.
 RUNNING=$R/var/lib/opensun-convert.pacman
 UNLOCK=$R/etc/tmpfiles.d/opensun-convert.conf
+# Seconds between attempts to download the desktop.
+RETRIES=${OPENSUN_RETRIES-20 40 60 120 300}
 # The empty packages' version; older ones are VoltOS's real packages.
 SINCE=2027
 OLD='applefs branding chime desktop doas engineering gnome2 gui-install
@@ -269,6 +271,18 @@ rename_packages()
 	log "the packages are OpenSun OS's now"
 }
 
+# download_desktop: at boot the network may take a while to come up.  After
+# that, the next update or boot tries again.
+download_desktop()
+{
+	local wait
+	for wait in $RETRIES 0; do
+		"$DESKTOP" download && return 0
+		[ "$wait" = 0 ] || sleep "$wait"
+	done
+	log "the OpenSun desktop is not downloaded yet; trying again later"
+}
+
 # finish: remove this package.  If the power goes off in the middle, there is
 # no next start that could clear pacman's lock, so systemd-tmpfiles is told to
 # do it when the system boots ("!": only then), and to forget about it.
@@ -296,7 +310,7 @@ main()
 		wait_pacman || exit 0
 		rename_packages
 		[ -x "$DESKTOP" ] || finish
-		"$DESKTOP" download || log "the OpenSun desktop is not downloaded yet; trying again later"
+		download_desktop
 		exit 0
 	fi
 	# Before the login screen: only what is ready, and nothing slow.  No

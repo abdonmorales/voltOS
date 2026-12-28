@@ -1,7 +1,8 @@
 [Unit]
 Description=Convert this VoltOS installation to OpenSun OS (once)
-Wants=network-online.target
-After=local-fs.target network-online.target
+# Not after network-online.target, which can take minutes: only the download
+# needs the network, and it is tried again.
+After=local-fs.target
 RequiresMountsFor=/var /etc /boot
 
 [Service]
