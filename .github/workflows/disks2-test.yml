@@ -1,0 +1,44 @@
+name: GNOME 2 Disks test build
+
+# Builds udisks1 and gnome-disk-utility2 on current Arch Linux and exercises
+# them on loop devices.  A test only: nothing is published, and the ISO
+# workflow does not build these packages.
+
+on:
+  push:
+    branches: [claude/project-thread-0cmvy5]
+    paths:
+      - 'packages/udisks1/**'
+      - 'packages/gnome-disk-utility2/**'
+      - 'tools/test-disks2.sh'
+      - '.github/workflows/disks2-test.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: disks2-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load the kernel drivers the test needs
+        run: sudo modprobe -a loop dm_crypt raid1
+
+      - name: Build and test in Arch Linux
+        run: |
+          docker run --rm --privileged -v /dev:/dev -v /lib/modules:/lib/modules:ro \
+              -v "$PWD:/voltos" archlinux:latest /voltos/tools/test-disks2.sh
+
+      - name: Keep the packages, logs and screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: disks2-test
+          path: out/disks2/
