@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034
 #
-# VoltOS live/install medium (archiso profile, derived from Arch's releng).
+# OpenSun OS live/install medium (archiso profile, derived from Arch's releng).
 
-iso_name="voltos"
-iso_label="VOLTOS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
-iso_publisher="VoltOS <https://github.com/abdonmorales/voltOS>"
-iso_application="VoltOS Live/Install Medium"
+iso_name="opensun-os"
+iso_label="OPENSUN_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
+iso_publisher="OpenSun OS <https://github.com/abdonmorales/voltOS>"
+iso_application="OpenSun OS Live/Install Medium"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 install_dir="voltos"
 buildmodes=('iso')

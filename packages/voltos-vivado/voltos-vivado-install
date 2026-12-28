@@ -75,7 +75,7 @@ fi
 say "AMD's installer starts now.  When it asks for the installation directory,
 choose $PREFIX.  Sign in with your AMD account when asked; the free
 Vivado Standard edition needs no license file.  Leave \"Install cable
-drivers\" unticked: VoltOS's rules already allow the JTAG cables."
+drivers\" unticked: OpenSun OS's rules already allow the JTAG cables."
 chmod u+x "$installer" 2>/dev/null || :
 sh "$installer"
 

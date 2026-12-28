@@ -7,7 +7,7 @@
 
 pkgname=gnome-desktop2
 pkgver=2.32.1
-pkgrel=2
+pkgrel=3
 pkgdesc="Desktop library of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-desktop"
@@ -45,7 +45,7 @@ build() {
     ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
         --libexecdir=/usr/lib/gnome-desktop2 --disable-static \
         --disable-scrollkeeper --disable-gnome-about --disable-desktop-docs \
-        --with-gnome-distributor=VoltOS --with-pnp-ids-path=/usr/share/hwdata/pnp.ids
+        "--with-gnome-distributor=OpenSun OS" --with-pnp-ids-path=/usr/share/hwdata/pnp.ids
     make
 }
 

@@ -10,8 +10,8 @@
 
 pkgname=voltos-doas
 pkgver=1.0
-pkgrel=2
-pkgdesc="VoltOS administrator access with doas (replaces sudo)"
+pkgrel=3
+pkgdesc="OpenSun OS administrator access with doas (replaces sudo)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

@@ -8,8 +8,8 @@
 
 pkgname=voltos-keyring
 pkgver=1
-pkgrel=1
-pkgdesc="VoltOS package signing key for pacman"
+pkgrel=2
+pkgdesc="OpenSun OS package signing key for pacman"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

@@ -11,8 +11,8 @@
 
 pkgname=gnome-disk-utility
 pkgver=46.1
-pkgrel=10
-pkgdesc="Disk Management Utility for GNOME, with VoltOS's GNOME 2 style window"
+pkgrel=11
+pkgdesc="Disk Management Utility for GNOME, with OpenSun OS's GNOME 2 style window"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-disk-utility"
 license=('GPL-2.0-or-later')
