@@ -19,7 +19,7 @@ pacman -Syu --noconfirm --needed base-devel git sudo
 "$top/tools/build-packages.sh" gtk2 libunique libgnome-keyring udisks1 gnome-disk-utility2
 cp "$top"/out/repo/{udisks1,gnome-disk-utility2}-[0-9]*.pkg.tar.zst "$out/"
 pacman -U --noconfirm --needed "$top"/out/repo/{gtk2,libunique,libgnome-keyring,udisks1,gnome-disk-utility2}-[0-9]*.pkg.tar.zst
-pacman -S --noconfirm --needed cryptsetup mdadm dosfstools ntfs-3g xfsprogs btrfs-progs \
+pacman -S --noconfirm --needed cryptsetup mdadm dosfstools ntfsprogs xfsprogs btrfs-progs \
     udisks2 xorg-server-xvfb xdotool imagemagick ttf-dejavu
 
 loops=()

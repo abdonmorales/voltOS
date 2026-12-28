@@ -19,7 +19,7 @@ depends=('glib2' 'dbus' 'dbus-glib' 'libgudev' 'polkit' 'parted' 'sg3_utils'
          'libatasmart' 'device-mapper' 'systemd-libs' 'cryptsetup' 'mdadm')
 makedepends=('intltool' 'dbus-glib' 'libgudev' 'polkit' 'parted' 'sg3_utils'
              'libatasmart' 'glib2-devel')
-optdepends=('dosfstools: FAT' 'ntfs-3g: NTFS' 'xfsprogs: XFS' 'btrfs-progs: Btrfs')
+optdepends=('dosfstools: FAT' 'ntfsprogs: NTFS' 'xfsprogs: XFS' 'btrfs-progs: Btrfs')
 options=('!lto')
 _ubuntu=https://old-releases.ubuntu.com/ubuntu/pool/main/u/udisks
 source=("$_ubuntu/udisks_$pkgver.orig.tar.gz"
@@ -56,4 +56,7 @@ package() {
     make DESTDIR="$pkgdir" slashlibdir=/usr/lib slashsbindir=/usr/bin install
     rm -rf "$pkgdir/etc/profile.d"
     install -d "$pkgdir/var/lib/udisks"
+    # It mounts disks under /media, which Arch does not have.
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/tmpfiles.d/udisks1.conf" \
+        <<<'d /media 0755 root root -'
 }
