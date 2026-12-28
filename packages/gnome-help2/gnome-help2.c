@@ -615,7 +615,7 @@ link_target(xmlNodePtr n, char **text)
 			    is(target, "varlistentry") ?
 			    plain_text(child(target, "term")) : title_of(target);
 		/* A place in the text: the title of the section it is in. */
-		while (*text && !**text && target->parent &&
+		while (target && *text && !**text && target->parent &&
 		    target->parent->type == XML_ELEMENT_NODE) {
 			target = target->parent;
 			g_free(*text);
