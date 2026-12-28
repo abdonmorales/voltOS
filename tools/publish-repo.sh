@@ -141,7 +141,14 @@ do_upload()
 	[ -f "$assets" ] || die "run 'list' first"
 	[ -f "$dir/voltos.db.sig" ] || die "run 'prepare' first"
 	for n in $(packages); do
-		published "$n" || new+=("$dir/$n" "$dir/$n.sig")
+		if published "$n" && published "$n.sig"; then continue; fi
+		# Half of one, left by a publish that was cut off.
+		for a in "$n" "$n.sig"; do
+			if published "$a"; then
+				gh release delete-asset "$tag" "$a" --repo "$gh_repo" --yes
+			fi
+		done
+		new+=("$dir/$n" "$dir/$n.sig")
 	done
 	if [ "${#new[@]}" -gt 0 ]; then
 		echo "==> Uploading $((${#new[@]} / 2)) new packages"
