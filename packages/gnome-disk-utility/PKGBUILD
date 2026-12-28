@@ -23,7 +23,7 @@ makedepends=('meson' 'glib2-devel' 'docbook-xsl' 'libxslt' 'appstream' 'systemd'
 source=("https://download.gnome.org/sources/gnome-disk-utility/${pkgver%.*}/gnome-disk-utility-$pkgver.tar.xz"
         'voltos-titlebar.patch')
 sha256sums=('c24e9439a04d70bcfae349ca134c7005435fe2b6f452114df878bff0b89bbffe'
-            'fd74f1d7f263ab828a63634659b3d6dc34dac94e126d04712b90a534485e4fec')
+            'd98f9bef8e85667bdfe5c2d7883784dabe337525d44a7b712111881985d30e62')
 
 prepare() {
     cd gnome-disk-utility-$pkgver

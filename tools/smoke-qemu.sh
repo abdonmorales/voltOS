@@ -548,6 +548,17 @@ check_gnome2()
 	screenshot gnome2-apps
 	guest_sh 'pkill -u volt -x gedit; pkill -u volt -x eog' >/dev/null
 	sleep 2
+	# Disks (GTK 3), which should have Metacity's title bar here; only a
+	# screenshot, like app_screenshots.
+	guest_sh "runuser -u volt -- env $g2env gnome-disks --block-device /dev/vda >/tmp/smoke-gnome2-disks.log 2>&1 &" >/dev/null
+	sleep 15
+	screenshot gnome2-disks
+	[ -n "$(guest_sh 'pgrep -u volt -x gnome-disks')" ] || {
+		echo "smoke-qemu.sh: Disks is not running in GNOME 2.32; its output:"
+		guest_sh 'cat /tmp/smoke-gnome2-disks.log'
+	}
+	guest_sh 'pkill -u volt -x gnome-disks' >/dev/null
+	sleep 2
 
 	# Restart: the dialog's Restart button.
 	gnome2_shutdown_dialog gnome2-shutdown-dialog
