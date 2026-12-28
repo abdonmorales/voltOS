@@ -110,8 +110,9 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-Write the ISO to a USB stick (`dd`, or any image writer) and boot it in UEFI
-mode (x86_64 also boots with BIOS).
+Write the ISO to a USB stick (`dd`, or any image writer), turn Secure Boot off
+in the firmware settings, and boot it in UEFI mode (x86_64 also boots with
+BIOS).
 
 ## Building
 

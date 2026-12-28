@@ -9,8 +9,8 @@ It needs a shim built by VoltOS with the VoltOS certificate embedded
 (`VENDOR_CERT`) and signed by Microsoft. It is a months-long process with
 steps only the project owner can do. The ISO signing that used Fedora's shim
 (`tools/sign-iso.sh`, `tools/make-secureboot-key.sh` and the CI Secure Boot
-test of the live ISO) was removed; the last commit that has it is tagged
-`v0.3.0`.
+test of the live ISO) was removed; commit `b867bce` is the last on `main`
+before the removal.
 
 ## What the process needs (as of the sources below)
 
@@ -30,7 +30,7 @@ test of the live ISO) was removed; the last commit that has it is tagged
    the page whether this means the EV certificate used for the submission or
    VoltOS's own key (which signs systemd-boot and the kernel); ask
    uefisign@microsoft.com before buying hardware.
-5. **Boot chain answers.** For the live ISO, VoltOS uses shim, then
+5. **Boot chain answers.** A signed live ISO would use shim, then
    systemd-boot, then a signed `linux-lts` (and, on x86_64, a signed
    memtest86+, which needs justifying or dropping). Installed systems boot a signed
    ZFSBootMenu instead, and the HFS+ flavor uses systemd-boot; decide whether
@@ -42,7 +42,7 @@ test of the live ISO) was removed; the last commit that has it is tagged
    Since June 27, 2026, new shims are signed only by the Microsoft UEFI CA
    2023. Microsoft may refuse at its discretion. A shim signed only by the
    2023 CA does not boot on firmware whose key database lacks that CA, so older
-   machines may need the existing Fedora-shim path as a fallback. Decide
+   machines may need the former Fedora-shim path, restored, as a fallback. Decide
    how to keep them working before relying on the new one: firmware starts one
    `BOOTx64.EFI` per medium and does not try a second, so a fallback probably
    means a second ISO.
