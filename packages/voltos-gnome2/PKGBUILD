@@ -11,13 +11,13 @@
 # (see gnome2-session); in MATE, GNOME 2's are.  So are GNOME 2's volume
 # control, screensaver and power manager.
 #
+# This is VoltOS's desktop: on the ISO, and what the installers install.
 # GNOME 2's window manager, panel and session take the commands GNOME
-# Flashback uses, so the two cannot be installed together; GNOME 2 is
-# planned to replace Flashback as VoltOS's second session around 1.5.
+# Flashback uses, so the two cannot be installed together.
 
 pkgname=voltos-gnome2
 pkgver=2026.11
-pkgrel=6
+pkgrel=7
 pkgdesc="OpenSun desktop, based on GNOME 2.32, with OpenSun OS's defaults (Nimbus)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
@@ -28,7 +28,10 @@ depends=('gnome-session2' 'gnome-settings-daemon2' 'metacity2' 'gnome-panel2'
          'gnome-keyring' 'polkit-gnome' 'xdg-desktop-portal-gtk'
          'gedit2' 'eog2' 'evince2' 'file-roller2' 'gcalctool2' 'gnome-system-monitor2'
          'gnome-utils2' 'gnome-media2' 'gnome-screensaver2' 'gnome-power-manager2'
-         'network-manager-applet' 'hunspell-en_us' 'gnome-help2')
+         'network-manager-applet' 'hunspell-en_us' 'gnome-help2'
+         # Notifications, and what File Roller opens and makes ZIP files with
+         # (MATE brought its own before).
+         'notification-daemon' 'zip' 'unzip')
 # Replaces GNOME Flashback: pacman offers to remove it along with the GNOME 3
 # programs GNOME 2 takes the place of (metacity, gnome-panel, gnome-session,
 # gnome-settings-daemon, nautilus; each GNOME 2 package declares its own), and
@@ -43,6 +46,8 @@ source=('voltos-gnome2.entries'
         'nm-applet.desktop'
         'print-applet.desktop'
         'yelp.desktop'
+        'notification-daemon.desktop'
+        'polkit-gnome.desktop'
         'hide-mate-terminal.desktop'
         'hide-caja-browser.desktop'
         'hide-mate-font-viewer.desktop'
@@ -56,7 +61,7 @@ source=('voltos-gnome2.entries'
         'hide-mate-disk-usage-analyzer.desktop'
         'hide-mate-search-tool.desktop'
         'hide-mate-system-log.desktop')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
     install -Dm644 voltos-gnome2.entries "$pkgdir/usr/share/voltos-gnome2/voltos-gnome2.entries"
@@ -77,5 +82,7 @@ package() {
     local auto=$pkgdir/etc/xdg/voltos-gnome2/autostart
     install -Dm644 nm-applet.desktop "$auto/nm-applet.desktop"
     install -Dm644 print-applet.desktop "$auto/print-applet.desktop"
+    install -Dm644 notification-daemon.desktop "$auto/notification-daemon.desktop"
+    install -Dm644 polkit-gnome.desktop "$auto/polkit-gnome.desktop"
     install -Dm644 gnome2-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/gnome2-portals.conf"
 }

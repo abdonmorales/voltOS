@@ -490,8 +490,7 @@ confirmation_screen_set_contents(void)
 
 			/* VoltOS: the desktop and optional software */
 			tmpStr = g_strdup_printf(_("Software: %s%s%s"),
-			    InstallationProfile.gnome2 ?
-			    _("OpenSun desktop") : _("MATE desktop"),
+			    _("OpenSun desktop"),
 			    InstallationProfile.science ?
 			    _(", science tools") : "",
 			    InstallationProfile.engineering ?
@@ -500,13 +499,12 @@ confirmation_screen_set_contents(void)
 				MainWindow.ConfirmationWindow.accountvbox,
 				FALSE, FALSE, tmpStr, NULL);
 			g_free(tmpStr);
-			if (InstallationProfile.gnome2 ||
-			    InstallationProfile.science ||
+			if (InstallationProfile.science ||
 			    InstallationProfile.engineering)
 				add_detail_hbox(
 					MainWindow.ConfirmationWindow.accountvbox,
 					FALSE, FALSE,
-					_("(downloaded during installation)"), NULL);
+					_("(tools are downloaded during installation)"), NULL);
 			break;
 
 	}

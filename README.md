@@ -2,12 +2,10 @@
 
 OpenSun OS is an Arch Linux–based desktop distribution with:
 
-- **A GNOME 2-lineage desktop with the Nimbus look.** The desktop is
-  [MATE](https://mate-desktop.org), the continuation of GNOME 2 that
-  OpenIndiana also ships, with the Sun/OpenSolaris Nimbus GTK theme, Metacity
-  window theme and icon set from
-  [abdonmorales/nimbus](https://github.com/abdonmorales/nimbus). LightDM
-  offers **GNOME Flashback (Metacity)** as a fallback session.
+- **OpenSun, a GNOME 2 desktop with the Nimbus look.** OpenSun OS builds its own
+  desktop, based on GNOME 2.32 and GTK 2, with the Sun/OpenSolaris Nimbus GTK
+  theme, Metacity window theme and icon set from
+  [abdonmorales/nimbus](https://github.com/abdonmorales/nimbus).
 - **A ZFS root with boot environments.** The system is installed on OpenZFS
   and booted by [ZFSBootMenu](https://zfsbootmenu.org). Every pacman
   transaction is preceded by a snapshot of the running boot environment, so
@@ -41,12 +39,12 @@ what 1.0 means, the upgrade guide and the support policy.
 | Piece | State |
 | --- | --- |
 | Package repository (`packages/`), incl. OpenZFS 2.4.4 | Builds on Arch Linux |
-| Live ISO, MATE + Nimbus (`archiso/`) | Working: CI boots the live MATE desktop (UEFI and BIOS) and opens the installer, disks and file manager |
+| Live ISO, OpenSun + Nimbus (`archiso/`) | Working: CI boots the live OpenSun desktop (UEFI and BIOS) and opens the installer, disks and file manager |
 | Installer to ZFS + ZFSBootMenu | `make smoke-install`: unattended install, then the installed system boots from ZFS through ZFSBootMenu to the login screen |
 | Live ISO on BIOS | Boots to the live desktop under SeaBIOS in QEMU (CI) |
 | Graphical installer (OpenSolaris gui-install on GTK 3) | CI installs through the GUI (test mode), then boots the result to the login screen |
 | AArch64 | Packages and ISO built in CI on an Arch Linux ARM root; CI boots the live desktop (virtio-gpu) and installs to ZFS, then boots the result through ZFSBootMenu to the login screen on a firmware-only framebuffer (ramfb). CI also installs with the graphical installer, and enables Secure Boot on an installed system (`voltos-secureboot enable`) and boots it with Secure Boot enforced (AAVMF). The ISO is not signed for Secure Boot. Runs under emulation in CI (QEMU TCG); newer and less tested on real hardware than x86_64 |
-| OpenSun desktop, based on GNOME 2.32 (GTK 2) | Built: GTK 2 with Nimbus's engine, the GNOME 2 platform, the desktop (Metacity, panel, session, settings daemon, Nautilus, terminal, control center) and its applications, with OpenSun OS's defaults in `voltos-gnome2`. Both installers offer it as the desktop (downloaded during installation: it does not fit on the ISO). CI installs it that way, logs in to an OpenSun session, and restarts and powers off the machine from its shutdown dialog (gnome-session through logind). MATE stays the default |
+| OpenSun desktop, based on GNOME 2.32 (GTK 2) | Built: GTK 2 with Nimbus's engine, the GNOME 2 platform, the desktop (Metacity, panel, session, settings daemon, Nautilus, terminal, control center) and its applications, with OpenSun OS's defaults in `voltos-gnome2`. It is the desktop on the ISO and the one both installers install. CI logs in to it on an installed system, and restarts and powers off the machine from its shutdown dialog (gnome-session through logind). It replaces MATE, which is deprecated since 1.0 |
 | Science and engineering tools | `voltos-science`, `voltos-engineering`, `lc3tools`/`lc3tools-gui`, and on x86_64 `voltos-matlab` and `voltos-vivado`: offered by both installers (downloaded during installation). CI installs them and runs Octave, SciPy, R, an LC-3 program, a Verilog simulation and the Arm compiler |
 | Printing and Bluetooth | CUPS (Print Settings), Gutenprint, Avahi, Blueman, on the ISO and on updated systems |
 | Apache OpenOffice 4.1.17 | In the `[voltos]` repository (`doas pacman -S openoffice`). x86_64: Apache's build. AArch64: built from source with OpenSun OS's port (OpenOffice's own UNO bridge test passes; installed in an Arch Linux ARM root under qemu-user, Writer opens and edits a document). Too big for the ISO (2 GiB limit) |
@@ -62,7 +60,7 @@ packages/
   gnome-disk-utility/    Disks 46.1 with a normal title bar, for the GNOME 2 look
   gnome-help2/           help window and manuals of the GNOME 2.32 desktop
   voltos-branding/       os-release identity, Tux logo, shared Nimbus defaults
-  voltos-desktop/        MATE + GNOME Flashback defaults, LightDM greeter
+  voltos-desktop/        LightDM greeter, printing, Bluetooth; mate-to-opensun
   voltos-chime/          the startup chime, played when the desktop starts
   voltos-server/         server services (Apache, PostgreSQL, mail, RADIUS)
   apache-mod-bw/         Apple's mod_bw bandwidth module for Apache 2.4
@@ -241,11 +239,10 @@ screens are kept; what is Solaris-specific underneath was replaced:
 - **OpenSun OS choices.** Whole-disk installs only (the fdisk partition editor and
   the upgrade screens are gone), no root password (the account created on the
   Users screen administers the system with doas), OpenSun OS branding, help and
-  slides. The Users screen also picks the desktop (MATE or OpenSun) and
-  the optional science and engineering tools; what is not on the ISO is
-  downloaded at the end of the installation (`voltos-install`'s `DESKTOP`,
-  `SCIENCE` and `ENGINEERING`). Without a connection the installation still
-  completes, with MATE, and says what is missing and why; `doas voltos-finish-install`
+  slides. The Users screen also picks the optional science and
+  engineering tools, which are downloaded at the end of the installation
+  (`voltos-install`'s `SCIENCE` and `ENGINEERING`). Without a connection the
+  installation still completes and says what is missing and why; `doas voltos-finish-install`
   installs it later from the installed system. Failed downloads are retried.
 
 ## MATLAB, Vivado and LC-3
@@ -292,28 +289,18 @@ screens are kept; what is Solaris-specific underneath was replaced:
 - **Identity.** `filesystem` owns `/usr/lib/os-release` and `/etc/issue`;
   `voltos-branding` re-applies the OpenSun OS versions from a pacman hook
   whenever they change.
-- **Desktop.** MATE is the default session: Marco draws window frames with
-  the Nimbus Metacity theme, and MATE's GTK 3 applications, Caja's desktop
-  and the panel follow the Nimbus GTK theme and icons (Nimbus ships MATE
-  styling). The Applications menu carries the OpenSun OS logo. LightDM's GTK
-  greeter uses Nimbus too. GNOME Flashback (gnome-panel + Metacity) is the
-  fallback session, picked from the greeter's session menu. Both run on
-  X11. The few GTK 4/libadwaita programs (such as the installer) get
-  Nimbus colours from `~/.config/gtk-4.0/gtk.css` in new accounts.
-- **OpenSun.** OpenSun OS's desktop based on GNOME 2.32, on GTK 2, with Nimbus's original
-  GTK 2 engine, built as OpenSun OS's own packages (Arch no longer ships GTK 2
-  or any of GNOME 2). OpenSun is OpenSun OS's own name for it and is not an
-  official GNOME release; the packages keep their names. Its window manager and panel take the names GNOME
-  Flashback's use, so the two cannot be installed together: OpenSun is
-  planned to replace Flashback as the second session around OpenSun OS 1.5,
-  after more testing; until then it is not on the ISO, and the installers
-  download it when it is chosen as the desktop. To add it to an
-  installed system, run `doas pacman -Syu voltos-gnome2` and answer yes to
-  removing GNOME Flashback and the GNOME 3 programs OpenSun takes the place
-  of (Metacity, gnome-panel, gnome-session, the settings daemon, Nautilus),
-  then pick "OpenSun" in the greeter. To go back:
-  `doas pacman -S gnome-flashback metacity` (it offers to remove OpenSun's packages). `voltos-gnome2` sets the same look
-  as MATE's (Nimbus, the blue gradient, desktop icons) as GConf defaults.
+- **OpenSun, the desktop.** OpenSun OS's desktop based on GNOME 2.32, on GTK 2,
+  with Nimbus's original GTK 2 engine, built as OpenSun OS's own packages (Arch
+  no longer ships GTK 2 or any of GNOME 2). OpenSun is OpenSun OS's own name for
+  it and is not an official GNOME release; the packages keep their names.
+  `voltos-gnome2` brings the whole desktop and sets its look (Nimbus, the
+  blue gradient, desktop icons) as GConf defaults. The panel's menu carries
+  its logo, and LightDM's GTK greeter uses Nimbus too. It runs on X11. GTK 3
+  programs use Nimbus's GTK 3 theme, and the few GTK 4/libadwaita programs get
+  Nimbus colours from `~/.config/gtk-4.0/gtk.css` in new accounts. Its
+  packages take the names of GNOME 3's (Metacity, gnome-panel, gnome-session,
+  the settings daemon, Nautilus), so it cannot be installed beside GNOME or
+  GNOME Flashback.
   In the OpenSun session GNOME 2's own applications are the defaults,
   built as OpenSun OS packages from GNOME's 2.30/2.32 releases: Nautilus
   (folders and the desktop), GNOME Terminal, gedit (on GtkSourceView 2),
@@ -321,9 +308,8 @@ screens are kept; what is Solaris-specific underneath was replaced:
   gtkmm 2.24) and GNOME Utilities (Screenshot, Dictionary, Disk Usage
   Analyzer, Search for Files, System Log), with File Roller's and Evince's
   Nautilus extensions (Extract Here and Compress, document properties).
-  MATE's counterparts, which are
-  their forks, are left out of OpenSun's menus, and GNOME 2's out of
-  MATE's; each session opens files with its own. The session's volume
+  Notifications come from GNOME's notification-daemon and password prompts
+  from polkit-gnome. The session's volume
   control (GNOME Media 2.32's, on PulseAudio/PipeWire), screensaver and
   locker (GNOME Screensaver 2.30) and power management (GNOME Power
   Manager 2.32: battery, lid, brightness, suspend and hibernate) are
@@ -336,9 +322,15 @@ screens are kept; what is Solaris-specific underneath was replaced:
   and suspend. Help > Contents opens the applications' original manuals
   in `gnome-help2`, a GTK 2 help window written for this desktop (GNOME 2's
   own, Yelp 2, needs a Mozilla engine that no longer exists).
+- **MATE, deprecated.** MATE was the desktop before 1.0. It is not on the ISO
+  or in the installers any more, and OpenSun OS no longer supports it. Updating
+  does not change the desktop of an installation that has it;
+  `/usr/lib/voltos/mate-to-opensun` moves one to OpenSun (`download`, then
+  `switch` from a text console with nobody logged in to MATE). It installs
+  OpenSun first, then removes MATE, and leaves home directories alone.
 - **Office suite.** Apache OpenOffice, the line of Sun's StarOffice and
   OpenOffice.org, in /opt/openoffice4. It draws with GTK 2, so it matches
-  the desktop; its launcher asks for that look in MATE too, where
+  the desktop; its launcher asks for that look in other desktops too, where
   OpenOffice would otherwise fall back to its plain X11 one. On x86_64 it
   is repackaged from Apache's own Linux build. Apache publishes no AArch64
   build and OpenOffice 4.1 does not support the CPU, so there it is built

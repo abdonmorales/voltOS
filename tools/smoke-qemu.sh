@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Boot the OpenSun OS ISO in QEMU and check that it reaches the graphical
-# MATE live session.  Optionally run the unattended installer and boot
+# OpenSun live session.  Optionally run the unattended installer and boot
 # the installed system through ZFSBootMenu.
 #
 # The architecture follows the ISO's name (opensun-os-*-aarch64.iso: AArch64,
@@ -27,10 +27,9 @@
 # updates from it, standing in for the published repository),
 # SMOKE_GPU (AArch64 display device: virtio-gpu-pci, the default, or ramfb,
 # a firmware-only framebuffer),
-# SMOKE_GNOME2=1 (install and install-gui, with SMOKE_REPO: choose the
-# GNOME 2.32 desktop in the installer, which downloads it from that
-# repository; install then logs in to it, and restarts and powers off the
-# machine from its shutdown dialog),
+# SMOKE_GNOME2=1 (install, with SMOKE_REPO: then log in to the installed
+# OpenSun desktop (GNOME 2.32), check its programs, and restart and power off
+# the machine from its shutdown dialog),
 # SMOKE_EXTRAS=science,engineering (install, with SMOKE_REPO: also choose
 # those tools in the installer, and check that they work),
 # SMOKE_FILESYSTEM=hfsplus (install; for the experimental HFS+ ISO, built
@@ -40,6 +39,8 @@
 # then update the installed system with pacman -Syu, OpenSun OS's packages from
 # SMOKE_REPO, and check that it boots again; SMOKE_UPGRADE_WAIT: seconds the
 # update may take, default 2400),
+# SMOKE_CONVERT=1 (with SMOKE_UPGRADE, from a release that had MATE: then
+# move the installation to OpenSun with mate-to-opensun and log in to it).
 # SMOKE_ROLLBACK=1 (install, with SMOKE_REPO: then update the installed system,
 # boot it, and roll it back to the snapshot taken before the update).
 #
@@ -494,25 +495,58 @@ check_updates()
 	esac
 }
 
-# check_sessions: MATE must be installed as the default session and GNOME
-# Flashback (Metacity) as the fallback offered by the greeter.
-check_sessions()
+# check_live_desktop: the live session is OpenSun, the only desktop on the
+# medium, with its panel, window manager and desktop running, programs that
+# show notifications and ask for passwords, and no screen lock or sleep.
+check_live_desktop()
 {
-	local list
-	list=$(guest_sh 'ls /usr/share/xsessions')
-	printf 'smoke-qemu.sh: sessions: %s\n' "$(echo $list)"
-	for want in mate.desktop gnome-flashback-metacity.desktop; do
-		printf '%s\n' "$list" | grep -qx "$want" || {
-			echo "smoke-qemu.sh: session $want is missing" >&2
-			exit 1
-		}
+	local out i
+	# The guest agent can still be starting when the desktop reports ready.
+	for i in $(seq 1 6); do
+		out=$(guest_sh 'ls /usr/share/xsessions; pacman -Qq | grep -E "^(mate-|caja|marco$|gnome-flashback)"')
+		[ -z "$out" ] || break
+		sleep 10
 	done
+	printf 'smoke-qemu.sh: sessions: %s\n' "$(echo $out)"
+	# The desktop waits for this service: it must not wait for anything.
+	i=$(guest_sh 't() { systemctl show -P ExecMain$1TimestampMonotonic voltos-live-setup.service; }; echo $((($(t Exit) - $(t Start)) / 1000000))')
+	echo "smoke-qemu.sh: the live user was set up in $i s"
+	[ "${i:-999}" -lt 90 ] || {
+		echo "smoke-qemu.sh: voltos-live-setup.service delays the live desktop" >&2
+		exit 1
+	}
+	[ "$(echo $out)" = gnome2.desktop ] || {
+		echo "smoke-qemu.sh: OpenSun is not the only desktop on the medium" >&2
+		exit 1
+	}
+	# The session is up before all its programs are.
+	for i in $(seq 1 30); do
+		out=$(guest_sh '
+			for d in gnome-session gnome-settings-daemon metacity gnome-panel nautilus \
+			    notification-daemon polkit-gnome-authentication-agent-1; do
+				pgrep -u liveuser -f "^([^ ]*/)?$d( |$)" >/dev/null && echo "$d"
+			done
+			for k in gnome-screensaver/lock_enabled gnome-screensaver/idle_activation_enabled \
+			    gnome-power-manager/timeout/sleep_display_ac gnome-power-manager/timeout/sleep_computer_ac; do
+				runuser -u liveuser -- gconftool-2 --direct \
+				    --config-source xml:readonly:/home/liveuser/.gconf --get "/apps/$k" 2>/dev/null
+			done')
+		[ "$(echo $out)" = "gnome-session gnome-settings-daemon metacity gnome-panel nautilus notification-daemon polkit-gnome-authentication-agent-1 false false 0 0" ] && break
+		sleep 5
+	done
+	printf 'smoke-qemu.sh: live OpenSun session: %s\n' "$(echo $out)"
+	[ "$(echo $out)" = "gnome-session gnome-settings-daemon metacity gnome-panel nautilus notification-daemon polkit-gnome-authentication-agent-1 false false 0 0" ] || {
+		echo "smoke-qemu.sh: something is missing from the live OpenSun session" >&2
+		guest_sh 'ps -u liveuser -o args; tail -n 40 /home/liveuser/.xsession-errors' >&2
+		screenshot
+		exit 1
+	}
 }
 
 # app_screenshots: open the graphical installer, a GTK 3 utility (Disks)
-# and the file manager (Caja) in the live MATE session, one after another,
-# and photograph each to check the Nimbus styling.  Caja goes last because
-# its window belongs to the desktop's Caja process and is not easily closed.
+# and the file manager (Nautilus) in the live session, one after another,
+# and photograph each to check the Nimbus styling.  Nautilus goes last because
+# its window belongs to the desktop's Nautilus process and is not easily closed.
 # Each app's output goes to /tmp/smoke-<app>.log in the guest and is shown
 # when the app is not running.  Best effort: never fails the test.
 app_screenshots()
@@ -521,7 +555,7 @@ app_screenshots()
 	local app shot
 	[ -n "${SMOKE_SCREENSHOT:-}" ] || return 0
 	for app in gui-install:installer gnome-disks:disks \
-	    "caja --no-desktop /home/liveuser":files; do
+	    "nautilus --no-desktop /home/liveuser":files; do
 		shot=${app##*:}
 		app=${app%:*}
 		guest_sh "$env setsid $app >/tmp/smoke-$shot.log 2>&1 &"
@@ -567,25 +601,24 @@ gnome2_shutdown_dialog()
 	screenshot "$1"
 }
 
-# check_gnome2_installed: the installer installed the GNOME 2.32 desktop
-# (DESKTOP=gnome2) in place of GNOME Flashback and made it LightDM's
-# default session.
+# check_gnome2_installed: the installed system has OpenSun, without MATE or
+# GNOME Flashback, and it is LightDM's default session.
 check_gnome2_installed()
 {
 	local out
 	out=$(guest_sh '
 		pacman -Q voltos-gnome2 >/dev/null && echo voltos-gnome2
-		pacman -Q gnome-flashback >/dev/null 2>&1 || echo no-flashback
-		grep -qx user-session=gnome2 /etc/lightdm/lightdm.conf.d/60-voltos-desktop.conf && echo default-session')
+		pacman -Qq | grep -qE "^(mate-|caja|marco$|gnome-flashback)" || echo no-mate
+		cat /usr/share/lightdm/lightdm.conf.d/*.conf /etc/lightdm/lightdm.conf.d/*.conf 2>/dev/null |
+		    grep "^user-session=" | tail -n 1')
 	printf 'smoke-qemu.sh: GNOME 2 installation: %s\n' "$(echo $out)"
-	[ "$(echo $out)" = "voltos-gnome2 no-flashback default-session" ] || {
-		echo "smoke-qemu.sh: the installer did not install GNOME 2.32 as the desktop" >&2
-		guest_sh 'grep -B2 -A20 "Installing voltos-gnome2" /var/log/voltos-install.log | tail -n 40' >&2
+	[ "$(echo $out)" = "voltos-gnome2 no-mate user-session=gnome2" ] || {
+		echo "smoke-qemu.sh: OpenSun is not the installed system's desktop" >&2
 		exit 1
 	}
 }
 
-# check_gnome2: log volt in to the GNOME 2.32 desktop the installer installed
+# check_gnome2: log volt in to the installed OpenSun desktop
 # (LightDM's default session: autologin names no session), check its
 # defaults, and restart and power off from its shutdown dialog:
 # gnome-session asks systemd-logind (OpenSun OS's patch; GNOME 2 used
@@ -631,15 +664,17 @@ check_gnome2()
 		n=\$(pgrep -u volt -x nautilus | head -n 1)
 		grep -q libnautilus-fileroller.so /proc/\$n/maps && echo fileroller-extension
 		grep -q libevince-properties-page.so /proc/\$n/maps && echo evince-extension
-		for d in gnome-volume-control-applet gnome-power-manager gnome-screensaver; do
-			pgrep -u volt -f \"^(/usr/bin/)?\$d\" >/dev/null && echo \$d
+		for d in gnome-volume-control-applet gnome-power-manager gnome-screensaver \
+		    /usr/lib/notification-daemon-1.0/notification-daemon \
+		    /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1; do
+			pgrep -u volt -f \"^(/usr/bin/)?\$d\" >/dev/null && echo \${d##*/}
 		done
 		pgrep -u volt -f blueman-applet >/dev/null && echo blueman-applet
 		pgrep -u volt -f system-config-printer-applet >/dev/null && echo print-applet
 		gnome-screensaver-command --query >/dev/null 2>&1 && echo lock-command'")
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: GNOME 2 defaults: /'
 	case $(echo $out) in
-	"desktop=GNOME2:GNOME inode/directory=nautilus-folder-handler.desktop text/plain=gedit.desktop application/pdf=evince.desktop image/png=eog.desktop application/zip=file-roller.desktop pluma-hidden menu-logo mate-terminal-hidden nm-applet spell-checker fileroller-extension evince-extension gnome-volume-control-applet gnome-power-manager gnome-screensaver blueman-applet print-applet lock-command") ;;
+	"desktop=GNOME2:GNOME inode/directory=nautilus-folder-handler.desktop text/plain=gedit.desktop application/pdf=evince.desktop image/png=eog.desktop application/zip=file-roller.desktop pluma-hidden menu-logo mate-terminal-hidden nm-applet spell-checker fileroller-extension evince-extension gnome-volume-control-applet gnome-power-manager gnome-screensaver notification-daemon polkit-gnome-authentication-agent-1 blueman-applet print-applet lock-command") ;;
 	*)
 		echo "smoke-qemu.sh: GNOME 2's applications are not the session's defaults" >&2
 		exit 1
@@ -801,6 +836,59 @@ check_upgrade()
 	}
 }
 
+# check_convert <repo dir>: the upgraded installation still has MATE, and it
+# is still its default; move it to OpenSun with mate-to-opensun, as the
+# conversion of old installations does (download with the system running,
+# switch without a display manager), and log in: a session saved as MATE's
+# must start OpenSun.
+check_convert()
+{
+	local out
+	out=$(guest_sh '
+		[ -e /usr/share/xsessions/mate.desktop ] && echo mate
+		grep -rhs "^user-session=" /etc/lightdm/lightdm.conf.d')
+	[ "$(echo $out)" = "mate user-session=mate" ] || {
+		echo "smoke-qemu.sh: the update changed the desktop of a MATE installation: $(echo $out)" >&2
+		exit 1
+	}
+	serve_repo "$1"
+	out=$(SMOKE_GUEST_WAIT=${SMOKE_UPGRADE_WAIT:-2400} guest_sh '
+		printf "[Desktop]\nSession=mate\n" >/home/volt/.dmrc
+		chown volt: /home/volt/.dmrc
+		/usr/lib/voltos/mate-to-opensun download 2>&1; echo "download=$?"')
+	stop_repo
+	printf '%s\n' "$out"
+	# The repository is gone: switch must work from the cache.
+	out=$(SMOKE_GUEST_WAIT=${SMOKE_UPGRADE_WAIT:-2400} guest_sh '
+		systemctl stop lightdm
+		/usr/lib/voltos/mate-to-opensun switch 2>&1; echo "switch=$?"
+		/usr/lib/voltos/mate-to-opensun switch 2>&1; echo "again=$?"
+		cat /home/volt/.dmrc
+		pacman -Dk >/dev/null 2>&1 && echo database-ok
+		groupadd -rf autologin
+		gpasswd -a volt autologin >/dev/null
+		printf "[Seat:*]\nautologin-user=volt\n" >/etc/lightdm/lightdm.conf.d/99-smoke-gnome2.conf')
+	printf '%s\n' "$out"
+	for want in switch=0 again=0 Session=gnome2 database-ok; do
+		printf '%s\n' "$out" | grep -qx "$want" || {
+			echo "smoke-qemu.sh: moving the installation to OpenSun failed ($want)" >&2
+			guest_sh 'tail -n 60 /var/log/mate-to-opensun.log; pacman -Dk' >&2
+			exit 1
+		}
+	done
+	check_gnome2_installed
+	guest_sh 'systemctl poweroff' >/dev/null
+	wait_qemu_exit 900
+	# shellcheck disable=SC2086
+	qemu_boot "$tmp/converted.log" $uefi \
+	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2"
+	wait_for "$tmp/converted.log" "$INSTALLED_RE" "$timeout"
+	gnome2_session || exit 1
+	sleep 20
+	screenshot converted
+	echo "smoke-qemu.sh: a MATE installation moved to OpenSun"
+}
+
 uefi_args()
 {
 	[ -n "$ovmf_code" ] || { echo "OVMF not found (install edk2-ovmf)" >&2; exit 1; }
@@ -855,7 +943,7 @@ if [ "$arch" = aarch64 ] && [ -n "$ovmf_code" ]; then
 fi
 
 # The live session reports on the serial port once LightDM has logged the
-# live user into MATE (voltos-live-ready.service).  The installed system boots
+# live user into OpenSun (voltos-live-ready.service).  The installed system boots
 # with a serial console (voltos.autoinstall.serial=1), so systemd's own
 # status line shows when its graphical target is reached.
 LIVE_RE='VOLTOS_LIVE_READY'
@@ -872,7 +960,7 @@ case "$mode" in
 live-bios)
 	qemu_boot "$tmp/serial.log" -cdrom "$iso"
 	wait_for "$tmp/serial.log" "$LIVE_RE" "$timeout"
-	check_sessions
+	check_live_desktop
 	sleep 30
 	screenshot
 	app_screenshots
@@ -881,7 +969,7 @@ live-uefi)
 	# shellcheck disable=SC2046
 	qemu_boot "$tmp/serial.log" $(uefi_args) $(cdrom_args)
 	wait_for "$tmp/serial.log" "$LIVE_RE" "$timeout"
-	check_sessions
+	check_live_desktop
 	sleep 30
 	screenshot
 	app_screenshots
@@ -899,14 +987,8 @@ install-gui)
 	wait_for "$tmp/serial.log" "$LIVE_RE" "$timeout"
 	env='runuser -u liveuser -- env DISPLAY=:0 XAUTHORITY=/home/liveuser/.Xauthority XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus'
 	# The account screen waits 20 s (VOLTOS_INSTALLER_TEST_HOLD) for its
-	# screenshot.  With SMOKE_GNOME2 and SMOKE_REPO, it chooses GNOME 2.32,
-	# which the installer downloads from SMOKE_REPO.
-	sw=
-	if [ "${SMOKE_GNOME2:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
-		serve_repo "$SMOKE_REPO"
-		sw="VOLTOS_INSTALLER_TEST_SOFTWARE=gnome2 VOLTOS_INSTALLER_TEST_SERVER=http://10.0.2.2:8089"
-	fi
-	guest_sh "$env VOLTOS_INSTALLER_TEST=/dev/vda VOLTOS_INSTALLER_TEST_HOLD=20 $sw setsid gui-install >/tmp/installer-gui.log 2>&1 &"
+	# screenshot.
+	guest_sh "$env VOLTOS_INSTALLER_TEST=/dev/vda VOLTOS_INSTALLER_TEST_HOLD=20 setsid gui-install >/tmp/installer-gui.log 2>&1 &"
 	i=0
 	while [ "$i" -lt 600 ] && [ -z "$(guest_sh 'cat /tmp/voltos-installer-test.screen 2>/dev/null')" ]; do
 		sleep 2
@@ -924,7 +1006,6 @@ install-gui)
 		i=$((i + 10))
 	done
 	echo "smoke-qemu.sh: graphical installer result: ${result:-none}"
-	stop_repo
 	screenshot done
 	case "$result" in
 	ok*) ;;
@@ -943,7 +1024,7 @@ install-gui)
 	wait_greeter "$timeout"
 	sleep 10
 	screenshot
-	[ -z "$sw" ] || check_gnome2_installed
+	check_gnome2_installed
 	;;
 install)
 	# Boot the ISO's kernel directly so the unattended-install option can
@@ -955,14 +1036,12 @@ install)
 	label=$(blkid -o value -s LABEL "$iso" 2>/dev/null || isoinfo -d -i "$iso" | sed -n 's/^Volume id: //p')
 	qemu-img create -f qcow2 "$tmp/disk.qcow2" 30G >/dev/null
 	uefi=$(uefi_args)
-	# The software chosen at installation (SMOKE_GNOME2, SMOKE_EXTRAS),
-	# downloaded from SMOKE_REPO.
+	# The software chosen at installation (SMOKE_EXTRAS), downloaded from
+	# SMOKE_REPO.
 	choices=
-	if [ -n "${SMOKE_REPO:-}" ] && { [ "${SMOKE_GNOME2:-0}" = 1 ] || [ -n "${SMOKE_EXTRAS:-}" ]; }; then
+	if [ -n "${SMOKE_REPO:-}" ] && [ -n "${SMOKE_EXTRAS:-}" ]; then
 		serve_repo "$SMOKE_REPO"
-		choices="voltos.autoinstall.server=http://10.0.2.2:8089"
-		[ "${SMOKE_GNOME2:-0}" != 1 ] || choices="$choices voltos.autoinstall.desktop=gnome2"
-		[ -z "${SMOKE_EXTRAS:-}" ] || choices="$choices voltos.autoinstall.extras=$SMOKE_EXTRAS"
+		choices="voltos.autoinstall.server=http://10.0.2.2:8089 voltos.autoinstall.extras=$SMOKE_EXTRAS"
 	fi
 	[ -z "${SMOKE_FILESYSTEM:-}" ] ||
 	    choices="$choices voltos.autoinstall.filesystem=$SMOKE_FILESYSTEM"
@@ -1064,6 +1143,7 @@ install)
 		exit 1
 	}
 	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_printing
+	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_gnome2_installed
 	# Time sync and the monthly scrub (none without a pool: journaled HFS+).
 	if [ "${SMOKE_UPGRADE:-0}" != 1 ]; then
 		units=systemd-timesyncd.service
@@ -1126,14 +1206,15 @@ install)
 	# update the installed system to SMOKE_REPO's packages and boot it.
 	if [ "${SMOKE_UPGRADE:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
 		check_upgrade "$SMOKE_REPO"
+		[ "${SMOKE_CONVERT:-0}" != 1 ] || check_convert "$SMOKE_REPO"
 	fi
 	if [ "${SMOKE_ROLLBACK:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
 		check_rollback "$SMOKE_REPO"
 		check_pool
 	fi
 
-	# SMOKE_GNOME2=1 (needs SMOKE_REPO): the GNOME 2.32 desktop on the
-	# installed system; ends with the machine powered off.
+	# SMOKE_GNOME2=1 (needs SMOKE_REPO): log in to OpenSun on the installed
+	# system; ends with the machine powered off.
 	if [ "${SMOKE_GNOME2:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
 		check_gnome2
 	fi
