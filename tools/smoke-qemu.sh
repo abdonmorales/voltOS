@@ -407,31 +407,39 @@ check_pool()
 	exit 1
 }
 
-# check_rollback <repo dir>: snapshot the installed system as pacman's hook
-# does, update and boot it, then go back: a clone of the snapshot, promoted
-# and made the default as ZFSBootMenu does it, is booted by ZFSBootMenu.
+# check_rollback <repo dir>: update the installed system and boot it, then go
+# back to the snapshot pacman's hook took before the update: a clone of it,
+# promoted and made the default as ZFSBootMenu does it, is booted by
+# ZFSBootMenu.  The kernel and the ZFS module are reinstalled as part of the
+# update, as this build's own packages leave little else to update: so the
+# initramfs and the module are built again, and the hook has run.
 check_rollback()
 {
-	local out
-	out=$(guest_sh '
-		echo before >/etc/smoke-rollback
-		/usr/lib/voltos/voltos-snapshot
-		echo after >/etc/smoke-rollback')
-	snap=$(printf '%s\n' "$out" | sed -n 's/^voltos: snapshot //p')
-	[ -n "$snap" ] || { echo "smoke-qemu.sh: no snapshot was made: $out" >&2; exit 1; }
+	local out reinstall
+	guest_sh '
+		zfs list -H -t snapshot -o name | sort >/var/tmp/smoke-snapshots
+		echo before >/etc/smoke-rollback; sync' >/dev/null
+	# shellcheck disable=SC2016
+	reinstall='pacman -S --noconfirm linux-lts zfs-dkms >>/tmp/upgrade.log 2>&1 || echo "rc-reinstall=$?"'
 	check_upgrade "$1"
-	out=$(guest_sh "
+	out=$(guest_sh '
 		set -e
-		cat /etc/smoke-rollback
-		ds=\$(findmnt -no SOURCE /)
-		new=\${ds%/*}/rolledback
-		zfs clone -o canmount=noauto -o mountpoint=/ '$snap' \"\$new\"
-		zfs promote \"\$new\"
-		zpool set bootfs=\"\$new\" \"\${ds%%/*}\"
-		echo ROLLBACK_SET" 2>&1)
+		grep -q "reinstalled linux-lts " /var/log/pacman.log && echo updated
+		ds=$(findmnt -no SOURCE /)
+		snap=$(zfs list -H -t snapshot -o name -s creation "$ds" | grep "@pacman-" |
+		    grep -vxFf /var/tmp/smoke-snapshots | head -n 1)
+		[ -n "$snap" ]
+		new=${ds%/*}/rolledback
+		zfs clone -o canmount=noauto -o mountpoint=/ "$snap" "$new"
+		zfs promote "$new"
+		zpool set bootfs="$new" "${ds%%/*}"
+		echo after >/etc/smoke-rollback
+		echo "ROLLBACK_SET $snap"' 2>&1)
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: rollback: /'
-	[ "$out" = "after
-ROLLBACK_SET" ] || { echo "smoke-qemu.sh: could not set up the rollback" >&2; exit 1; }
+	case $out in
+	updated*ROLLBACK_SET*@pacman-*) ;;
+	*) echo "smoke-qemu.sh: could not update and set up the rollback" >&2; exit 1 ;;
+	esac
 	guest_sh 'systemctl poweroff' >/dev/null
 	wait_qemu_exit 900
 	# shellcheck disable=SC2086
@@ -439,9 +447,13 @@ ROLLBACK_SET" ] || { echo "smoke-qemu.sh: could not set up the rollback" >&2; ex
 	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2"
 	wait_for "$tmp/rollback.log" "$INSTALLED_RE" "$timeout"
 	wait_greeter "$timeout"
-	out=$(guest_sh 'findmnt -no SOURCE /; cat /etc/smoke-rollback')
+	out=$(guest_sh '
+		findmnt -no SOURCE /
+		grep -q "reinstalled linux-lts " /var/log/pacman.log && echo still-updated
+		cat /etc/smoke-rollback')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: rolled back: /'
 	case $out in
+	*still-updated*) echo "smoke-qemu.sh: the update is still there after the rollback" >&2; exit 1 ;;
 	*/ROOT/rolledback*before) echo "smoke-qemu.sh: the rolled-back system boots" ;;
 	*) echo "smoke-qemu.sh: the system was not rolled back" >&2; exit 1 ;;
 	esac
@@ -699,6 +711,7 @@ check_upgrade()
 		sed -i "/^\[voltos\]/,/^Server/ s|^Server = .*|Server = http://10.0.2.2:8089|" /etc/pacman.conf
 		pacman -Syu --noconfirm >/tmp/upgrade.log 2>&1
 		echo "rc=$?"
+		'"${reinstall:-}"'
 		tail -n 5 /tmp/upgrade.log
 		for m in /usr/lib/modules/*/vmlinuz; do
 			d=${m%/vmlinuz}
