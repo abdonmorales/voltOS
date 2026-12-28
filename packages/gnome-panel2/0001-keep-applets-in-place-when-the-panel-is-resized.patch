@@ -1,0 +1,405 @@
+Keep applets in place when the panel's size changes.
+
+The panel only recorded where each applet was, in pixels from the left, and
+when it grew it moved the run of applets it found at its old right end.  With
+the default layout it found only some of them, or none: after a login where
+the screen gets its real size late (virtual machines, a monitor plugged in),
+the workspace switcher stayed at the old right end, and the clock and the
+notification area changed places.  It then saved those positions, so the
+disorder came back at every login.
+
+Each applet now knows whether it belongs to the right end and how far it is
+from it (panel_right_stick and position in GConf, as before).  Only the user
+moving an applet changes that, and only then is it saved.
+
+--- a/gnome-panel/applet.c
++++ b/gnome-panel/applet.c
+@@ -1284,8 +1284,11 @@
+ 		       PanelObjectType  type,
+ 		       const char      *id)
+ {
+-	AppletInfo *info;
+-	const char *key;
++	AppletInfo        *info;
++	const char        *key;
++	GConfClient       *client;
++	PanelGConfKeyType  key_type;
++	int                right_offset = -1;
+ 	
+ 	g_return_val_if_fail (applet != NULL && panel != NULL, NULL);
+ 
+@@ -1336,14 +1339,25 @@
+ 
+ 	registered_applets = g_slist_append (registered_applets, info);
+ 
+-	if (panel_widget_add (panel, applet, locked, pos, exactpos) == -1 &&
+-	    panel_widget_add (panel, applet, locked, 0, TRUE) == -1) {
++	/* pos was computed when the object started to load; the panel can have
++	 * another size by now.  For an object that sticks to the right end,
++	 * what counts is its distance to that end. */
++	client = panel_gconf_get_client ();
++	key_type = (type == PANEL_OBJECT_APPLET) ? PANEL_GCONF_APPLETS : PANEL_GCONF_OBJECTS;
++	key = panel_gconf_full_key (key_type, id, "panel_right_stick");
++	if (gconf_client_get_bool (client, key, NULL)) {
++		key = panel_gconf_full_key (key_type, id, "position");
++		right_offset = MAX (gconf_client_get_int (client, key, NULL), 0);
++	}
++
++	if (panel_widget_add (panel, applet, locked, pos, exactpos, right_offset) == -1 &&
++	    panel_widget_add (panel, applet, locked, 0, TRUE, -1) == -1) {
+ 		GSList *l;
+ 
+ 		for (l = panels; l; l = l->next) {
+ 			panel = PANEL_WIDGET (l->data);
+ 
+-			if (panel_widget_add (panel, applet, locked, 0, TRUE) != -1)
++			if (panel_widget_add (panel, applet, locked, 0, TRUE, -1) != -1)
+ 				break;
+ 		}
+ 
+--- a/gnome-panel/panel-widget.c
++++ b/gnome-panel/panel-widget.c
+@@ -107,10 +107,113 @@
+ 	return ad1->pos - ad2->pos;
+ }
+ 
++/* Where applets really are, and not where they would like to be */
++static int
++applet_data_compare_constrained (AppletData *ad1, AppletData *ad2)
++{
++	return ad1->constrained - ad2->constrained;
++}
++
++/* The order of applets being loaded.  It must not depend on the size of the
++ * panel, which can change while they load: first those that stick to the
++ * left, then those that stick to the right. */
++static int
++applet_data_compare_load (AppletData *ad1, AppletData *ad2)
++{
++	if (ad1->right_stick != ad2->right_stick)
++		return ad1->right_stick ? 1 : -1;
++	if (ad1->right_stick)
++		return ad2->right_offset - ad1->right_offset;
++	return ad1->pos - ad2->pos;
++}
++
++/* An applet was moved by the user: see if it now belongs to the applets that
++ * stick to the right end.  It does if nothing but applets is between it and
++ * the end, or if it is to the right of one that does.
++ *
++ * Applets that touch the end or each other get small offsets (0, 1, 2...),
++ * which say nothing but their order: size_allocate() then packs them against
++ * the end, however wide each of them is at the time.  An applet with free
++ * space to its right gets its real distance.  Offsets always grow to the left,
++ * since they are what orders the applets at the next login. */
++static void
++panel_widget_update_right_stick (PanelWidget *panel,
++				 AppletData  *applet)
++{
++	GList    *list, *l;
++	GList    *chain = NULL; /* leftmost applet of those touching the end */
++	gboolean  in_chain;
++	int       edge;
++	int       offset;
++
++	/* A panel that isn't expanded has no free space to stick across */
++	if (panel->packed) {
++		applet->right_stick = FALSE;
++		return;
++	}
++
++	list = g_list_find (panel->applet_list, applet);
++	if (list == NULL)
++		return;
++
++	edge = panel->size;
++	for (l = g_list_last (panel->applet_list); l != NULL; l = l->prev) {
++		AppletData *ad = l->data;
++
++		if (ad->constrained + ad->cells < edge)
++			break;
++		edge = ad->constrained;
++		chain = l;
++	}
++
++	applet->right_stick =
++		(chain != NULL && g_list_find (chain, applet) != NULL) ||
++		(list->prev != NULL &&
++		 ((AppletData *) list->prev->data)->right_stick);
++
++	offset = -1;
++	in_chain = chain != NULL;
++	for (l = g_list_last (panel->applet_list); l != NULL; l = l->prev) {
++		AppletData *ad = l->data;
++		gboolean    replace;
++
++		/* Whatever is to the right of an applet that sticks has to
++		 * stick too */
++		replace = ad == applet;
++		if (!ad->right_stick) {
++			if (!applet->right_stick ||
++			    g_list_find (list, ad) == NULL)
++				break;
++			ad->right_stick = TRUE;
++			replace = TRUE;
++		}
++
++		if (replace || ad->right_offset <= offset) {
++			ad->right_offset = offset + 1;
++			if (!in_chain)
++				ad->right_offset = MAX (ad->right_offset,
++							panel->size - ad->constrained);
++			ad->pos = MAX (panel->size - ad->right_offset, 0);
++
++			/* The caller does this for the applet that moved */
++			if (ad != applet)
++				g_signal_emit (panel,
++					       panel_widget_signals [APPLET_MOVE_SIGNAL],
++					       0, ad->applet);
++		}
++
++		offset = ad->right_offset;
++		if (l == chain)
++			in_chain = FALSE;
++	}
++}
++
+ static void
+ emit_applet_moved (PanelWidget *panel_widget,
+ 		   AppletData  *applet)
+ {
++	panel_widget_update_right_stick (panel_widget, applet);
++
+ 	g_signal_emit (panel_widget,
+ 		       panel_widget_signals [APPLET_MOVE_SIGNAL], 0,
+ 		       applet->applet);
+@@ -542,7 +645,7 @@
+ 	g_return_if_fail (PANEL_IS_WIDGET (container));
+ 	g_return_if_fail (GTK_IS_WIDGET (widget));
+ 
+-	panel_widget_add (PANEL_WIDGET (container), widget, FALSE, 0, FALSE);
++	panel_widget_add (PANEL_WIDGET (container), widget, FALSE, 0, FALSE, -1);
+ 
+ 	p = g_object_get_data (G_OBJECT(widget),
+ 			       PANEL_APPLET_ASSOC_PANEL_KEY);
+@@ -627,25 +730,8 @@
+ 	g_return_val_if_fail (GTK_IS_WIDGET (widget), FALSE);
+ 
+ 	applet = g_object_get_data (G_OBJECT (widget), PANEL_APPLET_DATA);
+-	if (applet) {
+-		GList *applet_list, *l;
+-		int    end_pos = -1;
+-	
+-		applet_list = g_list_find (panel_widget->applet_list, applet);
+-
+-		for (l = applet_list; l; l = l->next) {
+-			applet = l->data;
+-
+-			if (end_pos != -1 && applet->pos != end_pos)
+-				break;
+ 
+-			end_pos = applet->pos + applet->cells;
+-			if (end_pos >= panel_widget->size)
+-				return TRUE;
+-		}
+-	}
+-
+-	return FALSE;
++	return applet != NULL && applet->right_stick;
+ }
+ 
+ static int
+@@ -1148,46 +1234,6 @@
+ }
+ 
+ 
+-/*this is a special function and may fail if called improperly, it works
+-only under special circumstance when we know there is nothing from
+-old_size to panel->size*/
+-static void
+-panel_widget_right_stick(PanelWidget *panel,int old_size)
+-{
+-	int i,pos;
+-	GList *list,*prev;
+-	AppletData *ad;
+-
+-	g_return_if_fail(PANEL_IS_WIDGET(panel));
+-	g_return_if_fail(old_size>=0);
+-	
+-	if(old_size>=panel->size ||
+-	   panel->packed)
+-	   	return;
+-	
+-	list = get_applet_list_pos(panel,old_size-1);
+-
+-	if(!list)
+-		return;
+-	
+-	pos = panel->size-1;
+-
+-	ad = list->data;
+-	do { 
+-		i = ad->pos;
+-		ad->pos = ad->constrained = pos--;
+-		ad->cells = 1;
+-		prev = list;
+-		list = g_list_previous(list);
+-		if(!list)
+-			break;
+-		ad = list->data;
+-	} while(ad->pos + ad->cells == i);
+-
+-	for (list = prev; list; list = list->next)
+-		emit_applet_moved (panel, list->data);
+-}
+-
+ static void
+ panel_widget_size_request(GtkWidget *widget, GtkRequisition *requisition)
+ {
+@@ -1334,7 +1380,6 @@
+ 	PanelWidget *panel;
+ 	GList *list;
+ 	int i;
+-	int old_size;
+ 	gboolean ltr;
+ 
+ 	g_return_if_fail(PANEL_IS_WIDGET(widget));
+@@ -1342,7 +1387,6 @@
+ 
+ 	panel = PANEL_WIDGET(widget);
+ 
+-	old_size = panel->size;
+ 	ltr = gtk_widget_get_direction (widget) == GTK_TEXT_DIR_LTR;
+ 	
+ 	gtk_widget_set_allocation (widget, allocation);
+@@ -1357,8 +1401,6 @@
+ 		panel->size = allocation->width;
+ 	else
+ 		panel->size = allocation->height;
+-	if(old_size<panel->size)
+-		panel_widget_right_stick(panel,old_size);
+ 
+ 	if (panel->packed) {
+ 		/* we're assuming the order is the same as the one that was
+@@ -1415,6 +1457,17 @@
+ 
+ 	} else { /*not packed*/
+ 
++		/* The size may have changed: applets that stick to the right
++		 * end follow it */
++		for (list = panel->applet_list;
++		     list != NULL;
++		     list = g_list_next (list)) {
++			AppletData *ad = list->data;
++
++			if (ad->right_stick)
++				ad->pos = MAX (panel->size - ad->right_offset, 0);
++		}
++
+ 		/* First make sure there's enough room on the left */
+ 		i = 0;
+ 		for (list = panel->applet_list;
+@@ -2067,7 +2120,9 @@
+ 
+ 	panel->applet_list =
+ 		panel_g_list_resort_item (panel->applet_list, ad,
+-					  (GCompareFunc)applet_data_compare);
++					  panel->packed ?
++					  (GCompareFunc)applet_data_compare :
++					  (GCompareFunc)applet_data_compare_constrained);
+ 
+ 	gtk_widget_queue_resize (GTK_WIDGET (panel));
+ 
+@@ -2514,9 +2569,11 @@
+ 		  GtkWidget   *applet,
+ 		  gboolean     locked,
+ 		  int          pos,
+-		  gboolean     insert_at_pos)
++		  gboolean     insert_at_pos,
++		  int          right_offset)
+ {
+-	AppletData *ad = NULL;
++	AppletData   *ad = NULL;
++	GCompareFunc  compare;
+ 
+ 	g_return_val_if_fail (PANEL_IS_WIDGET (panel), -1);
+ 	g_return_val_if_fail (GTK_IS_WIDGET (applet), -1);
+@@ -2525,6 +2582,18 @@
+ 
+ 	if (ad != NULL)
+ 		pos = ad->pos;
++	else if (right_offset >= 0 && !panel->packed) {
++		/* The panel's size now, and not when loading started */
++		pos = MAX (panel->size - right_offset, 0);
++		insert_at_pos = TRUE;
++	}
++
++	if (panel->packed)
++		compare = (GCompareFunc) applet_data_compare;
++	else if (ad != NULL)
++		compare = (GCompareFunc) applet_data_compare_constrained;
++	else
++		compare = (GCompareFunc) applet_data_compare_load;
+ 
+ 	if (!insert_at_pos || pos < 0) {
+ 		if (panel->packed) {
+@@ -2560,6 +2629,8 @@
+ 		ad->expand_major = FALSE;
+ 		ad->expand_minor = FALSE;
+ 		ad->locked = locked;
++		ad->right_stick = right_offset >= 0 && !panel->packed;
++		ad->right_offset = ad->right_stick ? right_offset : 0;
+ 		ad->size_hints = NULL;
+ 		g_object_set_data (G_OBJECT (applet),
+ 				   PANEL_APPLET_DATA, ad);
+@@ -2569,8 +2640,7 @@
+ 	}
+ 
+ 	panel->applet_list =
+-		g_list_insert_sorted(panel->applet_list,ad,
+-				     (GCompareFunc)applet_data_compare);
++		g_list_insert_sorted(panel->applet_list, ad, compare);
+ 
+ 	/*this will get done right on size allocate!*/
+ 	if(panel->orient == GTK_ORIENTATION_HORIZONTAL)
+@@ -2622,6 +2692,7 @@
+ 	ad->pos = ad->constrained = panel_widget_get_free_spot (new_panel, ad, pos);
+ 	if (ad->pos == -1)
+ 		ad->pos = ad->constrained = 0;
++	ad->right_stick = FALSE;
+ 
+ 	gtk_widget_queue_resize (GTK_WIDGET (new_panel));
+ 	gtk_widget_queue_resize (GTK_WIDGET (old_panel));
+--- a/gnome-panel/panel-widget.h
++++ b/gnome-panel/panel-widget.h
+@@ -63,6 +63,10 @@
+ 	int		cells;
+ 	int             min_cells;
+ 
++	int		right_offset; /* with right_stick, how far pos is
++					 from the panel's right (or bottom)
++					 end */
++
+ 	int		drag_off; /* offset on the applet where drag
+ 				     was started */
+ 
+@@ -78,6 +82,9 @@
+ 	guint           expand_major : 1;
+ 	guint           expand_minor : 1;
+ 	guint           locked : 1;
++	guint           right_stick : 1; /* keeps its distance to the
++					    right (or bottom) end when the
++					    panel's size changes */
+   
+ };
+ 
+@@ -154,7 +161,8 @@
+ 						 GtkWidget   *applet,
+ 						 gboolean     locked,
+ 						 int          pos,
+-						 gboolean     insert_at_pos);
++						 gboolean     insert_at_pos,
++						 int             right_offset);
+ 
+ /*needs to be called for drawers after add*/
+ void		panel_widget_add_forbidden	(PanelWidget *panel);

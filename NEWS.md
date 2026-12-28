@@ -47,6 +47,14 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
   is not an official GNOME release. Package names, the `gnome2` session and
   `DESKTOP=gnome2` are unchanged.
+- **The panels keep their layout when the screen changes size**
+  (`gnome-panel2`). The workspace switcher could stop short of the right
+  edge, and the clock and the notification area change places, mostly in
+  virtual machines. A panel already in disorder has saved it: reset the
+  panels to their defaults once, as the user (this also removes what you
+  added to them):
+  `pkill -STOP gnome-panel; gconftool-2 --recursive-unset /apps/panel; pkill -KILL gnome-panel`
+- **System > About OpenSun is back in the panel's menu** (`gnome-desktop2`).
 - **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
