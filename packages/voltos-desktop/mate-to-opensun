@@ -57,6 +57,13 @@ run()
 	"$@" >>"$LOG" 2>&1
 }
 
+# A single MATE program (Atril, say) that someone installed is not MATE.
+has_mate()
+{
+	installed mate-session-manager || installed mate-panel ||
+	    installed gnome-flashback
+}
+
 old_packages()
 {
 	pacman -Qq | grep -xF -f <(printf '%s\n' "${MATE[@]}")
@@ -83,14 +90,18 @@ save()
 
 # change ARGUMENT...: pacman, marked as this script's own while it runs.  The
 # mark stays if pacman leaves something to clean up: its lock when it is
-# killed, or an unfinished entry when the disk is full.
+# killed, or an unfinished entry when the disk is full, which pacman does not
+# always report.
 change()
 {
 	local status
 	save running </dev/null
 	run pacman "$@"
 	status=$?
-	[ -e "$LOCK" ] || new_unfinished | grep -q . || rm -f "$STATE/running"
+	if [ -e "$LOCK" ] || [ -n "$(new_unfinished)" ]; then
+		return 1
+	fi
+	rm -f "$STATE/running"
 	return "$status"
 }
 
@@ -119,13 +130,14 @@ new_unfinished()
 }
 
 # Before the first change: what is there already, to tell it from what this
-# script leaves behind.
+# script leaves behind.  Entries that are unfinished now, after
+# clear_interrupted, are not this script's, in a later run either.
 begin()
 {
+	save unfinished < <(unfinished)
 	[ ! -e "$STATE/begun" ] || return 0
 	save orphans < <(pacman -Qdtq | sort)
 	save explicit < <(pacman -Qqe | sort)
-	save unfinished < <(unfinished)
 	save begun </dev/null
 }
 
@@ -158,8 +170,9 @@ clear_interrupted()
 opensun_works()
 {
 	local p
-	installed "$DESKTOP_PKG" || return 1
-	[ -e /usr/share/xsessions/gnome2.desktop ] || return 1
+	# Asking for the owner also checks that its file list was written.
+	[ "$(pacman -Qqo /usr/share/xsessions/gnome2.desktop 2>/dev/null)" = \
+	    "$DESKTOP_PKG" ] || return 1
 	for p in gnome-session metacity gnome-panel nautilus; do
 		p=$(command -v "$p") || return 1
 		! ldd "$p" 2>/dev/null | grep -q 'not found' || return 1
@@ -234,6 +247,7 @@ do_download()
 {
 	local list
 	clear_interrupted
+	[ ! -e "$STATE/begun" ] || begin
 	mapfile -t list < <(targets)
 	change -Sw --noconfirm --ask=4 "${list[@]}" || {
 		say "could not download $DESKTOP_PKG; see $LOG" >&2
@@ -253,7 +267,8 @@ install_opensun()
 	mapfile -t list < <(targets)
 	change --config "$conf" -Sw --noconfirm --ask=4 "${list[@]}" || {
 		say "OpenSun is not downloaded yet"
-		[ -e "$STATE/installing" ] || finish
+		# With MATE gone, only the state says that there is work left.
+		[ -e "$STATE/installing" ] || ! has_mate || finish
 		exit 75
 	}
 	if [ -e "$STATE/installing" ]; then
@@ -271,7 +286,7 @@ install_opensun()
 	if ! change --config "$conf" -S --noconfirm --ask=4 "${options[@]}" "${list[@]}"; then
 		# If nothing was changed, the next run starts afresh.
 		[ -e "$STATE/running" ] || [ "${#options[@]}" -gt 0 ] ||
-		    [ "$(pacman -Q)" != "$before" ] || finish
+		    [ "$(pacman -Q)" != "$before" ] || ! has_mate || finish
 		die "could not install OpenSun; MATE stays.  See $LOG"
 	fi
 	mapfile -t list < <(pacman -Qq | grep -xF -f "$STATE/explicit")
@@ -330,9 +345,7 @@ esac
 # A lock of this script's own must not stay, whatever comes next.
 [ ! -e "$STATE/running" ] || clear_interrupted
 
-# A single MATE program (Atril, say) that someone installed is not MATE.
-if [ ! -e "$STATE/begun" ] && ! installed mate-session-manager &&
-    ! installed mate-panel && ! installed gnome-flashback; then
+if [ ! -e "$STATE/begun" ] && ! has_mate; then
 	say "no MATE here; nothing to do"
 	exit 0
 fi
