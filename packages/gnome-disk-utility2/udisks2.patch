@@ -2540,7 +2540,31 @@ diff --git a/src/gdu/gdu-drive.c b/src/gdu/gdu-drive.c
  
  #include "gdu-private.h"
  #include "gdu-util.h"
-@@ -1336,7 +1335,8 @@ gdu_drive_create_volume_real_internal (GduDrive              *drive,
+@@ -1152,15 +1151,17 @@ create_volume_partition_create_cb (GduDevice  *device,
+ 
+                 pool = gdu_device_get_pool (device);
+                 d = gdu_pool_get_by_object_path (pool, created_device_object_path);
+-                g_assert (d != NULL);
++                volume = d != NULL ? gdu_pool_get_volume_by_device (pool, d) : NULL;
+ 
+-                volume = gdu_pool_get_volume_by_device (pool, d);
+-                g_assert (volume != NULL);
+-
+-                g_simple_async_result_set_op_res_gpointer (simple, volume, g_object_unref);
++                if (volume != NULL)
++                        g_simple_async_result_set_op_res_gpointer (simple, volume, g_object_unref);
++                else
++                        g_simple_async_result_set_error (simple, GDU_ERROR, GDU_ERROR_FAILED,
++                                                         _("The new partition has disappeared"));
+ 
+                 g_object_unref (pool);
+-                g_object_unref (d);
++                if (d != NULL)
++                        g_object_unref (d);
+         }
+         g_simple_async_result_complete_in_idle (simple);
+ }
+@@ -1336,7 +1337,8 @@ gdu_drive_create_volume_real_internal (GduDrive              *drive,
                   * (TODO: take a flag to determine what kind of partition table to create)
                   */
                  gdu_device_op_partition_table_create (d,
@@ -5101,7 +5125,26 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  
  #include <config.h>
  #include <glib-object.h>
-@@ -657,6 +656,21 @@ create_linux_md_do (CreateLinuxMdData *data)
+@@ -633,10 +632,14 @@ new_linux_md_create_array_cb (GduPool    *pool,
+ 
+                 /* YAY - array has been created - switch the shell to it */
+                 d = gdu_pool_get_by_object_path (pool, array_object_path);
+-                p = gdu_pool_get_drive_by_device (pool, d);
+-                gdu_shell_select_presentable (data->shell, p);
+-                g_object_unref (p);
+-                g_object_unref (d);
++                p = d != NULL ? gdu_pool_get_drive_by_device (pool, d) : NULL;
++                /* it can have been stopped again */
++                if (p != NULL) {
++                        gdu_shell_select_presentable (data->shell, p);
++                        g_object_unref (p);
++                }
++                if (d != NULL)
++                        g_object_unref (d);
+ 
+                 //g_debug ("Done creating array");
+         }
+@@ -657,6 +660,21 @@ create_linux_md_do (CreateLinuxMdData *data)
                  objpaths = g_ptr_array_new ();
                  for (n = 0; n < data->components->len; n++) {
                          GduDevice *d = GDU_DEVICE (data->components->pdata[n]);

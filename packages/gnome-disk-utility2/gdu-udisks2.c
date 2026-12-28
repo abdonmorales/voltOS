@@ -792,6 +792,21 @@ fill_job (DeviceProperties *props, GduUdSnapshot *s, UDisksObject *object)
         props->job_percentage = udisks_job_get_progress_valid (job) ? udisks_job_get_progress (job) * 100.0 : -1.0;
 }
 
+/* The name in /sys/class/block, such as sda1, or etherd!e0.0 for /dev/etherd/e0.0 */
+static gchar *
+get_sysfs_name (UDisksBlock *block)
+{
+        gchar *file = udisks_block_dup_device (block);
+        gchar *ret;
+
+        if (file != NULL && g_str_has_prefix (file, "/dev/"))
+                ret = g_strdelimit (g_strdup (file + strlen ("/dev/")), "/", '!');
+        else
+                ret = g_path_get_basename (file != NULL ? file : "");
+        g_free (file);
+        return ret;
+}
+
 DeviceProperties *
 _gdu_ud_device_properties_new (GduUdSnapshot *s,
                                const gchar   *object_path)
@@ -818,7 +833,7 @@ _gdu_ud_device_properties_new (GduUdSnapshot *s,
                 g_free (props->device_file_presentation);
                 props->device_file_presentation = g_strdup (props->device_file);
         }
-        basename = g_path_get_basename (props->device_file);
+        basename = get_sysfs_name (block);
         props->native_path = g_strdup_printf ("/sys/class/block/%s", basename);
         g_free (basename);
         dev = udisks_block_get_device_number (block);
@@ -1512,11 +1527,12 @@ get_option (gchar **options, const gchar *key)
         return NULL;
 }
 
+/* If udev has failed to read the partition, the type is missing.  Better assume the worst then. */
 static gboolean
 is_logical (UDisksPartition *partition)
 {
         gchar *type = udisks_partition_dup_type_ (partition);
-        gboolean ret = type != NULL && g_str_has_prefix (type, "0x") &&
+        gboolean ret = (!is_set (type) || g_str_has_prefix (type, "0x")) &&
                        udisks_partition_get_number (partition) >= 5;
 
         g_free (type);
@@ -1544,8 +1560,7 @@ static gboolean
 is_in_step (GduUdProxy *proxy, UDisksPartition *partition)
 {
         UDisksBlock *block = get_iface (proxy, g_dbus_proxy_get_object_path (G_DBUS_PROXY (partition)), "Block", NULL);
-        gchar *file = block != NULL ? udisks_block_dup_device (block) : NULL;
-        gchar *name = g_path_get_basename (file != NULL ? file : "");
+        gchar *name = block != NULL ? get_sysfs_name (block) : g_strdup ("");
         guint64 number = 0;
         guint64 start = 0;
         gboolean ret;
@@ -1558,7 +1573,6 @@ is_in_step (GduUdProxy *proxy, UDisksPartition *partition)
                       number == udisks_partition_get_number (partition) &&
                       start * 512 == udisks_partition_get_offset (partition);
         g_free (name);
-        g_free (file);
         g_clear_object (&block);
         return ret;
 }
@@ -2047,18 +2061,15 @@ fit_into_dos_table (GduUdProxy *proxy, gboolean extended, guint64 *offset, guint
         guint64 sector_size = 512;
         guint64 first;
         guint64 last;
-        gchar *file;
         gchar *name;
 
         block = get_iface (proxy, proxy->object_path, "Block", error);
         if (block == NULL)
                 return FALSE;
-        file = udisks_block_dup_device (block);
-        name = g_path_get_basename (file != NULL ? file : "");
+        name = get_sysfs_name (block);
         grain = get_grain (name);
         read_sysfs_number (name, "queue/logical_block_size", &sector_size);
         g_free (name);
-        g_free (file);
         first = grain;
         /* sector numbers have 32 bits */
         last = MIN (udisks_block_get_size (block), G_GUINT64_CONSTANT (0xffffffff) * MAX (sector_size, 512));
@@ -2089,8 +2100,9 @@ fit_into_dos_table (GduUdProxy *proxy, gboolean extended, guint64 *offset, guint
         g_list_free_full (partitions, g_object_unref);
 
         start = ALIGN_UP (MAX (start, first));
-        end = MIN (start + *size, last);
-        if (end < start + MIB) {
+        /* the daemon rounds down, but a RAID component must not be smaller than the others */
+        end = MIN (start + ALIGN_UP (*size), last);
+        if (end < start + grain) {
                 g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("There is not enough space for a partition"));
                 return FALSE;
         }
@@ -2098,6 +2110,42 @@ fit_into_dos_table (GduUdProxy *proxy, gboolean extended, guint64 *offset, guint
         *size = end - start;
         *out_logical = logical;
         return TRUE;
+}
+
+/* As above, the size must not be rounded down if there is room */
+static void
+round_up_in_gpt (GduUdProxy *proxy, guint64 offset, guint64 *size)
+{
+        UDisksBlock *block = get_iface (proxy, proxy->object_path, "Block", NULL);
+        GList *partitions;
+        GList *l;
+        gchar *name;
+        guint64 grain;
+        guint64 start;
+        guint64 end;
+        guint64 last;
+
+        if (block == NULL)
+                return;
+        name = get_sysfs_name (block);
+        grain = get_grain (name);
+        g_free (name);
+        last = udisks_block_get_size (block);
+        /* the copy of the table */
+        last -= MIN (last, MIB);
+        g_object_unref (block);
+
+        start = ALIGN_UP (MAX (offset, grain));
+        end = start + ALIGN_UP (*size);
+        partitions = get_partitions (proxy, proxy->object_path);
+        for (l = partitions; l != NULL; l = l->next) {
+                if (udisks_partition_get_offset (l->data) > offset)
+                        last = MIN (last, udisks_partition_get_offset (l->data));
+        }
+        g_list_free_full (partitions, g_object_unref);
+
+        if (end <= last)
+                *size = ALIGN_UP (*size);
 }
 
 static gboolean
@@ -2132,6 +2180,8 @@ partition_create (Op *op, GError **error)
                 g_variant_builder_add (&options, "{sv}", "partition-type",
                                        g_variant_new_string (extended ? "extended" : logical ? "logical" : "primary"));
                 label = "";     /* there are none in these tables */
+        } else if (g_strcmp0 (scheme, "gpt") == 0) {
+                round_up_in_gpt (proxy, op->num[0], &op->num[1]);
         }
 
         if (!udisks_partition_table_call_create_partition_sync (table, op->num[0], op->num[1],
@@ -2214,7 +2264,6 @@ check_not_in_use (GduUdProxy *proxy, const gchar *path, GError **error)
         UDisksSwapspace *swapspace;
         gchar *cleartext;
         gchar *id_type = NULL;
-        gchar *file;
         gchar *name;
         gchar *holders;
         GDir *dir;
@@ -2242,8 +2291,7 @@ check_not_in_use (GduUdProxy *proxy, const gchar *path, GError **error)
         id_type = udisks_block_dup_id_type (block);
 
         /* RAID arrays, logical volumes and others that were made of it */
-        file = udisks_block_dup_device (block);
-        name = g_path_get_basename (file != NULL ? file : "");
+        name = get_sysfs_name (block);
         holders = g_build_filename ("/sys/class/block", name, "holders", NULL);
         dir = g_dir_open (holders, 0, NULL);
         in_use = dir != NULL && g_dir_read_name (dir) != NULL;
@@ -2251,7 +2299,6 @@ check_not_in_use (GduUdProxy *proxy, const gchar *path, GError **error)
                 g_dir_close (dir);
         g_free (holders);
         g_free (name);
-        g_free (file);
         if (in_use)
                 set_busy (error, _("The partition is a part of another device that is in use"));
 
@@ -2384,7 +2431,8 @@ partition_delete (Op *op, GError **error)
         }
         g_list_free_full (partitions, g_object_unref);
 
-        if (has_logical && is_extended (partition)) {
+        if (has_logical && (is_extended (partition) ||
+                            (!logical && !is_set (udisks_partition_get_type_ (partition))))) {
                 set_busy (error, _("The extended partition contains logical partitions. Delete these first."));
                 goto out;
         }

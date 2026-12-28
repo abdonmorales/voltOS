@@ -283,11 +283,12 @@ check "its size is all the rest" is "${a}p4" PART_ENTRY_SIZE $(((size - 63019417
 # A size that has room is kept, so that the partition is large enough for an
 # array.
 check "MBR table for a component" op "$e" table mbr
-check "component of a given size" op "$e" partition 0 536870912 0xfd "" "" ""
-check "it has that size" is "${e}p1" PART_ENTRY_SIZE 1048576
+check "component of a given size" op "$e" partition 0 536871424 0xfd "" "" ""
+check "it isn't smaller" is "${e}p1" PART_ENTRY_SIZE 1050624
 
 check "partition for an array" op "$e" table gpt
 check "partition is made" op "$e" partition 1048576 500000000 $linux "" "" ""
+check "it isn't smaller either" is "${e}p1" PART_ENTRY_SIZE 976896
 mdadm --create /dev/md/disks2-one --run --force --level=1 --raid-devices=1 "${e}p1" ||
     { echo "FAIL  can't make an array of a partition"; exit 1; }
 check "partition in an array is not deleted" refused "another device" "${e}p1" delete
