@@ -1,10 +1,10 @@
 #!/bin/bash
 #
-# Boot the VoltOS ISO in QEMU and check that it reaches the graphical
+# Boot the OpenSun OS ISO in QEMU and check that it reaches the graphical
 # MATE live session.  Optionally run the unattended installer and boot
 # the installed system through ZFSBootMenu.
 #
-# The architecture follows the ISO's name (voltos-*-aarch64.iso: AArch64,
+# The architecture follows the ISO's name (opensun-os-*-aarch64.iso: AArch64,
 # QEMU's "virt" machine with AAVMF; otherwise x86_64) or SMOKE_ARCH.  On
 # AArch64 only the UEFI modes (live-uefi, install-gui,
 # install) exist.
@@ -37,7 +37,7 @@
 # with VOLTOS_FLAVOR=hfsplus: install to HFS+ and boot through systemd-boot,
 # then check that / is a read-write HFS+ file system),
 # SMOKE_UPGRADE=1 (install, with SMOKE_REPO and an earlier release's ISO:
-# then update the installed system with pacman -Syu, VoltOS's packages from
+# then update the installed system with pacman -Syu, OpenSun OS's packages from
 # SMOKE_REPO, and check that it boots again; SMOKE_UPGRADE_WAIT: seconds the
 # update may take, default 2400),
 # SMOKE_ROLLBACK=1 (install, with SMOKE_REPO: then update the installed system,
@@ -460,7 +460,7 @@ check_rollback()
 }
 
 # check_updates <repo dir>: the installed system has the [voltos] repository
-# and the VoltOS key, and pacman downloads and verifies the signed database
+# and the OpenSun OS key, and pacman downloads and verifies the signed database
 # and a package from <repo dir> (served to the guest over QEMU's user
 # network, as the published repository would be).
 check_updates()
@@ -588,7 +588,7 @@ check_gnome2_installed()
 # check_gnome2: log volt in to the GNOME 2.32 desktop the installer installed
 # (LightDM's default session: autologin names no session), check its
 # defaults, and restart and power off from its shutdown dialog:
-# gnome-session asks systemd-logind (VoltOS's patch; GNOME 2 used
+# gnome-session asks systemd-logind (OpenSun OS's patch; GNOME 2 used
 # ConsoleKit).  The machine must restart, then power off.
 check_gnome2()
 {
@@ -695,9 +695,9 @@ check_gnome2()
 }
 
 # check_upgrade <repo dir>: upgrade the installed system (installed from an
-# earlier release's ISO) with pacman -Syu, VoltOS's packages from <repo dir>
+# earlier release's ISO) with pacman -Syu, OpenSun OS's packages from <repo dir>
 # and Arch's from its mirrors, as a user would; then check that the ZFS
-# module was built for every kernel, that VoltOS's packages are the new
+# module was built for every kernel, that OpenSun OS's packages are the new
 # ones, and that the system boots to the login screen again.
 check_upgrade()
 {
@@ -767,7 +767,7 @@ check_upgrade()
 	screenshot upgraded
 	out=$(guest_sh '. /usr/lib/os-release; echo "$PRETTY_NAME"; uname -r')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: upgraded system: /'
-	# It reports this tree's VoltOS version, not the earlier release's.
+	# It reports this tree's OpenSun OS version, not the earlier release's.
 	want=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' \
 	    "$(dirname "$0")/../packages/voltos-branding/os-release")
 	printf '%s\n' "$out" | grep -qF "$want" || {

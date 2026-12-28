@@ -16,7 +16,7 @@ while [ $# -gt 0 ]; do
 	-E|--preserve-env|--preserve-env=*|-H|--set-home|-k|--reset-timestamp) shift ;;
 	--) shift; break ;;
 	-v|--validate) exec doas $nonint true ;;
-	-*) echo "sudo: option $1 is not supported; VoltOS uses doas (see doas(1))" >&2
+	-*) echo "sudo: option $1 is not supported; OpenSun OS uses doas (see doas(1))" >&2
 	    exit 1 ;;
 	*) break ;;
 	esac

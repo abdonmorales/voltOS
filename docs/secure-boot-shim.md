@@ -1,11 +1,11 @@
-# A Microsoft-signed shim for VoltOS (optional future path)
+# A Microsoft-signed shim for OpenSun OS (optional future path)
 
 **Status: not scheduled.** From 1.0 the live ISO is not signed: it needs Secure
 Boot off, and there is no MokManager step. No submission to Microsoft is
 planned. This page records what a signed live ISO without a MokManager step
 would take, if that changes.
 
-It needs a shim built by VoltOS with the VoltOS certificate embedded
+It needs a shim built by OpenSun OS with the OpenSun OS certificate embedded
 (`VENDOR_CERT`) and signed by Microsoft. It is a months-long process with
 steps only the project owner can do. The ISO signing that used Fedora's shim
 (`tools/sign-iso.sh`, `tools/make-secureboot-key.sh` and the CI Secure Boot
@@ -28,13 +28,13 @@ before the removal.
 4. **Key protection.** Microsoft's page asks for a FIPS 140-2 Level 2 hardware
    module for the signing key and a revocation mechanism. It is not clear from
    the page whether this means the EV certificate used for the submission or
-   VoltOS's own key (which signs systemd-boot and the kernel); ask
+   OpenSun OS's own key (which signs systemd-boot and the kernel); ask
    uefisign@microsoft.com before buying hardware.
 5. **Boot chain answers.** A signed live ISO would use shim, then
    systemd-boot, then a signed `linux-lts` (and, on x86_64, a signed
    memtest86+, which needs justifying or dropping). Installed systems boot a signed
    ZFSBootMenu instead, and the HFS+ flavor uses systemd-boot; decide whether
-   the review covers them. The review asks: SBAT entries for every binary (VoltOS's own
+   the review covers them. The review asks: SBAT entries for every binary (OpenSun OS's own
    appended to the downstream ones), kernel lockdown under Secure Boot, the
    NX bit question, embedded certificates (RSA 4096 or larger), and why an
    existing distribution's shim cannot be reused.
@@ -57,7 +57,7 @@ before the removal.
   checking. Enforcing it means signing modules too, including the DKMS-built
   OpenZFS ones, and may mean a custom x86_64 kernel.
 - Build shim from the release tarball in a reproducible `Dockerfile`, with the
-  VoltOS certificate embedded, and check it in `tools/` or a separate
+  OpenSun OS certificate embedded, and check it in `tools/` or a separate
   `voltos-shim` repository for the review.
 - Draft the shim-review answers and the SBAT entries for systemd-boot and the
   kernel, and confirm the NX setting.
@@ -67,7 +67,7 @@ before the removal.
 
 ## Maintainer-only steps
 
-- Decide who the submitting organization is (a legal entity) and whether VoltOS
+- Decide who the submitting organization is (a legal entity) and whether OpenSun OS
   can have one.
 - Obtain the EV code-signing certificate and the Partner Center account, and
   the hardware module for the key.

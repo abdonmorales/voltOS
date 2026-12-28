@@ -1,8 +1,8 @@
 Finished
 
 
-VoltOS is installed. Select Reboot, and remove the installation medium when the computer restarts.
+OpenSun OS is installed. Select Reboot, and remove the installation medium when the computer restarts.
 
-The computer starts ZFSBootMenu, which starts VoltOS after a short countdown. Press Escape during the countdown to choose another boot environment or a snapshot.
+The computer starts ZFSBootMenu, which starts OpenSun OS after a short countdown. Press Escape during the countdown to choose another boot environment or a snapshot.
 
 To review what the installer did, select the installation log.

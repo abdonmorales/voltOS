@@ -1,7 +1,7 @@
-# VoltOS release notes
+# OpenSun OS release notes
 
 Each release is a snapshot of the rolling system: the ISOs of that day, with
-VoltOS's own packages at that release's versions.  Installed systems keep
+OpenSun OS's own packages at that release's versions.  Installed systems keep
 updating with `doas pacman -Syu` and need no reinstall between releases.
 The release workflow takes the notes for a `vX.Y.Z` tag from the section
 for `X.Y.Z` below.
@@ -10,11 +10,17 @@ for `X.Y.Z` below.
 
 Not released yet.  Planned for early January 2027, after a beta.
 
-The first release VoltOS does not call a pre-release.  Since 0.3.0:
+The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 
+- **VoltOS is now called OpenSun OS**, in the boot menus, installers, login
+  prompt, ISO file names (`opensun-os-*.iso`) and `/etc/os-release`'s `NAME`.
+  Installed systems take the new name with `doas pacman -Syu`. `ID=voltos`,
+  the `[voltos]` repository, its signing key, package names and the
+  `voltos-*` commands are unchanged. Firmware boot entries made by earlier
+  installers keep their old label.
 - **Disks looks like the rest of the desktop.** It has the window manager's
   title bar and a toolbar instead of the GNOME 3 header bars
-  (`gnome-disk-utility`, VoltOS's build of 46.1).
+  (`gnome-disk-utility`, OpenSun OS's build of 46.1).
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **The live medium needs Secure Boot off.** The ISOs are no longer signed,
@@ -60,7 +66,7 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
 - The live medium does not boot with Secure Boot on.
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
-- xnulinux has not been booted on VoltOS.
+- xnulinux has not been booted on OpenSun OS.
 
 ### Fixes to the installed system
 

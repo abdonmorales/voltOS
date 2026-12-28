@@ -1,4 +1,4 @@
-# Files that exist only on the VoltOS live medium.  voltos-install deletes
+# Files that exist only on the OpenSun OS live medium.  voltos-install deletes
 # them from the installed system after copying the live root image.
 /etc/mkinitcpio.conf.d/archiso.conf
 /etc/systemd/system/pacman-init.service

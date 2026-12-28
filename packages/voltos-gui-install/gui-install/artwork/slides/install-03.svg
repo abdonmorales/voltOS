@@ -12,5 +12,5 @@
   <text x="40" y="140" font-family="Adwaita Sans, DejaVu Sans, sans-serif" font-size="17"
         fill="#e8eef5"><tspan x="40" dy="0">The desktop is MATE, the continuation of GNOME 2, with</tspan><tspan x="40" dy="24">the Nimbus theme from OpenSolaris. GNOME Flashback is</tspan><tspan x="40" dy="24">there as a second session: choose it at the login screen.</tspan></text>
   <text x="550" y="345" text-anchor="end" font-family="Adwaita Sans, DejaVu Sans, sans-serif"
-        font-size="15" fill="#c8d4e2"><tspan font-weight="600">Volt</tspan>OS</text>
+        font-size="15" fill="#c8d4e2"><tspan font-weight="600">OpenSun</tspan> OS</text>
 </svg>

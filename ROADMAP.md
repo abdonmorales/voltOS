@@ -1,7 +1,7 @@
-# VoltOS roadmap
+# OpenSun OS roadmap
 
-VoltOS is a rolling system: installed machines follow `doas pacman -Syu`, and
-each release is a snapshot of the ISOs and of VoltOS's own packages. Releases
+OpenSun OS is a rolling system: installed machines follow `doas pacman -Syu`, and
+each release is a snapshot of the ISOs and of OpenSun OS's own packages. Releases
 below 1.0 are pre-releases.
 
 ## Schedule
@@ -22,7 +22,7 @@ below 1.0 are pre-releases.
 
 ## The 1.0 bar
 
-VoltOS aims to be 1.0 in early January 2027, once a beta has been tested. All
+OpenSun OS aims to be 1.0 in early January 2027, once a beta has been tested. All
 five items below gate the release, but item 1 (real hardware) is limited by the
 machines available: what the beta was not tested on is published as a known
 issue.
