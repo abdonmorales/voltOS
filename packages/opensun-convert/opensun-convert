@@ -41,6 +41,8 @@ CACHE=$R/var/cache/pacman/pkg
 EFIVARS=$R/sys/firmware/efi/efivars
 DESKTOP=$R/usr/lib/voltos/mate-to-opensun
 PENDING=$R/var/lib/voltos/pending-software
+# There while this program runs pacman, to know its lock from others'.
+RUNNING=$R/var/lib/opensun-convert.pacman
 # The empty packages' version; older ones are VoltOS's real packages.
 SINCE=2027
 OLD='applefs branding chime desktop doas engineering gnome2 gui-install
@@ -49,8 +51,20 @@ OLD='applefs branding chime desktop doas engineering gnome2 gui-install
 
 log() { echo "opensun-convert: $*"; }
 
+run_pacman()
+{
+	local rc
+	: >"$RUNNING"
+	pacman "$@"
+	rc=$?
+	rm -f "$RUNNING"
+	return "$rc"
+}
+
 # wait_pacman: until no pacman runs.  A lock that stays is one that an
-# interrupted pacman left behind; only the user can know it is safe to remove.
+# interrupted pacman left behind.  If that was this program's (the power went
+# off), clear it; if it was the user's update, only they can know that it is
+# safe to remove.
 wait_pacman()
 {
 	local i=0
@@ -60,6 +74,7 @@ wait_pacman()
 			sleep 5
 			[ -e "$LOCK" ] || break
 			pgrep -x pacman >/dev/null || {
+				[ ! -e "$RUNNING" ] || { rm -f "$LOCK" "$RUNNING"; break; }
 				log "$LOCK is left over from an interrupted update." \
 				    "Remove it and run: doas pacman -Syu"
 				return 1
@@ -98,28 +113,23 @@ complete()
 
 # restore_files: when an update stops after it installed opensun-x but before
 # it emptied voltos-x, repeating it empties voltos-x on its own, and pacman
-# then deletes the files the two share.
+# then deletes the files the two share.  (voltos-doas puts /etc/doas.conf back
+# itself.)
 restore_files()
 {
-	local pkg file ver bad doas=0 pkgs=()
+	local pkg file ver bad pkgs=()
 	mapfile -t pkgs < <(pacman -Qq | grep '^opensun-')
 	bad=$(pacman -Qkq "${pkgs[@]}" 2>/dev/null) || :
 	[ -n "$bad" ] || return 0
-	! grep -qx 'opensun-doas /etc/doas.conf' <<<"$bad" || doas=1
 	for pkg in $(cut -d' ' -f1 <<<"$bad" | sort -u); do
 		log "restoring files of $pkg"
 		ver=$(pacman -Q "$pkg" | cut -d' ' -f2)
 		file=$(ls "$CACHE/$pkg-$ver"-*.pkg.tar.zst 2>/dev/null | head -n 1)
-		if [ -n "$file" ] && pacman -U --noconfirm "$file"; then
+		if [ -n "$file" ] && run_pacman -U --noconfirm "$file"; then
 			continue
 		fi
-		pacman -S --noconfirm "$pkg" || return 1
+		run_pacman -S --noconfirm "$pkg" || return 1
 	done
-	# The user's own doas.conf, which pacman set aside.
-	if [ "$doas" = 1 ] && [ -f "$R/etc/doas.conf.pacsave" ]; then
-		mv "$R/etc/doas.conf.pacsave" "$R/etc/doas.conf"
-		log "restored /etc/doas.conf"
-	fi
 }
 
 # rename_repo: [voltos] -> [opensun], where it is the repository the
@@ -233,7 +243,8 @@ keep_explicit()
 	while read -r name _; do
 		pacman -Qqe "$name" >/dev/null 2>&1 && new+=("opensun-${name#voltos-}")
 	done < <(installed)
-	[ "${#new[@]}" -eq 0 ] || pacman -D --asexplicit "${new[@]}" >/dev/null
+	# And this program: it is on the list of unneeded packages from here on.
+	run_pacman -D --asexplicit opensun-convert "${new[@]}" >/dev/null
 }
 
 # rename_packages: everything up to the desktop.  Nothing to do when the empty
@@ -250,7 +261,7 @@ rename_packages()
 	drop_pacnew
 	keep_explicit || exit 1
 	mapfile -t old < <(installed | cut -d' ' -f1)
-	pacman -Rn --noconfirm "${old[@]}" || {
+	run_pacman -Rn --noconfirm "${old[@]}" || {
 		log "could not remove ${old[*]}; trying again later"
 		exit 1
 	}
@@ -259,7 +270,7 @@ rename_packages()
 
 finish()
 {
-	pacman -Rn --noconfirm opensun-convert || exit 1
+	run_pacman -Rn --noconfirm opensun-convert || exit 1
 	log "this system is OpenSun OS now"
 	exit 0
 }
@@ -272,14 +283,15 @@ main()
 	exec 9>"$R/run/opensun-convert.lock" || exit 1
 	flock -n 9 || exit 0
 
-	wait_pacman || exit 0
 	if [ "${1:-}" != boot ]; then
+		wait_pacman || exit 0
 		rename_packages
 		[ -x "$DESKTOP" ] || finish
 		"$DESKTOP" download || log "the OpenSun desktop is not downloaded yet; trying again later"
 		exit 0
 	fi
-	# Before the login screen: only what is ready, and nothing slow.
+	# Before the login screen: only what is ready, and nothing slow.  No
+	# pacman runs yet, and mate-to-opensun clears a lock it left itself.
 	[ -z "$(installed)" ] && [ -x "$DESKTOP" ] || exit 0
 	"$DESKTOP" switch
 	case $? in

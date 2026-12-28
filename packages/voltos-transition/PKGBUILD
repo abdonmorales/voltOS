@@ -56,7 +56,10 @@ package_voltos-branding() {
 }
 package_voltos-chime() { _moved chime; }
 package_voltos-desktop() { _moved desktop branding chime; }
-package_voltos-doas() { _moved doas; }
+package_voltos-doas() {
+    _moved doas
+    install=voltos-doas.install
+}
 package_voltos-engineering() {
     _moved engineering
     [ "$CARCH" != x86_64 ] || depends+=("voltos-vivado>=$pkgver")

@@ -11,7 +11,8 @@ pkgdesc="One-time conversion of a VoltOS installation to OpenSun OS"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
-depends=('bash' 'coreutils' 'e2fsprogs' 'gawk' 'pacman' 'sed' 'systemd' 'util-linux')
+depends=('bash' 'coreutils' 'diffutils' 'e2fsprogs' 'gawk' 'glibc' 'grep' 'pacman'
+         'procps-ng' 'sed' 'systemd' 'util-linux')
 source=('opensun-convert' 'opensun-convert.service' 'opensun-convert-boot.service'
         'opensun-convert.hook')
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
