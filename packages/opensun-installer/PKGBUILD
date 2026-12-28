@@ -2,8 +2,8 @@
 
 pkgname=opensun-installer
 pkgver=0.6.0
-pkgrel=4
-pkgdesc="Guided VoltOS installer: ZFS root, boot environments, ZFSBootMenu"
+pkgrel=6
+pkgdesc="Guided OpenSun OS installer: ZFS root, boot environments, ZFSBootMenu"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
@@ -11,7 +11,7 @@ depends=('bash' 'dialog' 'gptfdisk' 'dosfstools' 'parted' 'rsync' 'squashfs-tool
          'arch-install-scripts' 'efibootmgr' 'zfs-utils'
          'util-linux' 'opensun-doas' 'polkit'
          # ZFSBootMenu: zfsbootmenu-efi (x86_64) or zfsbootmenu (AArch64)
-         'voltos-zbm')
+         'opensun-zbm')
 source=('voltos-install' 'voltos-install-text' 'voltos-finish-install')
 sha256sums=('SKIP' 'SKIP' 'SKIP')
 

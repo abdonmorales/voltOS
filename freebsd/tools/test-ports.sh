@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Build, lint, package and install every port in VoltOS's overlay
+# Build, lint, package and install every port in OpenSun OS's overlay
 # (freebsd/ports/<category>/<name>), then run its test, if it has one
 # (freebsd/tests/<name>.sh).  Runs as root on FreeBSD, with the ports
 # framework in /usr/ports (CI checks out only Mk/, Templates/ and Keywords/:

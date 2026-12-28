@@ -6,8 +6,8 @@
 
 pkgname=opensun-chime
 pkgver=2026.12
-pkgrel=3
-pkgdesc="VoltOS startup chime"
+pkgrel=4
+pkgdesc="OpenSun OS startup chime"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

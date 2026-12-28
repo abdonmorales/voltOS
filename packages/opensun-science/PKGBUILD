@@ -9,8 +9,8 @@
 
 pkgname=opensun-science
 pkgver=2026.11
-pkgrel=1
-pkgdesc="VoltOS science tools: Octave, Python (Jupyter, NumPy, SciPy, pandas), R, Maxima"
+pkgrel=2
+pkgdesc="OpenSun OS science tools: Octave, Python (Jupyter, NumPy, SciPy, pandas), R, Maxima"
 arch=('x86_64' 'aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

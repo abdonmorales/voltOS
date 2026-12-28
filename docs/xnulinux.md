@@ -1,4 +1,4 @@
-# xnulinux on VoltOS (1.0, experimental)
+# xnulinux on OpenSun OS (1.0, experimental)
 
 Status: experimental packaging, not yet booted on hardware. Nothing here is on the ISO.
 
@@ -22,18 +22,18 @@ No Apple binaries are in the repository. A user brings Apple's kexts and a macOS
 Upstream's `link.sh` fetches the macOS 27.3 kernelcache from Apple's IPSW on the user's machine, and only that build's
 layout is supported, so a user's macOS disk must match it.
 
-## Fit with VoltOS
+## Fit with OpenSun OS
 
-VoltOS's AArch64 kernel (`linux-lts-aarch64`) config matches what upstream lists: 4 KiB pages, 48-bit VA/PA, pointer
-authentication, CMA, `RANDOMIZE_BASE` off. `fki.ko` also needs `ZONE_DEVICE` (with memory hotplug), which the VoltOS
+OpenSun OS's AArch64 kernel (`linux-lts-aarch64`) config matches what upstream lists: 4 KiB pages, 48-bit VA/PA, pointer
+authentication, CMA, `RANDOMIZE_BASE` off. `fki.ko` also needs `ZONE_DEVICE` (with memory hotplug), which the OpenSun OS
 kernel enables from `6.18.60-4`. Not yet checked: stage 1 permission indirection (`TCR2_EL1.PIE`) must be off, and
-upstream is tested on Ubuntu's 6.8/HWE kernels, so VoltOS's 6.18 is untested. Host conditions: Linux at EL1 (not a VHE bare-metal kernel;
+upstream is tested on Ubuntu's 6.8/HWE kernels, so OpenSun OS's 6.18 is untested. Host conditions: Linux at EL1 (not a VHE bare-metal kernel;
 `kvm-arm.mode=nvhe` on a DGX Spark), a PAC-capable CPU, and 16 GB RAM with 8 GB carved out via `mem=`, `carve_base`,
-`carve_mb` on the kernel command line. x86_64 VoltOS cannot run it (XNU here is arm64 only).
+`carve_mb` on the kernel command line. x86_64 OpenSun OS cannot run it (XNU here is arm64 only).
 
-Licensing mirrors what VoltOS already does with `zfs-dkms`: ship sources, build on the host, never ship `xnu.ko` prebuilt.
+Licensing mirrors what OpenSun OS already does with `zfs-dkms`: ship sources, build on the host, never ship `xnu.ko` prebuilt.
 
-## What VoltOS ships
+## What OpenSun OS ships
 
 Two opt-in AArch64 packages in the `[opensun]` repository. Neither is on the ISO.
 
@@ -59,17 +59,17 @@ module signing, so Secure Boot does not block the locally built modules.
 
 ## Running the hosted system
 
-VoltOS stops at the prepared host. Building the kernel collection, making the disk and starting XNU use upstream's
+OpenSun OS stops at the prepared host. Building the kernel collection, making the disk and starting XNU use upstream's
 scripts from a checkout of xnulinux (PureDarwin: `scripts/mk-puredarwin-disk.sh`, then `scripts/xnulinux-boot.sh`).
 Apple's kernel collection is linked on the user's machine by upstream's `scripts/apple-kc/link.sh`, which fetches Apple's
-kernelcache itself; VoltOS never ships or mirrors it. Start with CPU rendering (`GPU=off`).
+kernelcache itself; OpenSun OS never ships or mirrors it. Start with CPU rendering (`GPU=off`).
 
 CI builds both modules against `linux-lts` and builds the second ZFSBootMenu image. Booting XNU needs PAC hardware at EL1,
 so it stays a manual check.
 
 ## Decisions
 
-- **Default demo: PureDarwin (VoltOS's choice, not upstream's default).** Running Apple's macOS is opt-in, with a disk
+- **Default demo: PureDarwin (OpenSun OS's choice, not upstream's default).** Running Apple's macOS is opt-in, with a disk
   the user makes from their own installation. Recommended, not yet confirmed by the maintainer.
 - **Own boot entry.** xnulinux gets its own ZFSBootMenu entry, so the 8 GB carve-out applies only there, not to every boot
   environment. (Maintainer.)

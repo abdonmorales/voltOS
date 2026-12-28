@@ -10,7 +10,7 @@
         font-weight="600" fill="#ffffff">A GNOME 2 desktop, today</text>
   <rect x="40" y="88" width="80" height="3" fill="#f0c040"/>
   <text x="40" y="140" font-family="Adwaita Sans, DejaVu Sans, sans-serif" font-size="17"
-        fill="#e8eef5"><tspan x="40" dy="0">OpenSun is VoltOS's own desktop, based on GNOME 2.32,</tspan><tspan x="40" dy="24">with the Nimbus theme from OpenSolaris and the programs</tspan><tspan x="40" dy="24">that belong to it: Nautilus, gedit, Evince and more.</tspan></text>
+        fill="#e8eef5"><tspan x="40" dy="0">OpenSun is our own desktop, based on GNOME 2.32,</tspan><tspan x="40" dy="24">with the Nimbus theme from OpenSolaris and the programs</tspan><tspan x="40" dy="24">that belong to it: Nautilus, gedit, Evince and more.</tspan></text>
   <text x="550" y="345" text-anchor="end" font-family="Adwaita Sans, DejaVu Sans, sans-serif"
-        font-size="15" fill="#c8d4e2"><tspan font-weight="600">Volt</tspan>OS</text>
+        font-size="15" fill="#c8d4e2"><tspan font-weight="600">OpenSun</tspan> OS</text>
 </svg>

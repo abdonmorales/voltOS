@@ -1,4 +1,4 @@
-# --- VoltOS ---
+# --- OpenSun OS ---
 opensun-branding
 opensun-desktop
 opensun-installer
@@ -24,7 +24,7 @@ syslinux
 memtest86+
 memtest86+-efi
 
-# --- ZFS (built by VoltOS: Arch does not ship it) ---
+# --- ZFS (built by OpenSun OS: Arch does not ship it) ---
 dkms
 zfs-dkms
 zfs-utils

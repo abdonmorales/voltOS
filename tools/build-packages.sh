@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Build every VoltOS package and assemble the local pacman repository
+# Build every OpenSun OS package and assemble the local pacman repository
 # out/repo/opensun.db (and voltos.db, the same under its old name).  Run on
 # Arch Linux (or in an archlinux container),
 # as root or as a user with sudo.
@@ -10,12 +10,12 @@
 # The repository is for the host's architecture: out/repo on x86_64,
 # out/repo-<arch> elsewhere (aarch64: build inside tools/alarm-buildroot.sh's
 # root).  Packages whose arch=() excludes the host are skipped, so the same
-# list serves both (zfsbootmenu-efi is x86_64-only; VoltOS's own linux-lts
+# list serves both (zfsbootmenu-efi is x86_64-only; OpenSun OS's own linux-lts
 # build is AArch64-only, x86_64 uses Arch's).
 #
 # Packages are built in dependency order with makepkg.  Build-time
 # dependencies (makedepends) come from the Arch repositories or, for the
-# VoltOS packages built before them (GTK 2 and the GNOME 2 stack build on
+# OpenSun OS packages built before them (GTK 2 and the GNOME 2 stack build on
 # each other), from this run's repository, which is listed first in a
 # private pacman configuration while building.
 #
@@ -103,7 +103,7 @@ awk -v repo="$repo" '
 	{ print }' /etc/pacman.conf >"$buildconf"
 rm -f "$repo"/voltos-build.*
 # Seeded with what earlier runs left in the repository, so a partial build
-# (build-packages.sh <package>) finds the VoltOS packages it builds on.
+# (build-packages.sh <package>) finds the OpenSun OS packages it builds on.
 existing=("$repo"/*.pkg.tar.zst)
 [ -e "${existing[0]}" ] || existing=()
 repo-add -q -R "$repo/voltos-build.db.tar.gz" "${existing[@]}"
@@ -139,7 +139,7 @@ for pkg in "${order[@]}"; do
 	# is the only place dependencies are installed: makedepends and
 	# checkdepends always, and for packages that compile something
 	# (a build() function) their depends too, which are the libraries
-	# they compile and link against.  VoltOS's own system packages
+	# they compile and link against.  OpenSun OS's own system packages
 	# (opensun-*) are left out: nothing compiles against them, and
 	# installing them would change the build host (opensun-doas replaces
 	# the sudo this script uses).

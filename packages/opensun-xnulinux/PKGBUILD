@@ -9,8 +9,8 @@
 
 pkgname=opensun-xnulinux
 pkgver=1.0.0
-pkgrel=1
-pkgdesc="VoltOS host setup and boot entry for xnulinux (experimental)"
+pkgrel=2
+pkgdesc="OpenSun OS host setup and boot entry for xnulinux (experimental)"
 arch=('aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

@@ -1,6 +1,6 @@
 post_install() {
 	cat <<'MSG'
-VoltOS server services are EXPERIMENTAL (alpha): VoltOS follows Arch Linux's
+OpenSun OS server services are EXPERIMENTAL (alpha): OpenSun OS follows Arch Linux's
 rolling updates, which are not held back for servers. Test before relying on it.
 
 They are installed but not running. Start the ones you need:

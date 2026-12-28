@@ -15,8 +15,8 @@
 
 pkgname=opensun-server
 pkgver=2026.12
-pkgrel=1
-pkgdesc="VoltOS server services (experimental): Apache, ChatServer (XMPP), PostgreSQL, Dovecot, SpamAssassin, ClamAV, FreeRADIUS"
+pkgrel=2
+pkgdesc="OpenSun OS server services (experimental): Apache, ChatServer (XMPP), PostgreSQL, Dovecot, SpamAssassin, ClamAV, FreeRADIUS"
 arch=('x86_64' 'aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

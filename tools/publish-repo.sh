@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Publish a package repository made by build-packages.sh as the files of a
-# GitHub release, which is where installed systems' pacman downloads VoltOS
+# GitHub release, which is where installed systems' pacman downloads OpenSun OS
 # updates from:
 #
 #   [opensun]
@@ -50,8 +50,8 @@ do_list()
 	if ! gh release view "$tag" --repo "$gh_repo" >/dev/null 2>&1; then
 		echo "==> Creating release $tag"
 		gh release create "$tag" --repo "$gh_repo" --prerelease --latest=false \
-		    --title "VoltOS packages (${tag#repo-})" \
-		    --notes "The VoltOS package repository for ${tag#repo-}, published by CI. pacman reads it through the [opensun] section of /etc/pacman.conf; the files here are not meant to be downloaded by hand."
+		    --title "OpenSun OS packages (${tag#repo-})" \
+		    --notes "The OpenSun OS package repository for ${tag#repo-}, published by CI. pacman reads it through the [opensun] section of /etc/pacman.conf; the files here are not meant to be downloaded by hand."
 	fi
 	gh release view "$tag" --repo "$gh_repo" --json assets -q '.assets[].name' >"$assets"
 	echo "==> $tag has $(wc -l <"$assets") files"

@@ -11,8 +11,8 @@
 
 pkgname=opensun-engineering
 pkgver=2026.11
-pkgrel=1
-pkgdesc="VoltOS engineering tools: LC-3 tools, Verilog, SPICE, embedded toolchains"
+pkgrel=2
+pkgdesc="OpenSun OS engineering tools: LC-3 tools, Verilog, SPICE, embedded toolchains"
 arch=('x86_64' 'aarch64')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

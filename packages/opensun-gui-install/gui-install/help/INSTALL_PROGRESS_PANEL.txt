@@ -1,7 +1,7 @@
 Installing
 
 
-VoltOS is being installed. The installer:
+OpenSun OS is being installed. The installer:
 
   1. partitions the disk and creates the ZFS pool and boot environment,
   2. copies the system,
