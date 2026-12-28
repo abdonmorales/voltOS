@@ -57,6 +57,7 @@ what 1.0 means, the upgrade guide and the support policy.
 archiso/                 live/install medium (archiso profile)
 packages/
   nimbus-gtk-theme/      Nimbus GTK 3, Metacity and icon themes
+  gnome-disk-utility/    Disks 46.1 with a normal title bar, for the GNOME 2 look
   opensun-branding/       os-release identity, Tux logo, shared Nimbus defaults
   opensun-desktop/        LightDM greeter, printing, Bluetooth; mate-to-opensun
   opensun-chime/          the startup chime, played when the desktop starts
