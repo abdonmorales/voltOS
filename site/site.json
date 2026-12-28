@@ -9,5 +9,6 @@
   "size_x86_64": "2.0 GB",
   "iso_aarch64": "voltos-2026.12.20-aarch64.iso",
   "size_aarch64": "1.8 GB",
+  "release_note": "0.3.0 still starts in the older MATE desktop. To get the OpenSun desktop, choose GNOME 2.32 on the installer's Users screen and stay connected to the internet while it installs. OpenSun replaces MATE in 1.0.",
   "next": "1.0 is planned for December 31, 2026."
 }

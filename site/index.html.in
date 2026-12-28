@@ -75,9 +75,9 @@ footer { margin-top:64px; border-top:1px solid var(--line); padding:24px 0 40px;
     <div class="card"><h3>Undo a bad update</h3>
       <p>The system lives on OpenZFS. Every package transaction takes a snapshot first, and you can boot an older one from the boot menu.</p></div>
     <div class="card"><h3>OpenSun desktop</h3>
-      <p>A GTK 2 desktop based on GNOME 2.32, with the Nimbus theme. It is downloaded while you install, so you need a network connection.</p></div>
-    <div class="card"><h3>MATE desktop</h3>
-      <p>The default, and on the install medium, so it installs offline. It wears Nimbus too.</p></div>
+      <p>A GTK 2 desktop based on GNOME 2.32, built in house on today's Linux, with the Nimbus theme and its own file manager, terminal, editor and viewers.</p></div>
+    <div class="card"><h3>Apache OpenOffice</h3>
+      <p>The office suite that began as Sun's StarOffice, in our package repository for both PC and ARM.</p></div>
     <div class="card"><h3>The OpenSolaris installer</h3>
       <p>Sun's graphical installer, from OpenIndiana, ported to Linux. A text installer is there as a fallback.</p></div>
     <div class="card"><h3>Science and engineering</h3>
@@ -111,6 +111,7 @@ footer { margin-top:64px; border-top:1px solid var(--line); padding:24px 0 40px;
             <a href="https://github.com/{{repo}}/releases/download/v{{version}}/SHA256SUMS-aarch64.asc">signature</a></td></tr>
     </tbody>
   </table>
+  <p>{{release_note}}</p>
   <p>{{name}} was called {{old_name}}, and version {{version}} still uses that name in its files and on screen.
      Older versions are on the <a href="https://github.com/{{repo}}/releases">releases page</a>.</p>
 
