@@ -59,4 +59,6 @@ package() {
         rsvg-convert -w 48 -h 48 "$srcdir/opensun-logo.svg" -o "$_p/$_n.png"
     done
     rsvg-convert "$srcdir/opensun-logo-large.svg" -o "$_p/gnome-logo-large.png"
+    rsvg-convert -w 48 -h 48 "$srcdir/opensun-logo.svg" -o "$_p/gnome-background.png"
+    rsvg-convert -w 143 -h 143 "$srcdir/opensun-logo.svg" -o "$_p/gnome-background-image.png"
 }
