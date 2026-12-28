@@ -7,7 +7,7 @@
 
 pkgname=gnome-screensaver2
 pkgver=2.30.2
-pkgrel=1
+pkgrel=2
 pkgdesc="Screensaver and screen locker of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/Archive/gnome-screensaver"
@@ -22,9 +22,11 @@ backup=('etc/pam.d/gnome-screensaver')
 _domain=gnome-screensaver
 source=("https://download.gnome.org/sources/gnome-screensaver/${pkgver%.*}/gnome-screensaver-$pkgver.tar.bz2"
         '0001-logind-instead-of-consolekit.patch'
-        'gnome-screensaver.pam')
+        'gnome-screensaver.pam'
+        'opensun-logo-white.svg')
 # The tarball's from GNOME's gnome-screensaver-2.30.2.sha256sum.
 sha256sums=('dd52ef278b23ec5abe5974548c2d576eeaeb5294c85e9f2efd6231ecc9ca09fa'
+            'SKIP'
             'SKIP'
             'SKIP')
 
@@ -67,6 +69,13 @@ package() {
     mv "$pkgdir/usr/share/applications/screensavers" "$_sd/themes/screensavers"
     mv "$pkgdir/usr/share/backgrounds/cosmos" "$_sd/cosmos"
     mv "$pkgdir/usr/share/pixmaps/gnome-logo-white.svg" "$_sd/"
+    # The desktop is OpenSun: its logo floats in place of the GNOME foot,
+    # and the theme is named for it (translations of the old name go).
+    install -m644 "$srcdir/opensun-logo-white.svg" "$_sd/gnome-logo-white.svg"
+    local _ff=$_sd/themes/screensavers/footlogo-floaters.desktop
+    sed -i -e '/^\(Name\|Comment\)\[/d' \
+        -e 's/^Name=.*/Name=Floating Suns/' \
+        -e 's/^Comment=.*/Comment=Bubbles the OpenSun logo around the screen/' "$_ff"
     rmdir "$pkgdir/usr/share/backgrounds" "$pkgdir/usr/share/pixmaps"
     sed -i 's|/usr/share/backgrounds/cosmos|/usr/share/gnome-screensaver/cosmos|g' \
         "$_sd/cosmos/background-1.xml" "$_sd/themes/screensavers/cosmos-slideshow.desktop" \

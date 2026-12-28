@@ -7,16 +7,20 @@
 
 pkgname=gnome-desktop2
 pkgver=2.32.1
-pkgrel=1
+pkgrel=2
 pkgdesc="Desktop library of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-desktop"
 license=('GPL-2.0-or-later' 'LGPL-2.0-or-later')
 depends=('gtk2' 'gconf' 'startup-notification' 'libxrandr' 'hwdata')
-makedepends=('intltool' 'gtk2' 'gconf' 'startup-notification' 'libxrandr' 'glib2-devel')
-source=("https://download.gnome.org/sources/gnome-desktop/${pkgver%.*}/gnome-desktop-$pkgver.tar.bz2")
+makedepends=('intltool' 'gtk2' 'gconf' 'startup-notification' 'libxrandr' 'glib2-devel' 'librsvg')
+source=("https://download.gnome.org/sources/gnome-desktop/${pkgver%.*}/gnome-desktop-$pkgver.tar.bz2"
+        'opensun-logo.svg'
+        'opensun-logo-large.svg')
 # From GNOME's gnome-desktop-2.32.1.sha256sum.
-sha256sums=('55cbecf67efe1fa1e57ac966520a7c46d799c8ba3c652a1219f60cafccb3739d')
+sha256sums=('55cbecf67efe1fa1e57ac966520a7c46d799c8ba3c652a1219f60cafccb3739d'
+            'SKIP'
+            'SKIP')
 
 prepare() {
     # The tarball's config.guess and config.sub (2010) predate AArch64;
@@ -48,4 +52,11 @@ build() {
 package() {
     cd gnome-desktop-$pkgver
     make DESTDIR="$pkgdir" install
+    # The desktop is OpenSun: its logo takes the place of the GNOME foot,
+    # under the file names GNOME 2 looks for.
+    local _p=$pkgdir/usr/share/pixmaps _n
+    for _n in gnome-logo-icon gnome-logo-icon-transparent; do
+        rsvg-convert -w 48 -h 48 "$srcdir/opensun-logo.svg" -o "$_p/$_n.png"
+    done
+    rsvg-convert "$srcdir/opensun-logo-large.svg" -o "$_p/gnome-logo-large.png"
 }
