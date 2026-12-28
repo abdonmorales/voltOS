@@ -1,0 +1,13 @@
+{
+  "name": "OpenSun OS",
+  "old_name": "voltOS",
+  "repo": "abdonmorales/voltOS",
+  "version": "0.3.0",
+  "released": "December 20, 2026",
+  "status": "pre-release",
+  "iso_x86_64": "voltos-2026.12.20-x86_64.iso",
+  "size_x86_64": "2.0 GB",
+  "iso_aarch64": "voltos-2026.12.20-aarch64.iso",
+  "size_aarch64": "1.8 GB",
+  "next": "1.0 is planned for December 31, 2026."
+}
