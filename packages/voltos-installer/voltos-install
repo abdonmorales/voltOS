@@ -411,17 +411,21 @@ create_hfsplus()
 create_pool()
 {
 	log "Creating ZFS pool $POOL"
-	# The pool feature set is pinned to what ZFSBootMenu's own OpenZFS can
-	# read, so the boot menu can always import the pool.
+	# The pool feature set is pinned to one that ZFSBootMenu's own OpenZFS
+	# can read, so the boot menu can always import the pool, and that
+	# illumos's ZFS lists too, so a later OpenSun OS built on illumos could
+	# keep the disk.  That needs lz4: a pool that has held zstd blocks
+	# needs a feature illumos lacks.  Features can be added to a pool later
+	# (zpool-features(7)) but not taken away.
 	run zgenhostid -f
 	run zpool create -f \
 	    -o ashift=12 \
 	    -o autotrim=on \
-	    -o compatibility=openzfs-2.2-linux \
+	    -o compatibility=zol-0.8 \
 	    -O acltype=posixacl \
 	    -O xattr=sa \
 	    -O dnodesize=auto \
-	    -O compression=zstd \
+	    -O compression=lz4 \
 	    -O normalization=formD \
 	    -O relatime=on \
 	    -O canmount=off \

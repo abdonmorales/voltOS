@@ -8,7 +8,7 @@ for `X.Y.Z` below.
 
 ## 1.0.0
 
-Not released yet.  Planned for December 31, 2026.
+Not released yet.  Planned for early January 2027, after a beta.
 
 The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 
@@ -27,9 +27,14 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   of our own (`gnome-help2`). System > Help opens it too.
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
-- **Secure Boot on the live medium is documented.** The first boot with
-  Secure Boot on still needs one manual step in shim's MokManager; the steps
-  are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
+- **The live medium needs Secure Boot off.** The ISOs are no longer signed,
+  so there is no blue MokManager key-enrolment menu. Secure Boot on an
+  installed system still works: `doas voltos-secureboot enable`.
+- **New installs use a more portable disk format.** The ZFS pool is limited to
+  the `zol-0.8` feature set and lz4 compression, which illumos's ZFS also
+  lists. System files take more space than with zstd, and files are copied
+  in full instead of sharing blocks (no reflinks). Existing installs keep
+  their format.
 - **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
   driver; the release ISOs still install to ZFS.
 - **Current terminal programs display properly in GNOME Terminal**
@@ -62,8 +67,7 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   installed systems do not rely on ZFSBootMenu refusing an unsigned kernel.
   (On x86_64, ZFSBootMenu is upstream's prebuilt image with its own kernel;
   whether it locks down is untested.)
-- With Secure Boot on, the live medium needs the one-time MokManager step
-  above.
+- The live medium does not boot with Secure Boot on.
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
 - xnulinux has not been booted on OpenSun OS.
