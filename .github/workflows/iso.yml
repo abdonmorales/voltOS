@@ -616,6 +616,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: tools/check-release-version.sh "$GITHUB_REF_NAME"
+      # Installed systems get os-release from the published repository, which
+      # keeps a file it already has: a changed os-release needs a new pkgrel.
+      - name: Check the published package repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for repo in repo-x86_64 repo-aarch64; do
+            gh release download "$repo" --dir "$repo" --pattern 'voltos-branding-*-any.pkg.tar.zst'
+            pkg=$(ls "$repo"/voltos-branding-*.pkg.tar.zst | sort -V | tail -n 1)
+            echo "$pkg"
+            tar --zstd -xOf "$pkg" usr/share/voltos/os-release >"$repo/os-release"
+            OS_RELEASE="$repo/os-release" tools/check-release-version.sh "$GITHUB_REF_NAME"
+          done
 
   # Releases carry both ISOs.  0.x tags, and tags with a suffix such as
   # v1.0.0-rc1, are published as pre-releases.

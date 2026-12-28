@@ -648,7 +648,7 @@ check_upgrade()
 	want=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' \
 	    "$(dirname "$0")/../packages/voltos-branding/os-release")
 	printf '%s\n' "$out" | grep -qF "$want" || {
-		echo "smoke-qemu.sh: the upgraded system does not report $want" >&2
+		echo "smoke-qemu.sh: the upgraded system does not report $want, got: ${out:-nothing}" >&2
 		exit 1
 	}
 }
