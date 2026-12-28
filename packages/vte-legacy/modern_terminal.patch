@@ -5,24 +5,28 @@ Understand, or at least ignore, what current terminal programs send
 - 24-bit colour (38;2 and 48;2, also the colon forms) becomes the nearest
   of the 256 colours.  Styled underlines become plain underlines.
 - DECSCUSR cursor shapes and synchronized output (mode 2026).
-- A character followed by U+FE0F is two columns wide.
+- An emoji followed by U+FE0F is two columns wide, as Claude Code and recent
+  terminals count it.  glibc's wcwidth() says one, so programs that rely on
+  it can be a column off after such a character.
+- Combining marks no longer crash on a wide character cut in half.
 
 diff --git a/src/vte-private.h b/src/vte-private.h
-index 0bc4e5f..582ffb6 100644
+index 0bc4e5f..e7c4fa6 100644
 --- a/src/vte-private.h
 +++ b/src/vte-private.h
-@@ -274,6 +274,10 @@ struct _VteTerminalPrivate {
+@@ -274,6 +274,11 @@ struct _VteTerminalPrivate {
  	gboolean text_inserted_flag;
  	gboolean text_deleted_flag;
  	gboolean bracketed_paste_mode;
 +	gboolean synchronized_output;	/* DEC private mode 2026 */
 +	gint64 sync_deadline;		/* when to stop holding updates */
 +	int cursor_style;		/* DECSCUSR, 0 if unset */
++	gboolean discarding_string;	/* inside an over-long OSC, DCS... */
 +	gboolean profile_cursor_blinks;
  
  	/* Scrolling options. */
  	gboolean scroll_background;
-@@ -423,6 +427,7 @@ gboolean _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
+@@ -423,6 +428,7 @@ gboolean _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
  void _vte_terminal_scroll_region(VteTerminal *terminal,
  				 long row, glong count, glong delta);
  void _vte_terminal_set_default_attributes(VteTerminal *terminal);
@@ -31,7 +35,7 @@ index 0bc4e5f..582ffb6 100644
  gboolean _vte_terminal_get_tabstop(VteTerminal *terminal, int column);
  void _vte_terminal_set_tabstop(VteTerminal *terminal, int column);
 diff --git a/src/vte.c b/src/vte.c
-index b5cad02..55579cd 100644
+index b5cad02..bcf647a 100644
 --- a/src/vte.c
 +++ b/src/vte.c
 @@ -30,6 +30,7 @@
@@ -132,7 +136,17 @@ index b5cad02..55579cd 100644
  		/* Combine the new character on top of the cell string */
  		c = _vte_unistr_append_unichar (cell->c, c);
  
-@@ -4044,6 +4103,217 @@ vte_terminal_emit_pending_text_signals(VteTerminal *terminal, GQuark quark)
+@@ -3332,6 +3391,9 @@ _vte_terminal_insert_char(VteTerminal *terminal, gunichar c,
+ 		columns = cell->attr.columns;
+ 		for (i = 0; i < columns; i++) {
+ 			cell = _vte_row_data_get_writable (row, col++);
++			/* The right half may have been erased. */
++			if (G_UNLIKELY (!cell))
++				break;
+ 			cell->c = c;
+ 		}
+ 
+@@ -4044,6 +4106,219 @@ vte_terminal_emit_pending_text_signals(VteTerminal *terminal, GQuark quark)
  	}
  }
  
@@ -147,6 +161,8 @@ index b5cad02..55579cd 100644
 +	VTE_ESCAPE_INCOMPLETE,	/* wait for more data */
 +	VTE_ESCAPE_COMPLETE,	/* a whole sequence of *length characters */
 +	VTE_ESCAPE_DISCARD,	/* drop *length characters of a broken one */
++	VTE_ESCAPE_OVERLONG,	/* drop *length characters and the rest of
++				 * the string, up to its terminator */
 +	VTE_ESCAPE_CONTROL	/* a control character at *length is embedded
 +				 * in the sequence and has to run first */
 +} VteEscape;
@@ -220,8 +236,8 @@ index b5cad02..55579cd 100644
 +				return VTE_ESCAPE_DISCARD;
 +			}
 +			if (i >= VTE_MAX_STRING_LENGTH) {
-+				*length = 2;
-+				return VTE_ESCAPE_DISCARD;
++				*length = i;
++				return VTE_ESCAPE_OVERLONG;
 +			}
 +		}
 +		return VTE_ESCAPE_INCOMPLETE;
@@ -350,7 +366,27 @@ index b5cad02..55579cd 100644
  /* Process incoming data, first converting it to unicode characters, and then
   * processing control sequences. */
  static void
-@@ -4232,6 +4502,36 @@ skip_chunk:
+@@ -4166,6 +4441,19 @@ skip_chunk:
+ 		const gunichar *next;
+ 		GValueArray *params = NULL;
+ 
++		if (G_UNLIKELY (terminal->pvt->discarding_string)) {
++			c = wbuf[start];
++			if (c == 0x07 || c == 0x9c || c == 0x18 || c == 0x1a) {
++				terminal->pvt->discarding_string = FALSE;
++			} else if (c == 0x1b) {
++				/* ST, or a new sequence; both parse as usual. */
++				terminal->pvt->discarding_string = FALSE;
++				continue;
++			}
++			start++;
++			continue;
++		}
++
+ 		/* Try to match any control sequences. */
+ 		_vte_matcher_match(terminal->pvt->matcher,
+ 				   &wbuf[start],
+@@ -4232,6 +4520,40 @@ skip_chunk:
  		 * we're currently examining into the screen. */
  		if (match == NULL) {
  			c = wbuf[start];
@@ -378,6 +414,10 @@ index b5cad02..55579cd 100644
 +					start += length;
 +					modified = TRUE;
 +					break;
++				case VTE_ESCAPE_OVERLONG:
++					terminal->pvt->discarding_string = TRUE;
++					start += length;
++					break;
 +				case VTE_ESCAPE_DISCARD:
 +					start += length;
 +					break;
@@ -387,7 +427,7 @@ index b5cad02..55579cd 100644
  			/* If it's a control character, permute the order, per
  			 * vttest. */
  			if ((c != *next) &&
-@@ -10953,6 +11253,25 @@ vte_terminal_paint_area (VteTerminal *terminal, const GdkRectangle *area)
+@@ -10953,6 +11275,25 @@ vte_terminal_paint_area (VteTerminal *terminal, const GdkRectangle *area)
  			      height);
  }
  
@@ -413,7 +453,7 @@ index b5cad02..55579cd 100644
  static void
  vte_terminal_paint_cursor(VteTerminal *terminal)
  {
-@@ -11012,7 +11331,7 @@ vte_terminal_paint_cursor(VteTerminal *terminal)
+@@ -11012,7 +11353,7 @@ vte_terminal_paint_cursor(VteTerminal *terminal)
  	x = item.x;
  	y = item.y;
  
@@ -422,7 +462,7 @@ index b5cad02..55579cd 100644
  
  		case VTE_CURSOR_SHAPE_IBEAM: {
                          int stem_width;
-@@ -13566,6 +13885,10 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
+@@ -13566,6 +13907,10 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
          VteTerminalPrivate *pvt = terminal->pvt;
  
  	blink = !!blink;
@@ -433,7 +473,7 @@ index b5cad02..55579cd 100644
  	if (pvt->cursor_blinks == blink)
  		return;
  
-@@ -13573,6 +13896,19 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
+@@ -13573,6 +13918,21 @@ vte_terminal_set_cursor_blinks_internal(VteTerminal *terminal, gboolean blink)
  	_vte_check_cursor_blink (terminal);
  }
  
@@ -445,6 +485,8 @@ index b5cad02..55579cd 100644
 +		return;
 +	_vte_invalidate_cursor_once (terminal, FALSE);
 +	terminal->pvt->cursor_style = style;
++	/* A steady cursor must not stay in the off phase of a blink. */
++	terminal->pvt->cursor_blink_state = TRUE;
 +	vte_terminal_set_cursor_blinks_internal (terminal,
 +			terminal->pvt->profile_cursor_blinks);
 +	_vte_invalidate_cursor_once (terminal, FALSE);
@@ -453,16 +495,17 @@ index b5cad02..55579cd 100644
  /**
   * vte_terminal_set_cursor_blinks:
   * @terminal: a #VteTerminal
-@@ -14124,6 +14460,8 @@ vte_terminal_reset(VteTerminal *terminal,
+@@ -14124,6 +14484,9 @@ vte_terminal_reset(VteTerminal *terminal,
  	pvt->modifiers = 0;
  	/* Reset miscellaneous stuff. */
  	pvt->bracketed_paste_mode = FALSE;
 +	pvt->synchronized_output = FALSE;
++	pvt->discarding_string = FALSE;
 +	_vte_terminal_set_cursor_style (terminal, 0);
  	/* Cause everything to be redrawn (or cleared). */
  	vte_terminal_maybe_scroll_to_bottom(terminal);
  	_vte_invalidate_all(terminal);
-@@ -14880,6 +15218,23 @@ process_timeout (gpointer data)
+@@ -14880,6 +15243,23 @@ process_timeout (gpointer data)
  }
  
  
@@ -486,7 +529,7 @@ index b5cad02..55579cd 100644
  static gboolean
  update_regions (VteTerminal *terminal)
  {
-@@ -14896,6 +15251,9 @@ update_regions (VteTerminal *terminal)
+@@ -14896,6 +15276,9 @@ update_regions (VteTerminal *terminal)
  	if (G_UNLIKELY (!terminal->pvt->update_regions))
  		return FALSE;
  
@@ -584,7 +627,7 @@ index 0000000..227f2bf
 +	return FALSE;
 +}
 diff --git a/src/vteseq.c b/src/vteseq.c
-index 55d840f..f312890 100644
+index 55d840f..bab28f5 100644
 --- a/src/vteseq.c
 +++ b/src/vteseq.c
 @@ -741,6 +741,11 @@ vte_sequence_handler_decset_internal(VteTerminal *terminal,
@@ -599,20 +642,22 @@ index 55d840f..f312890 100644
  	};
  
  	/* Handle the setting. */
-@@ -842,6 +847,12 @@ vte_sequence_handler_decset_internal(VteTerminal *terminal,
+@@ -842,6 +847,14 @@ vte_sequence_handler_decset_internal(VteTerminal *terminal,
  		terminal->pvt->screen->cursor_current.row =
  			terminal->pvt->screen->insert_delta;
  		break;
 +	case 2026:
-+		/* The hold starts with the first set since the last redraw. */
-+		if (set && terminal->pvt->sync_deadline == 0)
++		/* The hold starts with the first set since the last redraw,
++		 * or anew if nothing is waiting to be drawn. */
++		if (set && (terminal->pvt->sync_deadline == 0 ||
++			    terminal->pvt->update_regions == NULL))
 +			terminal->pvt->sync_deadline =
 +				g_get_monotonic_time () + 150 * 1000;
 +		break;
  	case 47:
  	case 1047:
  	case 1049:
-@@ -2262,6 +2273,72 @@ vte_sequence_handler_vs (VteTerminal *terminal, GValueArray *params)
+@@ -2262,6 +2275,72 @@ vte_sequence_handler_vs (VteTerminal *terminal, GValueArray *params)
  						 visible. */
  }
  
@@ -685,7 +730,7 @@ index 55d840f..f312890 100644
  /* Handle ANSI color setting and related stuffs (SGR). */
  static void
  vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *params)
-@@ -2338,21 +2415,11 @@ vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *p
+@@ -2338,21 +2417,11 @@ vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *p
  			break;
  		case 38:
  		{
@@ -712,7 +757,7 @@ index 55d840f..f312890 100644
  			break;
  		}
  		case 39:
-@@ -2371,27 +2438,24 @@ vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *p
+@@ -2371,27 +2440,24 @@ vte_sequence_handler_character_attributes (VteTerminal *terminal, GValueArray *p
  			break;
  		case 48:
  		{
@@ -731,7 +776,7 @@ index 55d840f..f312890 100644
 -					terminal->pvt->screen->defaults.attr.back = param2;
 -				i += 2;
 -			}
-+			/* 38;5;COLOR or 38;2;RED;GREEN;BLUE */
++			/* 48;5;COLOR or 48;2;RED;GREEN;BLUE */
 +			int color = -1;
 +			i += vte_parse_extended_color (params, i, &color);
 +			if (color >= 0)
