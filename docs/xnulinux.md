@@ -47,7 +47,7 @@ doas opensun-xnulinux enable
 doas opensun-xnulinux next && doas reboot
 ```
 
-`enable` adds a firmware boot entry, **VoltOS (xnulinux)**, last in the boot order. It starts a second ZFSBootMenu image
+`enable` adds a firmware boot entry, **OpenSun OS (xnulinux)**, last in the boot order. It starts a second ZFSBootMenu image
 whose boot hook adds the memory reservation to the chosen boot environment's kernel command line. Boot environments and
 rollback work as usual, and the normal entry is unchanged. `fki.ko` is loaded only in such a boot
 (`voltos-xnulinux-fki.service`). `opensun-xnulinux disable` removes all of it.

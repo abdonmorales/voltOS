@@ -40,8 +40,9 @@
 # then update the installed system with pacman -Syu, VoltOS's packages from
 # SMOKE_REPO, and check that it boots again; SMOKE_UPGRADE_WAIT: seconds the
 # update may take, default 2400),
-# SMOKE_CONVERT=1 (with SMOKE_UPGRADE, from a release that had MATE: then
-# move the installation to OpenSun with mate-to-opensun and log in to it).
+# SMOKE_CONVERT=1 (with SMOKE_UPGRADE, from a release of VoltOS, before 1.0:
+# also check that opensun-convert turns the installation into OpenSun OS: the
+# packages, the repository, the boot entry, and MATE; =login: and log in).
 #
 set -euo pipefail
 
@@ -612,11 +613,8 @@ check_gnome2()
 # ones, and that the system boots to the login screen again.
 check_upgrade()
 {
-	local http out pkg want have
-	python3 -m http.server 8089 --bind 127.0.0.1 --directory "$1" \
-	    >"$tmp/http-upgrade.log" 2>&1 &
-	http=$!
-	sleep 2
+	local out pkg want have
+	serve_repo "$1"
 	out=$(SMOKE_GUEST_WAIT=${SMOKE_UPGRADE_WAIT:-2400} guest_sh '
 		. /usr/lib/os-release; echo "from=${VERSION_ID:-0.1.0}"
 		# The published repository, by its own address: opensun-convert
@@ -675,30 +673,10 @@ XFER
 		}
 	done
 
-	# opensun-convert started by itself after the update: the old package
-	# names go, and the OpenSun desktop is downloaded.
-	out=$(SMOKE_GUEST_WAIT=1800 guest_sh '
-		i=0
-		while [ "$i" -lt 1500 ] && { pacman -Q voltos-branding ||
-		    systemctl is-active opensun-convert.service | grep "^activ"; } >/dev/null 2>&1; do
-			sleep 5; i=$((i + 5))
-		done
-		journalctl -b -u opensun-convert.service --no-pager -o cat | grep "opensun"
-		pacman -Qq | grep "^voltos-" || echo no-old-packages
-		grep -qx "\[opensun\]" /etc/pacman.conf && ! grep -q "^\[voltos\]" /etc/pacman.conf && echo repository-renamed
-		efibootmgr | grep -q "OpenSun OS (ZFSBootMenu)" && ! efibootmgr | grep -q "VoltOS (" && echo boot-entry-renamed')
-	kill "$http" 2>/dev/null || true
-	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: conversion: /'
-	for want in no-old-packages repository-renamed boot-entry-renamed; do
-		printf '%s\n' "$out" | grep -qx "$want" || {
-			echo "smoke-qemu.sh: the conversion to OpenSun OS did not finish ($want)" >&2
-			guest_sh 'efibootmgr; journalctl -b -u opensun-convert.service --no-pager | tail -n 60' >&2
-			exit 1
-		}
-	done
+	[ -z "${SMOKE_CONVERT:-}" ] || check_converting
+	stop_repo
 
-	# The upgraded system boots: firmware -> ZFSBootMenu -> LightDM.  Before
-	# LightDM, opensun-convert replaces MATE with OpenSun and removes itself.
+	# The upgraded system boots: firmware -> ZFSBootMenu -> LightDM.
 	guest_sh 'systemctl poweroff' >/dev/null
 	wait_qemu_exit 900
 	# shellcheck disable=SC2086
@@ -708,19 +686,6 @@ XFER
 	wait_greeter "$timeout"
 	sleep 10
 	screenshot upgraded
-	out=$(guest_sh '
-		pacman -Q opensun-convert >/dev/null 2>&1 || echo no-helper
-		systemctl list-unit-files | grep -q opensun-convert || echo no-units
-		pacman -Q opensun-gnome2 >/dev/null && echo opensun-desktop
-		pacman -Qq | grep -qE "^(mate-|caja|marco$|gnome-flashback)" || echo no-mate
-		doas -C /etc/doas.conf && echo doas-valid
-		pacman -Dk >/dev/null && echo dependencies-met')
-	printf 'smoke-qemu.sh: converted system: %s\n' "$(echo $out)"
-	[ "$(echo $out)" = "no-helper no-units opensun-desktop no-mate doas-valid dependencies-met" ] || {
-		echo "smoke-qemu.sh: the conversion to OpenSun OS is not complete after a restart" >&2
-		guest_sh 'journalctl -b -u opensun-convert-boot.service --no-pager | tail -n 40; tail -n 60 /var/log/mate-to-opensun.log' >&2
-		exit 1
-	}
 	out=$(guest_sh '. /usr/lib/os-release; echo "$PRETTY_NAME"; uname -r')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: upgraded system: /'
 	# It reports this tree's VoltOS version, not the earlier release's.
@@ -732,48 +697,63 @@ XFER
 	}
 }
 
-# check_convert <repo dir>: the upgraded installation still has MATE, and it
-# is still its default; move it to OpenSun with mate-to-opensun, as the
-# conversion of old installations does (download with the system running,
-# switch without a display manager), and log in: a session saved as MATE's
-# must start OpenSun.
-check_convert()
+# check_converting: opensun-convert started by itself after the update, with
+# the desktop in use: the old package names go, OpenSun is downloaded, and MATE
+# stays the default until the restart.
+check_converting()
 {
-	local out
-	out=$(guest_sh '
-		[ -e /usr/share/xsessions/mate.desktop ] && echo mate
-		grep -rhs "^user-session=" /etc/lightdm/lightdm.conf.d')
-	[ "$(echo $out)" = "mate user-session=mate" ] || {
-		echo "smoke-qemu.sh: the update changed the desktop of a MATE installation: $(echo $out)" >&2
-		exit 1
-	}
-	serve_repo "$1"
-	out=$(SMOKE_GUEST_WAIT=${SMOKE_UPGRADE_WAIT:-2400} guest_sh '
+	local out want
+	out=$(SMOKE_GUEST_WAIT=1800 guest_sh '
+		i=0
+		while [ "$i" -lt 1500 ] && { pacman -Q voltos-branding ||
+		    systemctl is-active opensun-convert.service | grep "^activ"; } >/dev/null 2>&1; do
+			sleep 5; i=$((i + 5))
+		done
+		journalctl -b -u opensun-convert.service --no-pager -o cat | grep "opensun"
+		pacman -Qq | grep "^voltos-" || echo no-old-packages
+		grep -qx "\[opensun\]" /etc/pacman.conf && ! grep -q "^\[voltos\]" /etc/pacman.conf && echo repository-renamed
+		grep -qrx "user-session=mate" /etc/lightdm/lightdm.conf.d && echo still-mate
 		printf "[Desktop]\nSession=mate\n" >/home/volt/.dmrc
 		chown volt: /home/volt/.dmrc
-		/usr/lib/voltos/mate-to-opensun download 2>&1; echo "download=$?"')
-	stop_repo
-	printf '%s\n' "$out"
-	# The repository is gone: switch must work from the cache.
-	out=$(SMOKE_GUEST_WAIT=${SMOKE_UPGRADE_WAIT:-2400} guest_sh '
-		systemctl stop lightdm
-		/usr/lib/voltos/mate-to-opensun switch 2>&1; echo "switch=$?"
-		/usr/lib/voltos/mate-to-opensun switch 2>&1; echo "again=$?"
-		cat /home/volt/.dmrc
-		pacman -Dk >/dev/null 2>&1 && echo database-ok
-		groupadd -rf autologin
-		gpasswd -a volt autologin >/dev/null
-		printf "[Seat:*]\nautologin-user=volt\n" >/etc/lightdm/lightdm.conf.d/99-smoke-gnome2.conf')
-	printf '%s\n' "$out"
-	for want in switch=0 again=0 Session=gnome2 database-ok; do
+		efibootmgr | grep -q "OpenSun OS (ZFSBootMenu)" && ! efibootmgr | grep -q "VoltOS (" && echo boot-entry-renamed')
+	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: conversion: /'
+	for want in no-old-packages repository-renamed still-mate boot-entry-renamed; do
 		printf '%s\n' "$out" | grep -qx "$want" || {
-			echo "smoke-qemu.sh: moving the installation to OpenSun failed ($want)" >&2
-			guest_sh 'tail -n 60 /var/log/mate-to-opensun.log; pacman -Dk' >&2
+			echo "smoke-qemu.sh: the conversion to OpenSun OS did not finish ($want)" >&2
+			guest_sh 'efibootmgr; journalctl -b -u opensun-convert.service --no-pager | tail -n 60' >&2
 			exit 1
 		}
 	done
+}
+
+# check_converted: after the restart.  Before the login screen, without the
+# repository, opensun-convert replaced MATE with OpenSun and removed itself.
+check_converted()
+{
+	local out
+	out=$(guest_sh '
+		pacman -Q opensun-convert >/dev/null 2>&1 || echo no-helper
+		systemctl list-unit-files | grep -q opensun-convert || echo no-units
+		pacman -Q opensun-gnome2 >/dev/null && echo opensun-desktop
+		pacman -Qq | grep -qE "^(mate-|caja|marco$|gnome-flashback)" || echo no-mate
+		grep -qx Session=gnome2 /home/volt/.dmrc && echo session
+		doas -C /etc/doas.conf && echo doas-valid
+		pacman -Dk >/dev/null && echo dependencies-met')
+	printf 'smoke-qemu.sh: converted system: %s\n' "$(echo $out)"
+	[ "$(echo $out)" = "no-helper no-units opensun-desktop no-mate session doas-valid dependencies-met" ] || {
+		echo "smoke-qemu.sh: the conversion to OpenSun OS is not complete after a restart" >&2
+		guest_sh 'journalctl -b -u opensun-convert-boot.service --no-pager | tail -n 40; tail -n 60 /var/log/mate-to-opensun.log' >&2
+		exit 1
+	}
 	check_gnome2_installed
-	guest_sh 'systemctl poweroff' >/dev/null
+	[ "$SMOKE_CONVERT" = login ] || return 0
+
+	# A session saved as MATE's must start OpenSun.
+	guest_sh '
+		groupadd -rf autologin
+		gpasswd -a volt autologin >/dev/null
+		printf "[Seat:*]\nautologin-user=volt\n" >/etc/lightdm/lightdm.conf.d/99-smoke-gnome2.conf
+		systemctl poweroff' >/dev/null
 	wait_qemu_exit 900
 	# shellcheck disable=SC2086
 	qemu_boot "$tmp/converted.log" $uefi \
@@ -782,7 +762,7 @@ check_convert()
 	gnome2_session || exit 1
 	sleep 20
 	screenshot converted
-	echo "smoke-qemu.sh: a MATE installation moved to OpenSun"
+	echo "smoke-qemu.sh: a VoltOS installation became OpenSun OS"
 }
 
 uefi_args()
@@ -1155,7 +1135,7 @@ install)
 	# update the installed system to SMOKE_REPO's packages and boot it.
 	if [ "${SMOKE_UPGRADE:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
 		check_upgrade "$SMOKE_REPO"
-		[ "${SMOKE_CONVERT:-0}" != 1 ] || check_convert "$SMOKE_REPO"
+		[ -z "${SMOKE_CONVERT:-}" ] || check_converted
 	fi
 
 	# SMOKE_GNOME2=1 (needs SMOKE_REPO): log in to OpenSun on the installed

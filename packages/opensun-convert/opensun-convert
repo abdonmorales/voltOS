@@ -156,7 +156,7 @@ rename_repo()
 		sed -e 's/^\[voltos\][[:space:]]*$/[opensun]/' \
 		    -e 's/^# VoltOS packages, signed by the VoltOS key (voltos-keyring)\.$/# OpenSun OS packages, signed by the project'"'"'s key (opensun-keyring)./' \
 		    "$CONF" >"$new" || return 1
-		pacman-conf --config "$new" --repo-list 2>/dev/null | grep -qx opensun || {
+		grep -qx opensun < <(pacman-conf --config "$new" --repo-list 2>/dev/null) || {
 			log "could not rename [voltos] in pacman.conf; left as it is"
 			rm -f "$new"
 			return 0
@@ -318,7 +318,11 @@ main()
 	[ -z "$(installed)" ] && [ -x "$DESKTOP" ] || exit 0
 	"$DESKTOP" switch
 	case $? in
-	0) finish ;;
+	0)
+		# It is waiting for this to end, and would not find itself.
+		systemctl stop opensun-convert.service 2>/dev/null
+		finish
+		;;
 	75) exit 0 ;;
 	*) log "the desktop was not switched; trying again at the next boot"; exit 1 ;;
 	esac

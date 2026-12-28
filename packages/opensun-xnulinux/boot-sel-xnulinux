@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# ZFSBootMenu boot-sel.d hook in the "VoltOS (xnulinux)" image: add the
+# ZFSBootMenu boot-sel.d hook in the "OpenSun OS (xnulinux)" image: add the
 # words in the chosen boot environment's /etc/voltos/xnulinux/boot.conf to its
 # kernel command line, by way of ZFSBootMenu's own command-line override
 # ($BASE/cmdline).  A boot environment without that file boots as usual.

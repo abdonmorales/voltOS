@@ -132,8 +132,8 @@ jobs:
 
       # Installed systems are not reinstalled between releases: install the
       # previous release's ISO, update it with pacman -Syu (VoltOS's packages
-      # from this build, Arch's from its mirrors) and boot it again.  A release
-      # that had MATE (before 1.0) is then moved to OpenSun.
+      # from this build, Arch's from its mirrors) and boot it again.  From a
+      # release of VoltOS (before 1.0), that also converts it to OpenSun OS.
       - name: Upgrade an installation of the previous release
         if: ${{ !cancelled() && steps.iso.outcome == 'success' && env.REPO_SIGNED == '1' }}
         env:
@@ -150,7 +150,7 @@ jobs:
           echo "Upgrading an installation of $prev"
           mkdir -p prev
           gh release download "$prev" --dir prev --pattern 'voltos-*-x86_64.iso'
-          case $prev in v0.*) export SMOKE_CONVERT=1 ;; esac
+          case $prev in v0.*) export SMOKE_CONVERT=login ;; esac
           SMOKE_UPGRADE=1 SMOKE_REPO=out/repo SMOKE_SCREENSHOT=out/upgrade.png \
             tools/smoke-qemu.sh install "$(ls prev/voltos-*-x86_64.iso)"
           rm -rf prev
@@ -573,6 +573,7 @@ jobs:
           echo "Upgrading an installation of $prev"
           mkdir -p prev
           gh release download "$prev" --dir prev --pattern 'voltos-*-aarch64.iso'
+          case $prev in v0.*) export SMOKE_CONVERT=1 ;; esac
           sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 SMOKE_UPGRADE_WAIT=10800 \
             SMOKE_GPU=ramfb SMOKE_UPGRADE=1 SMOKE_REPO=out/repo-aarch64 \
             SMOKE_SCREENSHOT=out/aarch64-upgrade.png \

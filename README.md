@@ -320,11 +320,9 @@ screens are kept; what is Solaris-specific underneath was replaced:
   and suspend. Manuals are left out (they need gnome-doc-utils, which
   needs Python 2).
 - **MATE, deprecated.** MATE was the desktop before 1.0. It is not on the ISO
-  or in the installers any more, and VoltOS no longer supports it. Updating
-  does not change the desktop of an installation that has it;
-  `/usr/lib/voltos/mate-to-opensun` moves one to OpenSun (`download`, then
-  `switch` from a text console with nobody logged in to MATE). It installs
-  OpenSun first, then removes MATE, and leaves home directories alone.
+  or in the installers any more, and VoltOS no longer supports it.
+  Installations that have it move to OpenSun when they are converted (below);
+  home directories are left alone.
 - **Office suite.** Apache OpenOffice, the line of Sun's StarOffice and
   OpenOffice.org, in /opt/openoffice4. It draws with GTK 2, so it matches
   the desktop; its launcher asks for that look in other desktops too, where
@@ -410,6 +408,13 @@ Server = https://github.com/abdonmorales/voltOS/releases/download/repo-$arch
 
 Everything else comes from Arch Linux (Arch Linux ARM on AArch64) as usual,
 so `pacman -Syu` updates both.
+
+Installations from before 1.0 have `voltos-*` packages and a `[voltos]`
+repository (the same files, still published under that name). `doas pacman
+-Syu` replaces the packages (`packages/voltos-transition`), and
+`opensun-convert` does the rest once, in the background and at the next
+start, and removes itself. What it did: `journalctl -u opensun-convert
+-u opensun-convert-boot` and `/var/log/mate-to-opensun.log`.
 
 Every pacman transaction first snapshots the boot environment
 (`opensun-zfs-snapshots`; the newest ten are kept as
