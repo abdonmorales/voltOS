@@ -12,7 +12,7 @@ pkgrel=4
 pkgdesc="ZFSBootMenu release EFI executable (boot loader for ZFS boot environments)"
 arch=('x86_64')
 # Either ZFSBootMenu package satisfies VoltOS's boot loader dependency.
-provides=('opensun-zbm' 'opensun-zbm')
+provides=('opensun-zbm' 'voltos-zbm')
 url="https://github.com/zbm-dev/zfsbootmenu"
 license=('MIT')
 options=('!strip')

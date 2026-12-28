@@ -214,7 +214,8 @@ download|switch) ;;
 *) echo "usage: mate-to-opensun download|switch" >&2; exit 2 ;;
 esac
 
-if [ -z "$(old_packages)" ] && [ ! -e "$STATE/installing" ]; then
+# With $STATE there, an earlier switch has not cleaned up yet.
+if [ -z "$(old_packages)" ] && [ ! -e "$STATE" ]; then
 	say "no MATE here; nothing to do"
 	exit 0
 fi

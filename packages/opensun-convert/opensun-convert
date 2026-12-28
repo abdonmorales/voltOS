@@ -43,6 +43,7 @@ DESKTOP=$R/usr/lib/voltos/mate-to-opensun
 PENDING=$R/var/lib/voltos/pending-software
 # There while this program runs pacman, to know its lock from others'.
 RUNNING=$R/var/lib/opensun-convert.pacman
+UNLOCK=$R/etc/tmpfiles.d/opensun-convert.conf
 # The empty packages' version; older ones are VoltOS's real packages.
 SINCE=2027
 OLD='applefs branding chime desktop doas engineering gnome2 gui-install
@@ -268,9 +269,17 @@ rename_packages()
 	log "the packages are OpenSun OS's now"
 }
 
+# finish: remove this package.  If the power goes off in the middle, there is
+# no next start that could clear pacman's lock, so systemd-tmpfiles is told to
+# do it when the system boots ("!": only then), and to forget about it.
 finish()
 {
-	run_pacman -Rn --noconfirm opensun-convert || exit 1
+	mkdir -p "${UNLOCK%/*}"
+	printf 'r! %s\n' /var/lib/pacman/db.lck /var/lib/opensun-convert.pacman \
+	    "/etc/tmpfiles.d/${UNLOCK##*/}" >"$UNLOCK" || exit 1
+	sync "$UNLOCK"
+	run_pacman -Rn --noconfirm opensun-convert || { rm -f "$UNLOCK"; exit 1; }
+	rm -f "$UNLOCK"
 	log "this system is OpenSun OS now"
 	exit 0
 }

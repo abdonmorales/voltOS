@@ -8,7 +8,7 @@
 #
 # Upgrading to an empty package is deliberate, instead of replaces=():
 # pacman removes a replaced package before it installs anything, running its
-# pre_remove (opensun-xnulinux would take its boot entry away) and moving a
+# pre_remove (voltos-xnulinux would take its boot entry away) and moving a
 # changed /etc/doas.conf aside.  In an upgrade the files pass from the old
 # package to the new one and stay in place throughout.
 #
@@ -17,13 +17,13 @@
 # counterpart is installed: hence the versioned dependencies between these,
 # which mirror the ones between the packages themselves.
 #
-# Only installations made before the change have opensun-branding, so it also
+# Only installations made before the change have voltos-branding, so it also
 # brings opensun-convert, which finishes the conversion, removes these
 # packages and then itself.  packages/opensun-convert knows an old package
 # from one of these by the version: keep pkgver at or above its _since.
 
 pkgbase=voltos-transition
-pkgname=(opensun-applefs opensun-branding opensun-chime opensun-desktop opensun-doas
+pkgname=(voltos-applefs voltos-branding voltos-chime voltos-desktop voltos-doas
          voltos-engineering voltos-gnome2 voltos-gui-install voltos-installer
          voltos-keyring voltos-live voltos-science voltos-secureboot
          voltos-server voltos-zfs-snapshots)
