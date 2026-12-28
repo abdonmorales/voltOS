@@ -241,7 +241,7 @@ wait_greeter()
 	local i=0 out
 	while [ "$i" -lt "$1" ]; do
 		out=$(guest_sh 'for s in $(loginctl list-sessions --no-legend | awk "{print \$1}"); do loginctl show-session "$s" -p Class -p Name -p Type | tr "\n" " "; echo; done')
-		if printf '%s\n' "$out" | grep -q 'Class=greeter'; then
+		if grep -q 'Class=greeter' <<<"$out"; then
 			echo "smoke-qemu.sh: login screen is up ($out)"
 			return 0
 		fi
@@ -397,11 +397,11 @@ check_pool()
 		echo "health=$(zpool get -H -o value health "$p")"
 		echo "ratio=$(zfs get -H -o value compressratio "$(findmnt -no SOURCE /)") used=$(zfs get -H -o value used "$(findmnt -no SOURCE /)")"')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: pool: /'
-	if printf '%s\n' "$out" | grep -qx 'compatibility=zol-0.8' &&
-	    printf '%s\n' "$out" | grep -qx 'compression=lz4' &&
-	    printf '%s\n' "$out" | grep -q '^features=[1-9]' &&
-	    printf '%s\n' "$out" | grep -q '^extra=$' &&
-	    printf '%s\n' "$out" | grep -qx 'health=ONLINE'; then
+	if grep -qx 'compatibility=zol-0.8' <<<"$out" &&
+	    grep -qx 'compression=lz4' <<<"$out" &&
+	    grep -q '^features=[1-9]' <<<"$out" &&
+	    grep -q '^extra=$' <<<"$out" &&
+	    grep -qx 'health=ONLINE' <<<"$out"; then
 		return 0
 	fi
 	echo "smoke-qemu.sh: the pool does not have the portable format, or is not healthy" >&2
@@ -630,7 +630,7 @@ check_gnome2()
 	out=$(SMOKE_GUEST_WAIT=600 guest_sh '
 		pacman -S --noconfirm --needed xdotool xorg-xprop >/tmp/xdotool.log 2>&1
 		echo "rc=$?"')
-	printf '%s\n' "$out" | grep -q '^rc=0$' || {
+	grep -q '^rc=0$' <<<"$out" || {
 		echo "smoke-qemu.sh: installing xdotool and xprop failed" >&2
 		guest_sh 'tail -n 20 /tmp/xdotool.log' >&2
 		exit 1
@@ -752,7 +752,8 @@ esac
 # request to one of its mirrors).  22: the server says no, as for the
 # signatures that Arch does not publish.
 for wait in 15 30 60 120 0; do
-	curl -fsSL --retry 3 --connect-timeout 30 -C - -o "$2" "$u"
+	curl -fsSL --retry 3 --connect-timeout 30 --speed-limit 1 --speed-time 60 \
+	    -C - -o "$2" "$u"
 	rc=$?
 	case $rc in 0|22) exit "$rc" ;; esac
 	sleep "$wait"
@@ -777,22 +778,22 @@ XFER
 		echo "services $(systemctl is-enabled cups.socket bluetooth.service | tr "\n" " ")"
 		echo "upkeep $(systemctl is-enabled systemd-timesyncd.service zfs-scrub-monthly@zroot.timer | tr "\n" " ")"')
 	printf '%s\n' "$out"
-	printf '%s\n' "$out" | grep -q '^rc=0$' || {
+	grep -q '^rc=0$' <<<"$out" || {
 		echo "smoke-qemu.sh: pacman -Syu failed on the installed system" >&2
 		guest_sh 'tail -n 60 /tmp/upgrade.log' >&2
 		exit 1
 	}
-	if printf '%s\n' "$out" | grep -q '^no-zfs-module'; then
+	if grep -q '^no-zfs-module' <<<"$out"; then
 		echo "smoke-qemu.sh: a kernel has no ZFS module after the upgrade" >&2
 		guest_sh 'dkms status; grep -i -A5 dkms /tmp/upgrade.log | tail -n 40' >&2
 		exit 1
 	fi
 	# Printing and Bluetooth come with the update (opensun-desktop).
-	printf '%s\n' "$out" | grep -q '^services enabled enabled $' || {
+	grep -q '^services enabled enabled $' <<<"$out" || {
 		echo "smoke-qemu.sh: the update did not enable printing and Bluetooth" >&2
 		exit 1
 	}
-	printf '%s\n' "$out" | grep -q '^upkeep enabled enabled $' || {
+	grep -q '^upkeep enabled enabled $' <<<"$out" || {
 		echo "smoke-qemu.sh: the update did not enable time sync and the ZFS scrub" >&2
 		exit 1
 	}
@@ -824,7 +825,7 @@ XFER
 	# It reports this tree's OpenSun OS version, not the earlier release's.
 	want=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' \
 	    "$(dirname "$0")/../packages/opensun-branding/os-release")
-	printf '%s\n' "$out" | grep -qF "$want" || {
+	grep -qF "$want" <<<"$out" || {
 		echo "smoke-qemu.sh: the upgraded system does not report $want, got: ${out:-nothing}" >&2
 		exit 1
 	}
@@ -852,7 +853,7 @@ check_converting()
 		efibootmgr | grep -q "OpenSun OS (ZFSBootMenu)" && ! efibootmgr | grep -q "VoltOS (" && echo boot-entry-renamed')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: conversion: /'
 	for want in no-old-packages repository-renamed desktop-downloaded still-mate boot-entry-renamed; do
-		printf '%s\n' "$out" | grep -qx "$want" || {
+		grep -qx "$want" <<<"$out" || {
 			echo "smoke-qemu.sh: the conversion to OpenSun OS did not finish ($want)" >&2
 			guest_sh 'efibootmgr; journalctl -b -u opensun-convert.service --no-pager | tail -n 60' >&2
 			exit 1
@@ -1105,7 +1106,7 @@ install)
 		# Read-write HFS+ root (mounted without a journal).
 		fs=$(guest_sh 'findmnt -no FSTYPE,OPTIONS /')
 		printf '%s\n' "$fs" | sed 's/^/smoke-qemu.sh: root: /'
-		printf '%s\n' "$fs" | grep -q '^hfsplus rw' || {
+		grep -q '^hfsplus rw' <<<"$fs" || {
 			echo "smoke-qemu.sh: / is not a read-write HFS+ file system" >&2
 			exit 1
 		}
@@ -1177,7 +1178,7 @@ install)
 		# inside the installed system, then boot with Secure Boot on.
 		out=$(guest_sh 'voltos-secureboot enable 2>&1; echo "rc=$?"')
 		printf '%s\n' "$out"
-		printf '%s\n' "$out" | grep -q '^rc=0$' || {
+		grep -q '^rc=0$' <<<"$out" || {
 			echo "smoke-qemu.sh: voltos-secureboot enable failed" >&2
 			exit 1
 		}
@@ -1208,7 +1209,7 @@ install)
 		wait_for "$tmp/fsck.log" "$LIVE_RE" "$timeout"
 		out=$(guest_sh 'p=$(lsblk -nlo PATH,FSTYPE /dev/vda | awk "\$2==\"hfsplus\"{print \$1}"); fsck.hfsplus -fn "$p" 2>&1; echo "rc=$?"')
 		printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: fsck: /'
-		printf '%s\n' "$out" | grep -q '^rc=0$' || {
+		grep -q '^rc=0$' <<<"$out" || {
 			echo "smoke-qemu.sh: fsck.hfsplus found problems on the journaled volume" >&2
 			exit 1
 		}

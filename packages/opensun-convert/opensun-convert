@@ -36,6 +36,7 @@ set -uo pipefail
 R=${OPENSUN_ROOT:-}
 CONF=$R/etc/pacman.conf
 SYNC=$R/var/lib/pacman/sync
+LOCAL=$R/var/lib/pacman/local
 LOCK=$R/var/lib/pacman/db.lck
 CACHE=$R/var/cache/pacman/pkg
 EFIVARS=$R/sys/firmware/efi/efivars
@@ -97,7 +98,9 @@ installed()
 	pacman -Q "${names[@]}" 2>/dev/null
 }
 
-# The update is complete when only the empty packages are left.
+# The update is complete when only the empty packages are left.  (A new package
+# that is missing next to an empty one is for restore_packages: pacman has
+# nothing left to update there.)
 complete()
 {
 	local name ver rc=0
@@ -106,12 +109,50 @@ complete()
 			log "$name $ver has not been updated yet"
 			rc=1
 		fi
-		pacman -Qq "opensun-${name#voltos-}" >/dev/null 2>&1 || {
-			log "opensun-${name#voltos-} is not installed yet"
-			rc=1
-		}
 	done < <(installed)
 	return "$rc"
+}
+
+# recorded DIR: pacman's record of a package is whole.  Its list of files ends
+# with an empty line; it may be empty when the package (its mtree) has none.
+recorded()
+{
+	[ -s "$1/desc" ] && [ -f "$1/files" ] && [ -z "$(tail -n 1 "$1/files")" ] || return 1
+	[ -s "$1/files" ] || ! grep -q '^\./[^.]' < <(zcat "$1/mtree" 2>/dev/null)
+}
+
+# restore_packages: pacman unpacks a package first and records it last.  When the
+# power goes off in between, it takes the package for installed but knows none
+# of its files, and repeating the update deletes those that voltos-x had too.
+# Such a record cannot be reinstalled, only removed; do that once the package
+# is downloaded.  One that is missing then (this was interrupted) is put back.
+restore_packages()
+{
+	local dir pkg name ver tmp rc bad=()
+	for dir in "$LOCAL"/opensun-*; do
+		[ -d "$dir" ] || continue
+		! recorded "$dir" || continue
+		pkg=${dir##*/}
+		bad+=("${pkg%-*-*}")
+	done
+	while read -r name ver; do
+		pkg=opensun-${name#voltos-}
+		compgen -G "$LOCAL/$pkg-[0-9]*" >/dev/null || bad+=("$pkg")
+	done < <(installed)
+	[ "${#bad[@]}" -gt 0 ] || return 0
+	log "restoring ${bad[*]}"
+	# Such a record stops any transaction that has to do with it, even one
+	# that only downloads, so that one is not shown what is installed.
+	tmp=$(mktemp -d) && mkdir "$tmp/local" && ln -s "$SYNC" "$tmp/sync" || return 1
+	pacman -Swdd --noconfirm --dbpath "$tmp" "${bad[@]}"
+	rc=$?
+	rm -rf "$tmp"
+	[ "$rc" = 0 ] || return 1
+	for pkg in "${bad[@]}"; do
+		rm -rf "$LOCAL/$pkg"-[0-9]*
+	done
+	# Its files are there, but nobody's.
+	run_pacman -S --noconfirm --asdeps --overwrite '*' "${bad[@]}"
 }
 
 # restore_files: when an update stops after it installed opensun-x but before
@@ -154,7 +195,7 @@ rename_repo()
 		}
 		cp -p "$CONF" "$new" || return 1
 		sed -e 's/^\[voltos\][[:space:]]*$/[opensun]/' \
-		    -e 's/^# VoltOS packages, signed by the VoltOS key (voltos-keyring)\.$/# OpenSun OS packages, signed by the project'"'"'s key (opensun-keyring)./' \
+		    -E -e 's/^# (VoltOS packages, signed by the VoltOS|OpenSun OS packages, signed by the OpenSun OS) key \(voltos-keyring\)\.$/# OpenSun OS packages, signed by the project'"'"'s key (opensun-keyring)./' \
 		    "$CONF" >"$new" || return 1
 		grep -qx opensun < <(pacman-conf --config "$new" --repo-list 2>/dev/null) || {
 			log "could not rename [voltos] in pacman.conf; left as it is"
@@ -262,7 +303,7 @@ rename_packages()
 	local old=()
 	[ -n "$(installed)" ] || return 0
 	complete || { log "finish the update first: doas pacman -Syu"; exit 0; }
-	restore_files || { log "could not restore all files; trying again later"; exit 1; }
+	restore_packages && restore_files || { log "could not restore all files; trying again later"; exit 1; }
 	rename_repo || exit 1
 	rename_boot_entries
 	rename_pending
