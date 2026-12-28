@@ -1,5 +1,5 @@
 [Unit]
-Description=Report when the VoltOS live desktop is up
+Description=Report when the OpenSun OS live desktop is up
 After=graphical.target
 
 [Service]

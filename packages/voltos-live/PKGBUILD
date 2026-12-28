@@ -5,8 +5,8 @@
 
 pkgname=voltos-live
 pkgver=0.2.0
-pkgrel=6
-pkgdesc="VoltOS live session: live user, installer shortcut, unattended install"
+pkgrel=7
+pkgdesc="OpenSun OS live session: live user, installer shortcut, unattended install"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')

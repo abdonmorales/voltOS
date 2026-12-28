@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install everything needed to build and smoke-test VoltOS on Arch Linux
+# Install everything needed to build and smoke-test OpenSun OS on Arch Linux
 # (used by CI inside an archlinux container).
 set -euo pipefail
 pacman -Syu --noconfirm --needed \

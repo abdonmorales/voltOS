@@ -1,15 +1,15 @@
 #!/bin/bash
 #
-# Run a VoltOS ISO, or a system installed from it, in a QEMU window on a Mac
+# Run an OpenSun OS ISO, or a system installed from it, in a QEMU window on a Mac
 # (Homebrew's QEMU: brew install qemu), with sound, so the desktop, the
 # startup chime and the installer can be tried by hand.  Carried over from
 # SunOS's test setup.
 #
-#   tools/mac-qemu.sh <voltos-*.iso> [disk.qcow2]   boot the ISO (live desktop;
+#   tools/mac-qemu.sh <opensun-os-*.iso> [disk.qcow2]   boot the ISO (live desktop;
 #                                                   install to the disk from there)
 #   tools/mac-qemu.sh <disk.qcow2>                  boot the installed system
 #
-# The architecture follows the ISO's name (voltos-*-aarch64.iso: AArch64) or
+# The architecture follows the ISO's name (opensun-os-*-aarch64.iso: AArch64) or
 # MAC_QEMU_ARCH for a disk.  On Apple silicon AArch64 runs at native speed
 # (HVF); x86_64 is emulated (TCG) and slow.  A missing disk.qcow2 is created
 # (MAC_QEMU_DISK_SIZE, default 40G; it only takes the space it uses).  Each

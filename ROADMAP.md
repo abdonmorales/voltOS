@@ -1,7 +1,7 @@
-# VoltOS roadmap
+# OpenSun OS roadmap
 
-VoltOS is a rolling system: installed machines follow `doas pacman -Syu`, and
-each release is a snapshot of the ISOs and of VoltOS's own packages. Releases
+OpenSun OS is a rolling system: installed machines follow `doas pacman -Syu`, and
+each release is a snapshot of the ISOs and of OpenSun OS's own packages. Releases
 below 1.0 are pre-releases.
 
 ## Schedule
@@ -22,7 +22,7 @@ below 1.0 are pre-releases.
 
 ## The 1.0 bar
 
-VoltOS aims to be 1.0 on December 31, 2026. All five items below gate the
+OpenSun OS aims to be 1.0 on December 31, 2026. All five items below gate the
 release, but item 1 (real hardware) is limited by the machines available:
 results not in by about December 28 are published as known issues, and the
 release still ships on the date.
@@ -37,7 +37,7 @@ The bar:
    documented in the README and in `VOLTOS-SECUREBOOT-README.txt` on the
    medium (issue #5; for 1.0 this is accepted as documentation only, as
    MokManager cannot show text). Removing the step would need a shim carrying
-   the VoltOS key signed by Microsoft; no submission is scheduled (see
+   the OpenSun OS key signed by Microsoft; no submission is scheduled (see
    `docs/secure-boot-shim.md`, an optional future path). Installed-system keys
    keep working.
 3. **Upgrades are safe.** `pacman -Syu` from any release since 0.2.0 does not

@@ -4,7 +4,7 @@ set -e
 id liveuser >/dev/null 2>&1 && exit 0
 # LightDM's PAM stack only allows autologin for members of "autologin".
 getent group autologin >/dev/null || groupadd -r autologin
-useradd -m -G wheel,autologin -c "VoltOS Live" -s /bin/bash liveuser
+useradd -m -G wheel,autologin -c "OpenSun OS Live" -s /bin/bash liveuser
 passwd -d liveuser
 # Administrator commands without a password in the live session (doas uses
 # the last matching rule; voltos-install writes a fresh doas.conf).

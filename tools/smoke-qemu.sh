@@ -1,10 +1,10 @@
 #!/bin/bash
 #
-# Boot the VoltOS ISO in QEMU and check that it reaches the graphical
+# Boot the OpenSun OS ISO in QEMU and check that it reaches the graphical
 # MATE live session.  Optionally run the unattended installer and boot
 # the installed system through ZFSBootMenu.
 #
-# The architecture follows the ISO's name (voltos-*-aarch64.iso: AArch64,
+# The architecture follows the ISO's name (opensun-os-*-aarch64.iso: AArch64,
 # QEMU's "virt" machine with AAVMF; otherwise x86_64) or SMOKE_ARCH.  On
 # AArch64 only the UEFI modes (live-uefi, live-secureboot, install-gui,
 # install) exist.
@@ -12,7 +12,7 @@
 #   tools/smoke-qemu.sh live-bios  <iso>   SeaBIOS, live desktop
 #   tools/smoke-qemu.sh live-uefi  <iso>   OVMF, live desktop
 #   tools/smoke-qemu.sh live-secureboot <iso>  signed ISO, Secure Boot on
-#                                          (SMOKE_SB_CERT=VoltOS certificate)
+#                                          (SMOKE_SB_CERT=OpenSun OS certificate)
 #   tools/smoke-qemu.sh install-gui <iso>  OVMF, install with the graphical
 #                                          installer (test mode), then boot it
 #   tools/smoke-qemu.sh install    <iso>   OVMF, install to a ZFS disk,
@@ -38,7 +38,7 @@
 # with VOLTOS_FLAVOR=hfsplus: install to HFS+ and boot through systemd-boot,
 # then check that / is a read-write HFS+ file system),
 # SMOKE_UPGRADE=1 (install, with SMOKE_REPO and an earlier release's ISO:
-# then update the installed system with pacman -Syu, VoltOS's packages from
+# then update the installed system with pacman -Syu, OpenSun OS's packages from
 # SMOKE_REPO, and check that it boots again; SMOKE_UPGRADE_WAIT: seconds the
 # update may take, default 2400).
 #
@@ -357,7 +357,7 @@ check_doas()
 }
 
 # check_updates <repo dir>: the installed system has the [voltos] repository
-# and the VoltOS key, and pacman downloads and verifies the signed database
+# and the OpenSun OS key, and pacman downloads and verifies the signed database
 # and a package from <repo dir> (served to the guest over QEMU's user
 # network, as the published repository would be).
 check_updates()
@@ -485,7 +485,7 @@ check_gnome2_installed()
 # check_gnome2: log volt in to the GNOME 2.32 desktop the installer installed
 # (LightDM's default session: autologin names no session), check its
 # defaults, and restart and power off from its shutdown dialog:
-# gnome-session asks systemd-logind (VoltOS's patch; GNOME 2 used
+# gnome-session asks systemd-logind (OpenSun OS's patch; GNOME 2 used
 # ConsoleKit).  The machine must restart, then power off.
 check_gnome2()
 {
@@ -617,9 +617,9 @@ check_gnome2()
 }
 
 # check_upgrade <repo dir>: upgrade the installed system (installed from an
-# earlier release's ISO) with pacman -Syu, VoltOS's packages from <repo dir>
+# earlier release's ISO) with pacman -Syu, OpenSun OS's packages from <repo dir>
 # and Arch's from its mirrors, as a user would; then check that the ZFS
-# module was built for every kernel, that VoltOS's packages are the new
+# module was built for every kernel, that OpenSun OS's packages are the new
 # ones, and that the system boots to the login screen again.
 check_upgrade()
 {
@@ -688,7 +688,7 @@ check_upgrade()
 	screenshot upgraded
 	out=$(guest_sh '. /usr/lib/os-release; echo "$PRETTY_NAME"; uname -r')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: upgraded system: /'
-	# It reports this tree's VoltOS version, not the earlier release's.
+	# It reports this tree's OpenSun OS version, not the earlier release's.
 	want=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' \
 	    "$(dirname "$0")/../packages/voltos-branding/os-release")
 	printf '%s\n' "$out" | grep -qF "$want" || {
@@ -784,10 +784,10 @@ live-uefi)
 	;;
 live-secureboot)
 	# Secure Boot enforced, firmware trusting Microsoft's keys (for shim)
-	# and the VoltOS certificate (SMOKE_SB_CERT) - what a PC that enrolled
-	# the VoltOS key with MokManager amounts to.  Needs a signed ISO
+	# and the OpenSun OS certificate (SMOKE_SB_CERT) - what a PC that enrolled
+	# the OpenSun OS key with MokManager amounts to.  Needs a signed ISO
 	# (tools/sign-iso.sh) and virt-fw-vars.
-	cert=${SMOKE_SB_CERT:?SMOKE_SB_CERT must name the VoltOS certificate}
+	cert=${SMOKE_SB_CERT:?SMOKE_SB_CERT must name the OpenSun OS certificate}
 	[ -n "$ovmf_secboot" ] || { echo "secure boot OVMF not found" >&2; exit 1; }
 	virt-fw-vars -i "$ovmf_vars" -o "$tmp/sbvars.fd" --enroll-redhat \
 	    --add-db 3d8b2a7e-5b6c-4f2a-9c1e-6a1f0b9d7c45 "$cert" \
