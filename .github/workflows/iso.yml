@@ -628,7 +628,10 @@ jobs:
             pkg=$(ls "$repo"/voltos-branding-*.pkg.tar.zst | sort -V | tail -n 1)
             echo "$pkg"
             tar --zstd -xOf "$pkg" usr/share/voltos/os-release >"$repo/os-release"
-            OS_RELEASE="$repo/os-release" tools/check-release-version.sh "$GITHUB_REF_NAME"
+            OS_RELEASE="$repo/os-release" tools/check-release-version.sh "$GITHUB_REF_NAME" || {
+              echo "::error::$repo is behind the tag: tag only after main's run has published (then re-run this job), or bump voltos-branding's pkgrel."
+              exit 1
+            }
           done
 
   # Releases carry both ISOs.  0.x tags, and tags with a suffix such as
