@@ -59,6 +59,7 @@ what 1.0 means, the upgrade guide and the support policy.
 archiso/                 live/install medium (archiso profile)
 packages/
   nimbus-gtk-theme/      Nimbus GTK 3, Metacity and icon themes
+  gnome-disk-utility/    Disks 46.1 with a normal title bar, for the GNOME 2 look
   voltos-branding/       os-release identity, Tux logo, shared Nimbus defaults
   voltos-desktop/        MATE + GNOME Flashback defaults, LightDM greeter
   voltos-chime/          the startup chime, played when the desktop starts
