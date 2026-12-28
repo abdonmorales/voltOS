@@ -21,6 +21,11 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
   `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+- **The GNOME 2.32 desktop is now called OpenSun**, "based on GNOME 2.32",
+  in the login screen and both installers, with its own logo in place of the
+  GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
+  is not an official GNOME release. Package names, the `gnome2` session and
+  `DESKTOP=gnome2` are unchanged.
 - **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
