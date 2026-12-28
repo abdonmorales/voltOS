@@ -29,7 +29,7 @@ dkms
 zfs-dkms
 zfs-utils
 
-# --- OpenSun desktop (GNOME 2.32, built by VoltOS) ---
+# --- OpenSun desktop (GNOME 2.32, built by OpenSun OS) ---
 voltos-gnome2
 lightdm
 lightdm-gtk-greeter

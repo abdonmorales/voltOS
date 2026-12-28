@@ -26,7 +26,7 @@ PACKAGES=""
 echo "Installing: $PACKAGES"
 remaining=()
 for p in $PACKAGES; do
-	# --ask=4: yes to removing what GNOME 2 replaces (GNOME Flashback).
+	# --ask=4: yes to removing what a package conflicts with.
 	if pacman -Syu --noconfirm --ask=4 "$p"; then
 		echo "Installed $p"
 		if [ "$p" = voltos-gnome2 ]; then
