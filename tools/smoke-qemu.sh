@@ -20,7 +20,8 @@
 #                                          again with Secure Boot enforced)
 #
 # Environment: SMOKE_TIMEOUT (seconds per boot, default 900 - QEMU without
-# KVM is slow), SMOKE_SCREENSHOT (save a PNG of the desktop here), KVM=0/1,
+# KVM is slow), SMOKE_STALL (seconds without console output after which a
+# boot counts as hung, default 2700), SMOKE_SCREENSHOT (save a PNG of the desktop here), KVM=0/1,
 # SMOKE_REPO=<dir> (install: the signed repository the ISO was built from;
 # the installed system must have [voltos] enabled and fetch and verify
 # updates from it, standing in for the published repository),
@@ -159,18 +160,40 @@ wait_qemu_exit()
 # wait_for <log> <regex> <seconds>
 wait_for()
 {
-	local i=0
+	local i=0 size=-1 now quiet=0 stalled=
 	while [ "$i" -lt "$3" ]; do
 		if grep -aqE "$2" "$1" 2>/dev/null; then
 			echo "smoke-qemu.sh: $(date -u +%T) saw /$2/"
 			return 0
 		fi
 		kill -0 "${pids[-1]}" 2>/dev/null || break
+		# A guest that hangs writes nothing more: stop early enough to
+		# report where it hung, before CI's own limit ends the step
+		# without a word.
+		now=$(stat -c %s "$1" 2>/dev/null || echo 0)
+		if [ "$now" = "$size" ]; then quiet=$((quiet + 1)); else size=$now quiet=0; fi
+		if [ "$quiet" -ge "${SMOKE_STALL:-2700}" ]; then
+			stalled=1
+			break
+		fi
 		sleep 1
 		i=$((i + 1))
 	done
 	if kill -0 "${pids[-1]}" 2>/dev/null; then
-		echo "smoke-qemu.sh: timed out waiting for /$2/" >&2
+		if [ -n "$stalled" ]; then
+			echo "smoke-qemu.sh: no console output for $quiet s while waiting for /$2/: the guest seems hung" >&2
+		else
+			echo "smoke-qemu.sh: timed out waiting for /$2/" >&2
+		fi
+		# Where the processors are, twice: the same place both times
+		# is a halted or stuck guest.
+		for i in 1 2; do
+			printf 'info status\ninfo cpus\ninfo registers -a\n' |
+			    timeout 10 socat - "UNIX-CONNECT:$tmp/mon" 2>/dev/null |
+			    grep -aE 'VM status|CPU ?#|PC=|RIP=|PSTATE' >&2 || true
+			sleep 3
+		done
+		screenshot hung || true
 	else
 		echo "smoke-qemu.sh: QEMU exited before /$2/ appeared:" >&2
 		cat "$tmp/qemu.out" >&2 || true
