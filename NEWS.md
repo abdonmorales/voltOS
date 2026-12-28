@@ -20,6 +20,11 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
 - **The live medium needs Secure Boot off.** The ISOs are no longer signed,
   so there is no blue MokManager key-enrolment menu. Secure Boot on an
   installed system still works: `doas voltos-secureboot enable`.
+- **New installs use a more portable disk format.** The ZFS pool is limited to
+  the `zol-0.8` feature set and lz4 compression, which illumos's ZFS also
+  lists. System files take more space than with zstd, and files are copied
+  in full instead of sharing blocks (no reflinks). Existing installs keep
+  their format.
 - **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
   driver; the release ISOs still install to ZFS.
 - **Current terminal programs display properly in GNOME Terminal**

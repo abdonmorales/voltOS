@@ -39,7 +39,9 @@
 # SMOKE_UPGRADE=1 (install, with SMOKE_REPO and an earlier release's ISO:
 # then update the installed system with pacman -Syu, VoltOS's packages from
 # SMOKE_REPO, and check that it boots again; SMOKE_UPGRADE_WAIT: seconds the
-# update may take, default 2400).
+# update may take, default 2400),
+# SMOKE_ROLLBACK=1 (install, with SMOKE_REPO: then update the installed system,
+# boot it, and roll it back to the snapshot taken before the update).
 #
 set -euo pipefail
 
@@ -375,6 +377,74 @@ check_doas()
 		echo "smoke-qemu.sh: the installed system's doas setup is wrong" >&2
 		exit 1
 	}
+}
+
+# check_pool: the pool has the portable format voltos-install gives it (its
+# features are all in the zol-0.8 set, and lz4), and is healthy.
+check_pool()
+{
+	local out
+	out=$(guest_sh '
+		p=$(findmnt -no SOURCE / | cut -d/ -f1)
+		echo "compatibility=$(zpool get -H -o value compatibility "$p")"
+		echo "compression=$(zfs get -H -o value compression "$(findmnt -no SOURCE /)")"
+		zpool get -H -o property,value all "$p" |
+		    sed -n "s/^feature@\([^[:space:]]*\)[[:space:]]*\(enabled\|active\)$/\1/p" | sort >/tmp/pool-features
+		sed "/^#/d" /usr/share/zfs/compatibility.d/zol-0.8 | sort >/tmp/set-features
+		echo "features=$(wc -l </tmp/pool-features)"
+		echo "extra=$(comm -23 /tmp/pool-features /tmp/set-features | tr "\n" " ")"
+		echo "health=$(zpool get -H -o value health "$p")"
+		echo "ratio=$(zfs get -H -o value compressratio "$(findmnt -no SOURCE /)") used=$(zfs get -H -o value used "$(findmnt -no SOURCE /)")"')
+	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: pool: /'
+	if printf '%s\n' "$out" | grep -qx 'compatibility=zol-0.8' &&
+	    printf '%s\n' "$out" | grep -qx 'compression=lz4' &&
+	    printf '%s\n' "$out" | grep -q '^features=[1-9]' &&
+	    printf '%s\n' "$out" | grep -q '^extra=$' &&
+	    printf '%s\n' "$out" | grep -qx 'health=ONLINE'; then
+		return 0
+	fi
+	echo "smoke-qemu.sh: the pool does not have the portable format, or is not healthy" >&2
+	exit 1
+}
+
+# check_rollback <repo dir>: snapshot the installed system as pacman's hook
+# does, update and boot it, then go back: a clone of the snapshot, promoted
+# and made the default as ZFSBootMenu does it, is booted by ZFSBootMenu.
+check_rollback()
+{
+	local out
+	out=$(guest_sh '
+		echo before >/etc/smoke-rollback
+		/usr/lib/voltos/voltos-snapshot
+		echo after >/etc/smoke-rollback')
+	snap=$(printf '%s\n' "$out" | sed -n 's/^voltos: snapshot //p')
+	[ -n "$snap" ] || { echo "smoke-qemu.sh: no snapshot was made: $out" >&2; exit 1; }
+	check_upgrade "$1"
+	out=$(guest_sh "
+		set -e
+		cat /etc/smoke-rollback
+		ds=\$(findmnt -no SOURCE /)
+		new=\${ds%/*}/rolledback
+		zfs clone -o canmount=noauto -o mountpoint=/ '$snap' \"\$new\"
+		zfs promote \"\$new\"
+		zpool set bootfs=\"\$new\" \"\${ds%%/*}\"
+		echo ROLLBACK_SET" 2>&1)
+	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: rollback: /'
+	[ "$out" = "after
+ROLLBACK_SET" ] || { echo "smoke-qemu.sh: could not set up the rollback" >&2; exit 1; }
+	guest_sh 'systemctl poweroff' >/dev/null
+	wait_qemu_exit 900
+	# shellcheck disable=SC2086
+	qemu_boot "$tmp/rollback.log" $uefi \
+	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2"
+	wait_for "$tmp/rollback.log" "$INSTALLED_RE" "$timeout"
+	wait_greeter "$timeout"
+	out=$(guest_sh 'findmnt -no SOURCE /; cat /etc/smoke-rollback')
+	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: rolled back: /'
+	case $out in
+	*/ROOT/rolledback*before) echo "smoke-qemu.sh: the rolled-back system boots" ;;
+	*) echo "smoke-qemu.sh: the system was not rolled back" >&2; exit 1 ;;
+	esac
 }
 
 # check_updates <repo dir>: the installed system has the [voltos] repository
@@ -968,6 +1038,7 @@ install)
 	fi
 	[ -z "${SMOKE_REPO:-}" ] || [ -z "${SMOKE_EXTRAS:-}" ] || check_extras "$SMOKE_EXTRAS"
 	[ -z "${SMOKE_REPO:-}" ] || check_updates "$SMOKE_REPO"
+	[ "${SMOKE_UPGRADE:-0}" = 1 ] || [ "${SMOKE_FILESYSTEM:-}" = hfsplus ] || check_pool
 
 	if [ "${SMOKE_SECBOOT:-0}" = 1 ]; then
 		# Enrol the machine owner's keys and sign the boot chain from
@@ -1017,6 +1088,10 @@ install)
 	# update the installed system to SMOKE_REPO's packages and boot it.
 	if [ "${SMOKE_UPGRADE:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
 		check_upgrade "$SMOKE_REPO"
+	fi
+	if [ "${SMOKE_ROLLBACK:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
+		check_rollback "$SMOKE_REPO"
+		check_pool
 	fi
 
 	# SMOKE_GNOME2=1 (needs SMOKE_REPO): the GNOME 2.32 desktop on the

@@ -104,6 +104,12 @@ jobs:
           SMOKE_SECBOOT=1 SMOKE_SCREENSHOT=out/secureboot.png \
             tools/smoke-qemu.sh install "$iso"
 
+      - name: Update an installed system, then roll it back
+        if: ${{ !cancelled() && steps.iso.outcome == 'success' && env.REPO_SIGNED == '1' }}
+        run: |
+          SMOKE_TIMEOUT=1800 SMOKE_ROLLBACK=1 SMOKE_REPO=out/repo \
+            tools/smoke-qemu.sh install "$(ls out/voltos-*-x86_64.iso)"
+
       # Installed systems are not reinstalled between releases: install the
       # previous release's ISO, update it with pacman -Syu (VoltOS's packages
       # from this build, Arch's from its mirrors) and boot it again.

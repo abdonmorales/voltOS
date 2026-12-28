@@ -277,8 +277,9 @@ screens are kept; what is Solaris-specific underneath was replaced:
 - **Pool layout.** `voltos-install` creates:
 
   ```
-  zroot                    pool (feature set pinned to openzfs-2.2-linux
-                           so ZFSBootMenu can always import it)
+  zroot                    pool (feature set pinned to zol-0.8, lz4
+                           compression: ZFSBootMenu can always import it,
+                           and illumos's ZFS knows the same features)
   zroot/ROOT/voltos        boot environment, mounted at /, contains /boot
   zroot/home               /home, shared by all boot environments
   ```
