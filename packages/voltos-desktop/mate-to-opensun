@@ -88,18 +88,21 @@ save()
 	    sync "$STATE" || die "cannot write $STATE"
 }
 
-# change ARGUMENT...: pacman, marked as this script's own while it runs.  The
-# mark stays if pacman leaves something to clean up: its lock when it is
-# killed, or an unfinished entry when the disk is full, which pacman does not
-# always report.
+# change ARGUMENT...: pacman, marked as this script's own while it runs: if it
+# is killed, its lock and the mark both stay.  With the disk full it can leave
+# unfinished entries, and does not always report that.
+incomplete=
 change()
 {
 	local status
 	save running </dev/null
 	run pacman "$@"
 	status=$?
-	if [ -e "$LOCK" ] || [ -n "$(new_unfinished)" ]; then
-		return 1
+	[ ! -e "$LOCK" ] || return 1
+	if [ -n "$(new_unfinished)" ]; then
+		drop_unfinished
+		incomplete=1
+		status=1
 	fi
 	rm -f "$STATE/running"
 	return "$status"
@@ -129,6 +132,15 @@ new_unfinished()
 	[ ! -e "$STATE/begun" ] || unfinished | grep -vxF -f "$STATE/unfinished"
 }
 
+drop_unfinished()
+{
+	local d
+	new_unfinished | while IFS= read -r d; do
+		say "dropping pacman's unfinished entry $d"
+		rm -rf -- "/var/lib/pacman/local/${d:?}"
+	done
+}
+
 # Before the first change: what is there already, to tell it from what this
 # script leaves behind.  Entries that are unfinished now, after
 # clear_interrupted, are not this script's, in a later run either.
@@ -146,7 +158,6 @@ begin()
 # those for installed).  Another pacman's remains are not touched.
 clear_interrupted()
 {
-	local d
 	[ -e "$LOCK" ] || [ -e "$STATE/running" ] || return 0
 	if pgrep -x 'pacman|packagekitd' >/dev/null; then
 		say "pacman is running; not now"
@@ -156,10 +167,7 @@ clear_interrupted()
 		say "pacman was interrupted earlier ($LOCK); repair that first" >&2
 		exit 75
 	fi
-	new_unfinished | while IFS= read -r d; do
-		say "dropping pacman's unfinished entry $d"
-		rm -rf -- "/var/lib/pacman/local/${d:?}"
-	done
+	drop_unfinished
 	rm -f "$LOCK"
 	sync
 	rm -f "$STATE/running"
@@ -285,7 +293,7 @@ install_opensun()
 	# --ask=4: yes to removing what it conflicts with (GNOME Flashback).
 	if ! change --config "$conf" -S --noconfirm --ask=4 "${options[@]}" "${list[@]}"; then
 		# If nothing was changed, the next run starts afresh.
-		[ -e "$STATE/running" ] || [ "${#options[@]}" -gt 0 ] ||
+		[ -e "$STATE/running" ] || [ -n "$incomplete" ] || [ "${#options[@]}" -gt 0 ] ||
 		    [ "$(pacman -Q)" != "$before" ] || ! has_mate || finish
 		die "could not install OpenSun; MATE stays.  See $LOG"
 	fi
@@ -331,7 +339,8 @@ do_switch()
 		    say "some packages nothing needs any more are left; see $LOG" >&2
 	fi
 	opensun_works || die "OpenSun is incomplete after removing MATE.  See $LOG"
-	[ ! -e "$STATE/running" ] || die "pacman did not finish.  See $LOG"
+	[ ! -e "$STATE/running" ] && [ -z "$incomplete" ] ||
+	    die "pacman did not finish.  See $LOG"
 	finish
 	say "this installation now uses OpenSun"
 }
