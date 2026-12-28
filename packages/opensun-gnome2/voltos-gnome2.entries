@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- VoltOS defaults for the GNOME 2.32 session, as for MATE: Nimbus and the
      OpenSolaris-style blue gradient.  Loaded into GConf's system defaults
-     by voltos-gnome2's install script; users' own settings win. -->
+     by opensun-gnome2's install script; users' own settings win. -->
 <gconfentryfile>
   <entrylist base="/">
     <entry><key>desktop/gnome/interface/gtk_theme</key>

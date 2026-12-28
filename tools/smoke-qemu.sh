@@ -338,27 +338,26 @@ check_extras()
 	}
 }
 
-# check_doas: administrators use doas, not sudo: opensun-doas installed,
+# check_doas PREFIX: administrators use doas, not sudo: PREFIX-doas installed,
 # sudo gone, doas.conf valid, granting wheel but not the live user.
 check_doas()
 {
 	local out
-	out=$(guest_sh '
-		pacman -Q opensun-doas >/dev/null && echo has-opensun-doas
-		# By name: pacman -Q sudo would find opensun-doas, which provides sudo.
+	out=$(guest_sh "pacman -Qq | grep -qx $1-doas && echo has-$1-doas"'
+		# By name: pacman -Q sudo would find the doas package, which provides it.
 		pacman -Qq | grep -qx sudo || echo no-sudo
 		doas -C /etc/doas.conf && echo conf-valid
 		grep -qx "permit persist setenv { EDITOR VISUAL } :wheel" /etc/doas.conf && echo wheel-rule
 		grep -q liveuser /etc/doas.conf || echo no-live-rule
 		id -nG volt | grep -qw wheel && echo volt-in-wheel')
 	printf 'smoke-qemu.sh: doas: %s\n' "$(echo $out)"
-	[ "$(echo $out)" = "has-opensun-doas no-sudo conf-valid wheel-rule no-live-rule volt-in-wheel" ] || {
+	[ "$(echo $out)" = "has-$1-doas no-sudo conf-valid wheel-rule no-live-rule volt-in-wheel" ] || {
 		echo "smoke-qemu.sh: the installed system's doas setup is wrong" >&2
 		exit 1
 	}
 }
 
-# check_updates <repo dir>: the installed system has the [opensun] repository
+# check_updates <repo dir> PREFIX: the installed system has the [PREFIX] repository
 # and the VoltOS key, and pacman downloads and verifies the signed database
 # and a package from <repo dir> (served to the guest over QEMU's user
 # network, as the published repository would be).
@@ -369,14 +368,14 @@ check_updates()
 	    >"$tmp/http.log" 2>&1 &
 	http=$!
 	sleep 2
-	out=$(guest_sh '
+	out=$(guest_sh "p=$2"'
 		set -e
-		grep -A3 "^\[opensun\]" /etc/pacman.conf
+		grep -A3 "^\[$p\]" /etc/pacman.conf
 		pacman-key --list-keys "VoltOS Package Signing Key" >/dev/null
-		printf "[options]\nArchitecture = auto\n[opensun]\nSigLevel = Required DatabaseRequired\nServer = http://10.0.2.2:8089\n" >/tmp/repo-test.conf
+		printf "[options]\nArchitecture = auto\n[$p]\nSigLevel = Required DatabaseRequired\nServer = http://10.0.2.2:8089\n" >/tmp/repo-test.conf
 		mkdir -p /tmp/repo-test/cache
 		pacman --config /tmp/repo-test.conf --dbpath /tmp/repo-test -Sy >/dev/null
-		f=$(pacman --config /tmp/repo-test.conf --dbpath /tmp/repo-test --cachedir /tmp/repo-test/cache -Sddp opensun-branding)
+		f=$(pacman --config /tmp/repo-test.conf --dbpath /tmp/repo-test --cachedir /tmp/repo-test/cache -Sddp "$p-branding")
 		curl -fsS -o /tmp/repo-test/p "$f"
 		curl -fsS -o /tmp/repo-test/p.sig "$f.sig"
 		pacman-key --verify /tmp/repo-test/p.sig /tmp/repo-test/p 2>&1 | tail -n 1
@@ -384,9 +383,9 @@ check_updates()
 	kill "$http" 2>/dev/null || true
 	printf '%s\n' "$out"
 	case $out in
-	*'[opensun]'*UPDATES_OK*) echo "smoke-qemu.sh: [opensun] updates verify on the installed system" ;;
+	*"[$2]"*UPDATES_OK*) echo "smoke-qemu.sh: [$2] updates verify on the installed system" ;;
 	*)
-		echo "smoke-qemu.sh: the installed system cannot verify [opensun] updates" >&2
+		echo "smoke-qemu.sh: the installed system cannot verify [$2] updates" >&2
 		cat "$tmp/http.log" >&2
 		exit 1
 		;;
@@ -703,13 +702,14 @@ XFER
 check_converting()
 {
 	local out want
-	out=$(SMOKE_GUEST_WAIT=1800 guest_sh '
+	out=$(SMOKE_GUEST_WAIT=$((${SMOKE_UPGRADE_WAIT:-2400} + 60)) guest_sh "max=${SMOKE_UPGRADE_WAIT:-2400}"'
 		i=0
-		while [ "$i" -lt 1500 ] && { pacman -Q voltos-branding ||
+		while [ "$i" -lt "$max" ] && { pacman -Q voltos-branding ||
 		    systemctl is-active opensun-convert.service | grep "^activ"; } >/dev/null 2>&1; do
 			sleep 5; i=$((i + 5))
 		done
 		journalctl -b -u opensun-convert.service --no-pager -o cat | grep "opensun"
+		journalctl -b -u opensun-convert.service --no-pager -o cat | grep -q "OpenSun is downloaded" && echo desktop-downloaded
 		pacman -Qq | grep "^voltos-" || echo no-old-packages
 		grep -qx "\[opensun\]" /etc/pacman.conf && ! grep -q "^\[voltos\]" /etc/pacman.conf && echo repository-renamed
 		grep -qrx "user-session=mate" /etc/lightdm/lightdm.conf.d && echo still-mate
@@ -717,7 +717,7 @@ check_converting()
 		chown volt: /home/volt/.dmrc
 		efibootmgr | grep -q "OpenSun OS (ZFSBootMenu)" && ! efibootmgr | grep -q "VoltOS (" && echo boot-entry-renamed')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: conversion: /'
-	for want in no-old-packages repository-renamed still-mate boot-entry-renamed; do
+	for want in no-old-packages repository-renamed desktop-downloaded still-mate boot-entry-renamed; do
 		printf '%s\n' "$out" | grep -qx "$want" || {
 			echo "smoke-qemu.sh: the conversion to OpenSun OS did not finish ($want)" >&2
 			guest_sh 'efibootmgr; journalctl -b -u opensun-convert.service --no-pager | tail -n 60' >&2
@@ -745,6 +745,7 @@ check_converted()
 		guest_sh 'journalctl -b -u opensun-convert-boot.service --no-pager | tail -n 40; tail -n 60 /var/log/mate-to-opensun.log' >&2
 		exit 1
 	}
+	check_doas opensun
 	check_gnome2_installed
 	[ "$SMOKE_CONVERT" = login ] || return 0
 
@@ -1016,7 +1017,10 @@ install)
 	wait_greeter "$timeout"
 	sleep 10
 	screenshot
-	check_doas
+	# An installation of a release before 1.0 has the old names.
+	names=opensun
+	[ -z "${SMOKE_CONVERT:-}" ] || names=voltos
+	check_doas "$names"
 	if [ "${SMOKE_FILESYSTEM:-}" = hfsplus ]; then
 		# Read-write HFS+ root (mounted without a journal).
 		fs=$(guest_sh 'findmnt -no FSTYPE,OPTIONS /')
@@ -1085,7 +1089,7 @@ install)
 		}
 	fi
 	[ -z "${SMOKE_REPO:-}" ] || [ -z "${SMOKE_EXTRAS:-}" ] || check_extras "$SMOKE_EXTRAS"
-	[ -z "${SMOKE_REPO:-}" ] || check_updates "$SMOKE_REPO"
+	[ -z "${SMOKE_REPO:-}" ] || check_updates "$SMOKE_REPO" "$names"
 
 	if [ "${SMOKE_SECBOOT:-0}" = 1 ]; then
 		# Enrol the machine owner's keys and sign the boot chain from

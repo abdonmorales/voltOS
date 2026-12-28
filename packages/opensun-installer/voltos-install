@@ -757,7 +757,7 @@ install_bootloader_zfs()
 		    die "ZFSBootMenu could not be built"
 	fi
 	efibootmgr --create --disk "$DISK" --part 1 \
-	    --label "VoltOS (ZFSBootMenu)" \
+	    --label "OpenSun OS (ZFSBootMenu)" \
 	    --loader '\EFI\zbm\zfsbootmenu.EFI' >>"$LOG" 2>&1 ||
 	    log "efibootmgr failed; the removable-media path EFI/BOOT/$fallback will be used"
 }
@@ -786,7 +786,7 @@ install_bootloader_hfsplus()
 		[ -f "$kimg" ] || continue
 		pkgbase=${kimg##*/vmlinuz-}
 		{
-			echo "title   VoltOS (HFS+, experimental)"
+			echo "title   OpenSun OS (HFS+, experimental)"
 			echo "linux   /vmlinuz-$pkgbase"
 			for ucode in amd-ucode intel-ucode; do
 				[ ! -f "$TARGET/boot/$ucode.img" ] || echo "initrd  /$ucode.img"
@@ -804,7 +804,7 @@ install_bootloader_hfsplus()
 	local efi=systemd-bootx64.efi
 	[ "$(uname -m)" != aarch64 ] || efi=systemd-bootaa64.efi
 	efibootmgr --create --disk "$DISK" --part 1 \
-	    --label "VoltOS (HFS+)" \
+	    --label "OpenSun OS (HFS+)" \
 	    --loader "\\EFI\\systemd\\$efi" >>"$LOG" 2>&1 ||
 	    log "efibootmgr failed; the removable-media path EFI/BOOT will be used"
 }

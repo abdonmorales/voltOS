@@ -218,7 +218,9 @@ rename_boot_entries()
 	# The experimental HFS+ installation's systemd-boot menu.
 	for f in "$R"/boot/loader/entries/voltos-*.conf; do
 		[ -f "$f" ] || continue
-		! grep -q '^title  *VoltOS' "$f" || sed -i 's/^\(title  *\)VoltOS/\1OpenSun OS/' "$f"
+		grep -q '^title  *VoltOS' "$f" || continue
+		sed -i 's/^\(title  *\)VoltOS/\1OpenSun OS/' "$f"
+		sync -f "$f"
 	done
 	return 0
 }

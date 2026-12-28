@@ -35,7 +35,7 @@ Licensing mirrors what VoltOS already does with `zfs-dkms`: ship sources, build 
 
 ## What VoltOS ships
 
-Two opt-in AArch64 packages in the `[voltos]` repository. Neither is on the ISO.
+Two opt-in AArch64 packages in the `[opensun]` repository. Neither is on the ISO.
 
 - **`xnulinux-dkms`**: `fki.ko` and `xnu.ko` as one DKMS tree pinned to an upstream commit.
 - **`opensun-xnulinux`**: host preparation.

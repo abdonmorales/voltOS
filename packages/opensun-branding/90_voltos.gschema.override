@@ -1,6 +1,6 @@
 # VoltOS desktop defaults: the Sun/OpenSolaris Nimbus look and feel.
 # These org.gnome.desktop keys are read by GNOME Flashback and by GTK
-# applications under any desktop; voltos-desktop adds the MATE settings.
+# applications under any desktop; opensun-desktop adds the MATE settings.
 
 [org.gnome.desktop.interface]
 gtk-theme='nimbus'
