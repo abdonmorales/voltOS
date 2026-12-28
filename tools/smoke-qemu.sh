@@ -548,6 +548,25 @@ check_gnome2()
 	screenshot gnome2-apps
 	guest_sh 'pkill -u volt -x gedit; pkill -u volt -x eog' >/dev/null
 	sleep 2
+	# Help > Contents: the applications open ghelp: addresses.  The help
+	# window must be what opens them, and the manuals must be there.
+	guest_sh "runuser -u volt -- env $g2env gio open 'ghelp:user-guide?keyboard-skills' >/tmp/smoke-gnome2-help.log 2>&1 &" >/dev/null
+	sleep 10
+	screenshot gnome2-help
+	out=$(guest_sh "
+		pgrep -u volt -x gnome-help2 >/dev/null && echo help-window
+		w=\$(runuser -u volt -- env $g2env xdotool search --onlyvisible --class gnome-help2 | tail -n 1)
+		runuser -u volt -- env $g2env xprop -id \"\$w\" WM_NAME | grep -q 'Desktop User Guide' && echo user-guide
+		for m in eog evince file-roller gcalctool gedit gnome-terminal gnome-system-monitor gnome-search-tool; do
+			[ -s /usr/share/gnome/help/\$m/C/\$m.xml ] || echo no-\$m
+		done")
+	[ "$(echo $out)" = "help-window user-guide" ] || {
+		echo "smoke-qemu.sh: Help > Contents does not open the manuals in GNOME 2.32 (got: $(echo $out)); its output:" >&2
+		guest_sh 'cat /tmp/smoke-gnome2-help.log' >&2
+		exit 1
+	}
+	guest_sh 'pkill -u volt -x gnome-help2' >/dev/null
+	sleep 2
 	# Disks (GTK 3), which should have Metacity's title bar here: a
 	# screenshot, and the frame Metacity gave it (left, right, top, bottom;
 	# a title bar makes the top the largest).  Never fails the test.

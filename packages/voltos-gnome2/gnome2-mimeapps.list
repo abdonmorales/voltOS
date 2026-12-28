@@ -9,6 +9,7 @@ inode/directory=nautilus-folder-handler.desktop
 x-directory/normal=nautilus-folder-handler.desktop
 application/x-gnome-saved-search=nautilus-folder-handler.desktop
 x-scheme-handler/trash=nautilus-folder-handler.desktop
+x-scheme-handler/ghelp=gnome-help2.desktop
 application/pdf=evince.desktop
 application/postscript=evince.desktop
 application/x-7z-compressed=file-roller.desktop

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Help
+Comment=Get help with the desktop and its applications
+Exec=gnome-help2
+Icon=help-browser
+Terminal=false
+StartupNotify=true
+OnlyShowIn=GNOME;
+Categories=GNOME;GTK;Core;Documentation;Utility;

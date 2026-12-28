@@ -44,7 +44,7 @@ order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
        gnome-settings-daemon2 gnome-terminal2 nautilus2 gnome-control-center2
        gtksourceview2 gedit2 eog2 evince2 file-roller2 gcalctool2 gtkmm2
        gnome-system-monitor2 gnome-utils2 gnome-media2 gnome-screensaver2
-       gnome-power-manager2
+       gnome-power-manager2 gnome-help2
        gnome-disk-utility pico ncurses5-compat-libs lc3tools lc3tools-gui voltos-matlab voltos-vivado
        voltos-science voltos-engineering apache-mod-bw chatserver voltos-server
        hfsprogs hfsplus-journal-dkms apfsprogs linux-apfs-rw-dkms voltos-applefs

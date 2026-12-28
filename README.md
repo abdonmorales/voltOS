@@ -60,6 +60,7 @@ archiso/                 live/install medium (archiso profile)
 packages/
   nimbus-gtk-theme/      Nimbus GTK 3, Metacity and icon themes
   gnome-disk-utility/    Disks 46.1 with a normal title bar, for the GNOME 2 look
+  gnome-help2/           help window and manuals of the GNOME 2.32 desktop
   voltos-branding/       os-release identity, Tux logo, shared Nimbus defaults
   voltos-desktop/        MATE + GNOME Flashback defaults, LightDM greeter
   voltos-chime/          the startup chime, played when the desktop starts
@@ -326,13 +327,13 @@ screens are kept; what is Solaris-specific underneath was replaced:
   Manager 2.32: battery, lid, brightness, suspend and hibernate) are
   GNOME 2's too, patched to use logind and today's UPower where they used
   ConsoleKit and UPower 0.9. gedit's spell checker runs on Enchant 2. Left
-  out of the GNOME 2 applications: their manuals (gnome-doc-utils needs
-  Python 2), Python plugins (PyGTK), Eye of GNOME's colour management (Little
-  CMS 1), GNOME Media's sound recorder (GStreamer 0.10) and the power
-  statistics' processor wakeups (gone from UPower).
+  out of the GNOME 2 applications: Python plugins (PyGTK), Eye of GNOME's
+  colour management (Little CMS 1), GNOME Media's sound recorder (GStreamer
+  0.10) and the power statistics' processor wakeups (gone from UPower).
   The session uses logind, not ConsoleKit, for log out, restart, power off
-  and suspend. Manuals are left out (they need gnome-doc-utils, which
-  needs Python 2).
+  and suspend. Help > Contents opens the applications' original manuals
+  in `gnome-help2`, a GTK 2 help window written for this desktop (GNOME 2's
+  own, Yelp 2, needs a Mozilla engine that no longer exists).
 - **Office suite.** Apache OpenOffice, the line of Sun's StarOffice and
   OpenOffice.org, in /opt/openoffice4. It draws with GTK 2, so it matches
   the desktop; its launcher asks for that look in MATE too, where
