@@ -219,6 +219,9 @@ GduUdProxy *_gdu_ud_proxy_new  (GduPool      *pool,
                                 const gchar  *object_path,
                                 const gchar  *identity);
 const gchar *_gdu_ud_proxy_get_identity (GduUdProxy *proxy);
+/* Makes all operations on it fail */
+void         _gdu_ud_proxy_set_gone     (GduUdProxy *proxy);
+gboolean     _gdu_ud_proxy_is_gone      (GduUdProxy *proxy);
 /* Operations that are still running keep what they need */
 void        _gdu_ud_proxy_free (GduUdProxy *proxy);
 

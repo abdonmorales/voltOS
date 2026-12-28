@@ -35,10 +35,12 @@ holders() {     # device
 }
 # Whether a RAID array consists only of this script's loop devices.
 is_our_array() {    # device
-    local slave found=
+    local slave name found=
     for slave in "/sys/block/${1#/dev/}"/slaves/*; do
         [ -e "$slave" ] || return 1
-        [[ " ${loops[*]} " == *" /dev/${slave##*/} "* ]] || return 1
+        name=${slave##*/}
+        [[ $name =~ ^(loop[0-9]+)(p[0-9]+)?$ ]] || return 1
+        [[ " ${loops[*]} " == *" /dev/${BASH_REMATCH[1]} "* ]] || return 1
         found=1
     done
     [ -n "$found" ]
@@ -64,8 +66,6 @@ trap cleanup EXIT
 mkdir -p /run/dbus /run/udev
 dbus-daemon --system --fork
 /usr/lib/systemd/systemd-udevd --daemon
-udevadm trigger --subsystem-match=block
-udevadm settle
 /usr/lib/polkit-1/polkitd --no-debug >/tmp/polkit.log 2>&1 &
 sleep 2
 /usr/lib/udisks2/udisksd >/tmp/udisks2.log 2>&1 &
@@ -110,6 +110,14 @@ is() {          # device blkid-tag value
 }
 
 fails() { ! "$@"; }
+# An operation has to fail with a message that matches, not crash or time out.
+refused() {     # pattern device operation args...
+    local pattern=$1 status=0 output
+    shift
+    output=$(op "$@" 2>&1) || status=$?
+    echo "status $status: $output"
+    [ "$status" = 1 ] && grep -q "^error.*$pattern" <<<"$output"
+}
 linux=0FC63DAF-8483-4772-8E79-3D69D8477DE4
 windows=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
 esp=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
@@ -128,9 +136,9 @@ check "mount" op "$p" mount
 check "is mounted" grep -q "^$p " /proc/mounts
 exec 7<"$(findmnt -n -o TARGET "$p")"
 check "open files are found" bash -c "disks2-op '$p' open-files | grep -q '^$$ '"
-check "busy volume is not unmounted" fails op "$p" unmount
-check "mounted volume is not formatted" fails op "$p" format ext4 no
-check "mounted partition is not deleted" fails op "$p" delete
+check "busy volume is not unmounted" refused "" "$p" unmount
+check "mounted volume is not formatted" refused "" "$p" format ext4 no
+check "mounted partition is not deleted" refused mounted "$p" delete
 exec 7<&-
 check "partition is still in the table" is "$p" PART_ENTRY_NUMBER 1
 check "is still ext4" is "$p" LABEL disks2-ext4
@@ -153,10 +161,10 @@ for fs in vfat exfat ntfs xfs btrfs swap ext2 ext3; do
 done
 check "format swap again" op "$p" format swap disks2
 swapon "$p"
-check "active swap is not deleted" fails op "$p" delete
+check "active swap is not deleted" refused swap "$p" delete
 swapoff "$p"
 check "encrypt the partition" op "$p" format ext4 disks2-inner disks2-test-passphrase
-check "unlocked partition is not deleted" fails op "$p" delete
+check "unlocked partition is not deleted" refused unlocked "$p" delete
 check "lock the partition" op "$p" lock
 check "second partition" op "$a" partition 1200000000 500000000 $linux two ext4 two
 check "delete first partition" op "$p" delete
@@ -181,7 +189,7 @@ check "second logical partition" op "$a" partition 400000000 300000000 0x83 "" e
 check "partition after it" op "$a" partition 1200000000 300000000 0x0c "" vfat THREE
 check "set boot flag" op "${a}p2" modify 0x0c "" boot
 check "boot flag is set" is "${a}p2" PART_ENTRY_FLAGS 0x80
-check "extended partition with logical ones is not deleted" fails op "${a}p1" delete
+check "extended partition with logical ones is not deleted" refused logical "${a}p1" delete
 check "logical partitions are still there" is "${a}p6" LABEL two
 check "delete a logical partition" op "${a}p5" delete
 check "the other logical partition is untouched" is "${a}p5" LABEL two
@@ -200,12 +208,15 @@ end=$(( $(cat "/sys/class/block/${a#/dev/}p5/start") * 512 + $(blockdev --getsiz
 check "logical partition in the rest" op "$a" partition "$end" $((size - end)) 0x83 "" ext4 two
 check "first logical partition is untouched" is "${a}p5" LABEL one
 check "second logical partition has a file system" is "${a}p6" LABEL two
+check "mount the second one" op "${a}p6" mount
+check "the first isn't deleted, which would renumber it" refused "another number" "${a}p5" delete
+check "unmount the second one" op "${a}p6" unmount
 # The second one becomes p5 when the first is deleted.
 export DISKS2_MEANWHILE="disks2-op ${a}p5 delete"
-check "deleting the wrong logical partition is refused" fails op "${a}p5" delete
+check "deleting the wrong logical partition is refused" refused "no longer" "${a}p5" delete
 unset DISKS2_MEANWHILE
 check "the second logical partition is still there" is "${a}p5" LABEL two
-check "nothing fits after it" fails op "$a" partition $((size - 1048576)) 1048576 0x83 "" "" ""
+check "nothing fits after it" refused space "$a" partition $((size - 1048576)) 1048576 0x83 "" "" ""
 
 # Measuring must not change anything on the disk
 new_disk b 1G
@@ -220,11 +231,11 @@ check "result is LUKS" is "$b" TYPE crypto_LUKS
 # Creating it leaves it unlocked.
 check "encrypted volume is listed" bash -c "disks2-op list | grep '^      *disks2-luks'"
 check "lock" op "$b" lock
-check "wrong passphrase" fails op "$b" unlock wrong
+check "wrong passphrase" refused "" "$b" unlock wrong
 check "unlock" op "$b" unlock disks2-test-passphrase
 check "lock again" op "$b" lock
 check "change passphrase" op "$b" passphrase disks2-test-passphrase new-passphrase
-check "old passphrase is refused" fails op "$b" unlock disks2-test-passphrase
+check "old passphrase is refused" refused "" "$b" unlock disks2-test-passphrase
 check "unlock with the new one" op "$b" unlock new-passphrase
 check "lock at the end" op "$b" lock
 
@@ -259,11 +270,27 @@ check "start RAID 1" op "$c" md-start "$c" "$d"
 find_array
 check "array kept its data" is "$md" LABEL onraid
 check "stop it again" op "$md" md-stop
+# Three primary partitions, then a fourth in the rest, which isn't to become a
+# logical one.
+check "MBR table again" op "$a" table mbr
+for i in 0 1 2; do
+    check "primary partition $((i + 1))" op "$a" partition $((1048576 + i * 209715200)) 209715200 0x83 "" "" ""
+done
+check "fourth primary partition in the rest" op "$a" partition 630194176 $((size - 630194176)) 0x83 "" ext4 fourth
+check "it is the fourth" is "${a}p4" LABEL fourth
+check "its size is all the rest" is "${a}p4" PART_ENTRY_SIZE $(((size - 630194176) / 512))
+
+# A size that has room is kept, so that the partition is large enough for an
+# array.
+check "MBR table for a component" op "$e" table mbr
+check "component of a given size" op "$e" partition 0 536870912 0xfd "" "" ""
+check "it has that size" is "${e}p1" PART_ENTRY_SIZE 1048576
+
 check "partition for an array" op "$e" table gpt
 check "partition is made" op "$e" partition 1048576 500000000 $linux "" "" ""
 mdadm --create /dev/md/disks2-one --run --force --level=1 --raid-devices=1 "${e}p1" ||
     { echo "FAIL  can't make an array of a partition"; exit 1; }
-check "partition in an array is not deleted" fails op "${e}p1" delete
+check "partition in an array is not deleted" refused "another device" "${e}p1" delete
 check "it is still in the table" is "${e}p1" PART_ENTRY_NUMBER 1
 mdadm --stop /dev/md/disks2-one
 check "partition is deleted after that" op "${e}p1" delete

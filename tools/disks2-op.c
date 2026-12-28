@@ -144,12 +144,19 @@ object_paths (char **files)
         return ret;
 }
 
+static gboolean
+on_meanwhile_settled (gpointer data)
+{
+        g_main_loop_quit (loop);
+        return G_SOURCE_REMOVE;
+}
+
 static void
 on_meanwhile_exited (GPid pid, gint wait_status, gpointer data)
 {
         g_spawn_close_pid (pid);
         /* the changes arrive a little later */
-        g_timeout_add_seconds (2, (GSourceFunc) g_main_loop_quit, loop);
+        g_timeout_add_seconds (2, on_meanwhile_settled, NULL);
 }
 
 static gboolean

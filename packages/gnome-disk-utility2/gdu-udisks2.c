@@ -20,6 +20,8 @@
 
 #include <gio/gunixfdlist.h>
 
+#include "gdu-pool.h"
+#include "gdu-device.h"
 #include "gdu-private.h"
 #include "gdu-error.h"
 #include "gdu-udisks2.h"
@@ -900,14 +902,30 @@ get_identity (UDisksObject *object)
         gchar *raid = block != NULL ? udisks_block_dup_mdraid (block) : NULL;
         gchar *backing = block != NULL ? udisks_block_dup_crypto_backing_device (block) : NULL;
         gchar *table = partition != NULL ? udisks_partition_dup_table (partition) : NULL;
+        UDisksLoop *loop = udisks_object_get_loop (object);
+        gchar *file = loop != NULL ? udisks_loop_dup_backing_file (loop) : NULL;
+        gchar **symlinks = block != NULL ? udisks_block_dup_symlinks (block) : NULL;
+        const gchar *mapping = "";
         gchar *ret;
+        guint n;
 
-        ret = g_strdup_printf ("%s|%s|%s|%s|%" G_GUINT64_FORMAT,
+        /* device-mapper numbers are used again as well */
+        for (n = 0; symlinks != NULL && symlinks[n] != NULL; n++) {
+                if (g_str_has_prefix (symlinks[n], "/dev/disk/by-id/dm-uuid-"))
+                        mapping = symlinks[n];
+        }
+
+        ret = g_strdup_printf ("%s|%s|%s|%s|%s|%s|%" G_GUINT64_FORMAT,
                                drive != NULL ? drive : "",
                                raid != NULL ? raid : "",
                                backing != NULL ? backing : "",
+                               file != NULL ? file : "",
+                               mapping,
                                table != NULL ? table : "",
                                partition != NULL ? udisks_partition_get_offset (partition) : 0);
+        g_strfreev (symlinks);
+        g_free (file);
+        g_clear_object (&loop);
         g_free (table);
         g_free (backing);
         g_free (raid);
@@ -934,6 +952,7 @@ struct _GduUdProxy
         UDisksClient *client;
         gchar *object_path;
         gchar *identity;        /* NULL for the daemon */
+        volatile gint is_gone;  /* another device may have the path now, even one that looks the same */
 
         /* only used from the main thread */
         gboolean benchmark_running;
@@ -962,6 +981,18 @@ const gchar *
 _gdu_ud_proxy_get_identity (GduUdProxy *proxy)
 {
         return proxy->identity;
+}
+
+void
+_gdu_ud_proxy_set_gone (GduUdProxy *proxy)
+{
+        g_atomic_int_set (&proxy->is_gone, 1);
+}
+
+gboolean
+_gdu_ud_proxy_is_gone (GduUdProxy *proxy)
+{
+        return g_atomic_int_get (&proxy->is_gone);
 }
 
 static GduUdProxy *
@@ -1019,6 +1050,7 @@ struct _Op
         gchar **fsoptions;
         guint64 num[2];
         gboolean flag;
+        GPtrArray *others;      /* proxies of other devices that it changes */
         gboolean renumbers;     /* other partitions may get another number, and so another path */
         gboolean harmless;      /* may run while that happens */
         GCancellable *cancellable;
@@ -1092,6 +1124,25 @@ op_new (GduUdProxy *proxy,
         return op;
 }
 
+/* For devices that are given by their path only */
+static void
+op_add_device (Op *op, const gchar *object_path)
+{
+        GduDevice *device = gdu_pool_get_by_object_path (op->pool, object_path);
+
+        if (op->others == NULL)
+                op->others = g_ptr_array_new_with_free_func ((GDestroyNotify) _gdu_ud_proxy_free);
+        if (device != NULL) {
+                g_ptr_array_add (op->others, proxy_ref (_gdu_device_get_proxy (device)));
+                g_object_unref (device);
+        } else {
+                GduUdProxy *proxy = _gdu_ud_proxy_new (op->pool, op->proxy->client, object_path, "");
+
+                _gdu_ud_proxy_set_gone (proxy);
+                g_ptr_array_add (op->others, proxy);
+        }
+}
+
 static GRWLock renumber_lock;
 
 static gboolean check_identity (GduUdProxy *proxy, GError **error);
@@ -1106,6 +1157,7 @@ op_thread (GTask        *task,
         GError *error = NULL;
         gboolean locked;
         gboolean ret;
+        guint n;
 
         /* The daemon finds devices by their path only, so nothing else may be going on, not even a
          * question for a password, while partitions are renumbered.
@@ -1119,7 +1171,10 @@ op_thread (GTask        *task,
                 return;
         }
 
-        ret = check_identity (op->proxy, &error) && op->func (op, &error);
+        ret = check_identity (op->proxy, &error);
+        for (n = 0; ret && op->others != NULL && n < op->others->len; n++)
+                ret = check_identity (op->others->pdata[n], &error);
+        ret = ret && op->func (op, &error);
 
         if (locked && op->renumbers)
                 g_rw_lock_writer_unlock (&renumber_lock);
@@ -1180,6 +1235,7 @@ op_done (GObject      *source_object,
                 break;
         }
 
+        g_clear_pointer (&op->others, g_ptr_array_unref);
         g_clear_pointer (&op->proxy, _gdu_ud_proxy_free);
         g_clear_object (&op->pool);
 }
@@ -1239,7 +1295,7 @@ check_identity (GduUdProxy *proxy, GError **error)
 
         object = get_object (proxy, proxy->object_path);
         identity = object != NULL ? get_identity (object) : NULL;
-        ret = g_strcmp0 (identity, proxy->identity) == 0;
+        ret = !_gdu_ud_proxy_is_gone (proxy) && g_strcmp0 (identity, proxy->identity) == 0;
         if (!ret)
                 g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The device is no longer there"));
         g_free (identity);
@@ -1456,6 +1512,86 @@ get_option (gchar **options, const gchar *key)
         return NULL;
 }
 
+static gboolean
+is_logical (UDisksPartition *partition)
+{
+        gchar *type = udisks_partition_dup_type_ (partition);
+        gboolean ret = type != NULL && g_str_has_prefix (type, "0x") &&
+                       udisks_partition_get_number (partition) >= 5;
+
+        g_free (type);
+        return ret;
+}
+
+static gboolean
+read_sysfs_number (const gchar *device_name, const gchar *attribute, guint64 *value)
+{
+        gchar *file = g_build_filename ("/sys/class/block", device_name, attribute, NULL);
+        gchar *contents = NULL;
+        gboolean ret = g_file_get_contents (file, &contents, NULL, NULL);
+
+        if (ret)
+                *value = g_ascii_strtoull (contents, NULL, 10);
+        g_free (contents);
+        g_free (file);
+        return ret;
+}
+
+/* Whether the kernel has the partition under the number that it has in the table.  The daemon takes the
+ * number from the name of the device when it changes the table, so it would change another one if not.
+ */
+static gboolean
+is_in_step (GduUdProxy *proxy, UDisksPartition *partition)
+{
+        UDisksBlock *block = get_iface (proxy, g_dbus_proxy_get_object_path (G_DBUS_PROXY (partition)), "Block", NULL);
+        gchar *file = block != NULL ? udisks_block_dup_device (block) : NULL;
+        gchar *name = g_path_get_basename (file != NULL ? file : "");
+        guint64 number = 0;
+        guint64 start = 0;
+        gboolean ret;
+
+        if (g_str_has_prefix (name, "dm-"))
+                ret = TRUE;     /* made by kpartx, the kernel doesn't know */
+        else
+                ret = read_sysfs_number (name, "partition", &number) &&
+                      read_sysfs_number (name, "start", &start) &&
+                      number == udisks_partition_get_number (partition) &&
+                      start * 512 == udisks_partition_get_offset (partition);
+        g_free (name);
+        g_free (file);
+        g_clear_object (&block);
+        return ret;
+}
+
+static gchar *
+wait_in_step (GduUdProxy *proxy, const gchar *path)
+{
+        UDisksPartition *partition = get_iface (proxy, path, "Partition", NULL);
+        gboolean ret = partition != NULL && is_in_step (proxy, partition);
+
+        g_clear_object (&partition);
+        return ret ? g_strdup (path) : NULL;
+}
+
+static gboolean
+set_out_of_step (GError **error)
+{
+        g_set_error_literal (error, GDU_ERROR, GDU_ERROR_BUSY,
+                             _("The system does not use the current partition table of the disk. "
+                               "Restart the computer before you change its partitions."));
+        return FALSE;
+}
+
+/* The last change may only just have been made, so give the system some time */
+static gboolean
+check_in_step (GduUdProxy *proxy, GError **error)
+{
+        gchar *result = wait_for (proxy, wait_in_step, proxy->object_path);
+
+        g_free (result);
+        return result != NULL || set_out_of_step (error);
+}
+
 /* Whether a partition's type only tells what kind of data is on it, so that it should follow the file
  * system.  Others have a meaning of their own, such as that of the EFI system partition.
  */
@@ -1476,7 +1612,8 @@ has_generic_type (GduUdProxy *proxy, const gchar *path)
 
         if (partition != NULL)
                 type = udisks_partition_dup_type_ (partition);
-        for (n = 0; type != NULL && generic_types[n] != NULL; n++) {
+        /* leave the type alone if that could change another partition */
+        for (n = 0; type != NULL && is_in_step (proxy, partition) && generic_types[n] != NULL; n++) {
                 if (g_ascii_strcasecmp (type, generic_types[n]) == 0)
                         ret = TRUE;
         }
@@ -1591,8 +1728,19 @@ filesystem_unmount (Op *op, GError **error)
         mount_points = udisks_filesystem_dup_mount_points (filesystem);
         count = mount_points != NULL ? g_strv_length (mount_points) : 0;
         g_strfreev (mount_points);
-        for (n = 0; ret && n < MAX (count, 1); n++)
-                ret = udisks_filesystem_call_unmount_sync (filesystem, no_options (), NULL, error);
+        for (n = 0; ret && n < MAX (count, 1); n++) {
+                GError *local_error = NULL;
+
+                ret = udisks_filesystem_call_unmount_sync (filesystem, no_options (), NULL, &local_error);
+                if (!ret && n > 0 && g_error_matches (local_error, UDISKS_ERROR, UDISKS_ERROR_NOT_MOUNTED)) {
+                        /* the kernel has unmounted a copy along with an earlier one */
+                        g_clear_error (&local_error);
+                        ret = TRUE;
+                        break;
+                }
+                if (!ret)
+                        g_propagate_error (error, local_error);
+        }
         g_object_unref (filesystem);
         if (ret)
                 ret = wait_or_fail (op->proxy, wait_unmounted, op->proxy->object_path, error);
@@ -1864,29 +2012,56 @@ is_extended (UDisksPartition *partition)
 }
 
 #define MIB                 G_GUINT64_CONSTANT (1048576)
-#define ALIGN_UP(value)     (((value) + MIB - 1) / MIB * MIB)
+#define ALIGN_UP(value)     (((value) + grain - 1) / grain * grain)
+
+/* The daemon starts partitions at multiples of this, as libfdisk does */
+static guint64
+get_grain (const gchar *device_name)
+{
+        guint64 optimal = 0;
+
+        /* some USB adapters claim odd sizes */
+        if (read_sysfs_number (device_name, "queue/optimal_io_size", &optimal) &&
+            optimal > MIB && optimal % 4096 == 0)
+                return optimal;
+        return MIB;
+}
 
 /* The application offers all the space between two partitions.  In a DOS table a part of it can't be
  * used: the first MiB of the disk, and in an extended partition the MiB before each logical one, where
  * that one is described.  udisks 1 shrank the partition to fit, udisks 2 refuses.
+ *
+ * @out_logical is set if it is to be a logical partition.
  */
 static gboolean
-fit_into_dos_table (GduUdProxy *proxy, gboolean extended, guint64 *offset, guint64 *size, GError **error)
+fit_into_dos_table (GduUdProxy *proxy, gboolean extended, guint64 *offset, guint64 *size,
+                    gboolean *out_logical, GError **error)
 {
         UDisksBlock *block;
         GList *partitions;
         GList *l;
         gboolean logical = FALSE;
         guint64 start = *offset;
-        guint64 end = *offset + *size;
-        guint64 first = MIB;
+        guint64 end;
+        guint64 grain;
+        guint64 sector_size = 512;
+        guint64 first;
         guint64 last;
+        gchar *file;
+        gchar *name;
 
         block = get_iface (proxy, proxy->object_path, "Block", error);
         if (block == NULL)
                 return FALSE;
+        file = udisks_block_dup_device (block);
+        name = g_path_get_basename (file != NULL ? file : "");
+        grain = get_grain (name);
+        read_sysfs_number (name, "queue/logical_block_size", &sector_size);
+        g_free (name);
+        g_free (file);
+        first = grain;
         /* sector numbers have 32 bits */
-        last = MIN (udisks_block_get_size (block), G_GUINT64_CONSTANT (0xffffffff) * 512);
+        last = MIN (udisks_block_get_size (block), G_GUINT64_CONSTANT (0xffffffff) * MAX (sector_size, 512));
         g_object_unref (block);
 
         partitions = get_partitions (proxy, proxy->object_path);
@@ -1896,7 +2071,7 @@ fit_into_dos_table (GduUdProxy *proxy, gboolean extended, guint64 *offset, guint
 
                 if (is_extended (l->data) && start >= p_start && start < p_end) {
                         logical = TRUE;
-                        first = ALIGN_UP (p_start + MIB);
+                        first = ALIGN_UP (p_start + grain);
                         last = p_end;
                 }
         }
@@ -1904,23 +2079,24 @@ fit_into_dos_table (GduUdProxy *proxy, gboolean extended, guint64 *offset, guint
                 guint64 p_start = udisks_partition_get_offset (l->data);
                 guint64 p_end = p_start + udisks_partition_get_size (l->data);
 
-                if (logical != (udisks_partition_get_number (l->data) >= 5))
+                if (logical != is_logical (l->data))
                         continue;
                 if (p_start <= start)
-                        first = MAX (first, ALIGN_UP (p_end) + (logical ? MIB : 0));
+                        first = MAX (first, ALIGN_UP (p_end) + (logical ? grain : 0));
                 else
-                        last = MIN (last, p_start - (logical ? MIN (p_start, MIB) : 0));
+                        last = MIN (last, p_start - (logical ? MIN (p_start, grain) : 0));
         }
         g_list_free_full (partitions, g_object_unref);
 
         start = ALIGN_UP (MAX (start, first));
-        end = MIN (end, last);
+        end = MIN (start + *size, last);
         if (end < start + MIB) {
                 g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("There is not enough space for a partition"));
                 return FALSE;
         }
         *offset = start;
         *size = end - start;
+        *out_logical = logical;
         return TRUE;
 }
 
@@ -1937,6 +2113,7 @@ partition_create (Op *op, GError **error)
         gchar *path = NULL;
         gchar *found;
         gboolean extended = FALSE;
+        gboolean logical = FALSE;
         gboolean ret = FALSE;
 
         table = get_iface (proxy, proxy->object_path, "PartitionTable", error);
@@ -1947,12 +2124,13 @@ partition_create (Op *op, GError **error)
         g_variant_builder_init (&options, G_VARIANT_TYPE_VARDICT);
         if (g_strcmp0 (scheme, "dos") == 0) {
                 extended = is_extended_type (type);
-                if (!fit_into_dos_table (proxy, extended, &op->num[0], &op->num[1], error)) {
+                if (!fit_into_dos_table (proxy, extended, &op->num[0], &op->num[1], &logical, error)) {
                         g_variant_builder_clear (&options);
                         goto out;
                 }
-                if (extended)
-                        g_variant_builder_add (&options, "{sv}", "partition-type", g_variant_new_string ("extended"));
+                /* left to itself, the daemon makes the fourth one a logical one */
+                g_variant_builder_add (&options, "{sv}", "partition-type",
+                                       g_variant_new_string (extended ? "extended" : logical ? "logical" : "primary"));
                 label = "";     /* there are none in these tables */
         }
 
@@ -2029,7 +2207,7 @@ set_busy (GError **error, const gchar *message)
 
 /* udisks 2 deletes a partition also while it is in use */
 static gboolean
-check_not_in_use (GduUdProxy *proxy, GError **error)
+check_not_in_use (GduUdProxy *proxy, const gchar *path, GError **error)
 {
         UDisksObject *object;
         UDisksBlock *block;
@@ -2042,15 +2220,15 @@ check_not_in_use (GduUdProxy *proxy, GError **error)
         GDir *dir;
         gboolean in_use;
 
-        if (is_mounted (proxy, proxy->object_path))
+        if (is_mounted (proxy, path))
                 return set_busy (error, _("The partition is mounted"));
 
-        cleartext = wait_cleartext (proxy, proxy->object_path);
+        cleartext = wait_cleartext (proxy, path);
         g_free (cleartext);
         if (cleartext != NULL)
                 return set_busy (error, _("The partition is unlocked"));
 
-        object = get_object (proxy, proxy->object_path);
+        object = get_object (proxy, path);
         swapspace = object != NULL ? udisks_object_get_swapspace (object) : NULL;
         in_use = swapspace != NULL && udisks_swapspace_get_active (swapspace);
         g_clear_object (&swapspace);
@@ -2058,7 +2236,7 @@ check_not_in_use (GduUdProxy *proxy, GError **error)
         if (in_use)
                 return set_busy (error, _("The partition is used as swap space"));
 
-        block = get_iface (proxy, proxy->object_path, "Block", error);
+        block = get_iface (proxy, path, "Block", error);
         if (block == NULL)
                 return FALSE;
         id_type = udisks_block_dup_id_type (block);
@@ -2116,42 +2294,111 @@ wait_partition_gone (GduUdProxy *proxy, const gchar *path)
         return found ? NULL : g_strdup (path);
 }
 
+/* Deleting a logical partition gives those after it other numbers.  The kernel can't do that to one in
+ * use, and then its idea of the partitions differs from the table without an error from udisks.
+ */
+static gboolean
+check_logical_not_in_use (GduUdProxy *proxy, const gchar *table_path, guint number, GError **error)
+{
+        GList *partitions = get_partitions (proxy, table_path);
+        GList *l;
+        gboolean ret = TRUE;
+
+        for (l = partitions; ret && l != NULL; l = l->next) {
+                guint other = udisks_partition_get_number (l->data);
+
+                if (other <= number)
+                        continue;
+                ret = check_not_in_use (proxy, g_dbus_proxy_get_object_path (l->data), error);
+                if (!ret)
+                        g_prefix_error (error, _("Logical partition %u would get another number: "), other);
+        }
+        g_list_free_full (partitions, g_object_unref);
+        return ret;
+}
+
+/* Waits until the partitions other than the one at @deleted are there with their new numbers */
+static gboolean
+wait_renumbered (GduUdProxy *proxy, const gchar *table_path, GArray *offsets, guint64 deleted, GError **error)
+{
+        gint64 deadline = g_get_monotonic_time () + WAIT_MAX_USEC;
+
+        for (;;) {
+                GList *partitions = get_partitions (proxy, table_path);
+                GList *l;
+                guint found = 0;
+                guint n;
+
+                for (l = partitions; l != NULL; l = l->next) {
+                        guint64 offset = udisks_partition_get_offset (l->data);
+
+                        for (n = 0; n < offsets->len; n++) {
+                                if (offset == g_array_index (offsets, guint64, n) && offset != deleted &&
+                                    is_in_step (proxy, l->data))
+                                        found++;
+                        }
+                }
+                g_list_free_full (partitions, g_object_unref);
+
+                if (found + 1 >= offsets->len)
+                        return TRUE;
+                if (g_get_monotonic_time () >= deadline)
+                        return set_out_of_step (error);
+                g_usleep (WAIT_STEP_USEC);
+        }
+}
+
 static gboolean
 partition_delete (Op *op, GError **error)
 {
+        const gchar *object_path = op->proxy->object_path;
         UDisksPartition *partition;
+        GArray *offsets;
         gchar *table_path;
         gchar *where;
         GList *partitions;
         GList *l;
+        guint number;
+        guint64 offset;
+        gboolean logical;
         gboolean has_logical = FALSE;
         gboolean ret = FALSE;
 
-        partition = get_iface (op->proxy, op->proxy->object_path, "Partition", error);
+        partition = get_iface (op->proxy, object_path, "Partition", error);
         if (partition == NULL)
                 return FALSE;
         table_path = udisks_partition_dup_table (partition);
-        where = g_strdup_printf ("%s@%" G_GUINT64_FORMAT, table_path, udisks_partition_get_offset (partition));
+        number = udisks_partition_get_number (partition);
+        offset = udisks_partition_get_offset (partition);
+        logical = is_logical (partition);
+        where = g_strdup_printf ("%s@%" G_GUINT64_FORMAT, table_path, offset);
 
-        if (is_extended (partition)) {
-                partitions = get_partitions (op->proxy, table_path);
-                for (l = partitions; l != NULL; l = l->next) {
-                        if (udisks_partition_get_number (l->data) >= 5)
-                                has_logical = TRUE;
-                }
-                g_list_free_full (partitions, g_object_unref);
+        offsets = g_array_new (FALSE, FALSE, sizeof (guint64));
+        partitions = get_partitions (op->proxy, table_path);
+        for (l = partitions; l != NULL; l = l->next) {
+                guint64 other_offset = udisks_partition_get_offset (l->data);
+
+                g_array_append_val (offsets, other_offset);
+                if (is_logical (l->data))
+                        has_logical = TRUE;
         }
-        if (has_logical) {
+        g_list_free_full (partitions, g_object_unref);
+
+        if (has_logical && is_extended (partition)) {
                 set_busy (error, _("The extended partition contains logical partitions. Delete these first."));
                 goto out;
         }
 
-        if (!check_not_in_use (op->proxy, error))
+        if (!check_in_step (op->proxy, error) ||
+            !check_not_in_use (op->proxy, object_path, error) ||
+            (logical && !check_logical_not_in_use (op->proxy, table_path, number, error)))
                 goto out;
 
         ret = udisks_partition_call_delete_sync (partition, no_options (), NULL, error) &&
-              wait_or_fail (op->proxy, wait_partition_gone, where, error);
+              wait_or_fail (op->proxy, wait_partition_gone, where, error) &&
+              (!logical || wait_renumbered (op->proxy, table_path, offsets, offset, error));
  out:
+        g_array_unref (offsets);
         g_free (where);
         g_free (table_path);
         g_object_unref (partition);
@@ -2166,7 +2413,7 @@ _gdu_ud_device_partition_delete_async (GduUdProxy *proxy, const char **options,
         UDisksObject *object = get_object (proxy, proxy->object_path);
         UDisksPartition *partition = object != NULL ? udisks_object_peek_partition (object) : NULL;
 
-        op->renumbers = partition != NULL && udisks_partition_get_number (partition) >= 5;
+        op->renumbers = partition != NULL && is_logical (partition);
         g_clear_object (&object);
         op_start (op);
 }
@@ -2186,6 +2433,11 @@ partition_modify (Op *op, GError **error)
         partition = get_iface (op->proxy, op->proxy->object_path, "Partition", error);
         if (partition == NULL)
                 return FALSE;
+
+        if (!check_in_step (op->proxy, error)) {
+                g_object_unref (partition);
+                return FALSE;
+        }
 
         table_path = udisks_partition_dup_table (partition);
         scheme = get_table_type (op->proxy, table_path, error);
@@ -2884,6 +3136,7 @@ _gdu_ud_device_linux_md_add_spare_async (GduUdProxy *proxy, const char *componen
         Op *op = op_new (proxy, linux_md_add_spare, REPLY_VOID, G_CALLBACK (callback), user_data);
 
         op->str[0] = g_strdup (component);
+        op_add_device (op, component);
         op_start (op);
 }
 
@@ -2916,6 +3169,7 @@ _gdu_ud_device_linux_md_remove_component_async (GduUdProxy *proxy, const char *c
         Op *op = op_new (proxy, linux_md_remove_component, REPLY_VOID, G_CALLBACK (callback), user_data);
 
         op->str[0] = g_strdup (component);
+        op_add_device (op, component);
         op_start (op);
 }
 
@@ -2978,8 +3232,11 @@ _gdu_ud_pool_linux_md_start_async (GduUdProxy *proxy, GPtrArray *components, con
                                    GduUdStringReply callback, gpointer user_data)
 {
         Op *op = op_new (proxy, linux_md_start, REPLY_STRING, G_CALLBACK (callback), user_data);
+        guint n;
 
         op->strv = ptr_array_dup_to_strv (components);
+        for (n = 0; n < components->len; n++)
+                op_add_device (op, components->pdata[n]);
         op_start (op);
 }
 
@@ -3012,8 +3269,11 @@ _gdu_ud_pool_linux_md_create_async (GduUdProxy *proxy, GPtrArray *components, co
                                     GduUdStringReply callback, gpointer user_data)
 {
         Op *op = op_new (proxy, linux_md_create, REPLY_STRING, G_CALLBACK (callback), user_data);
+        guint n;
 
         op->strv = ptr_array_dup_to_strv (components);
+        for (n = 0; n < components->len; n++)
+                op_add_device (op, components->pdata[n]);
         op->str[0] = g_strdup (level);
         op->str[1] = dup_str (name);
         op->num[0] = stripe_size;

@@ -1773,7 +1773,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  
          if (G_OBJECT_CLASS (parent_class)->finalize)
                  (* G_OBJECT_CLASS (parent_class)->finalize) (G_OBJECT (device));
-@@ -751,82 +122,62 @@ gdu_device_init (GduDevice *device)
+@@ -751,82 +122,74 @@ gdu_device_init (GduDevice *device)
          device->priv = G_TYPE_INSTANCE_GET_PRIVATE (device, GDU_TYPE_DEVICE, GduDevicePrivate);
  }
  
@@ -1809,57 +1809,42 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
          device = GDU_DEVICE (g_object_new (GDU_TYPE_DEVICE, NULL));
          device->priv->object_path = g_strdup (object_path);
          device->priv->pool = g_object_ref (pool);
-+        device->priv->proxy = _gdu_ud_proxy_new (pool, client, object_path, identity);
-+        device->priv->props = props;
- 
+-
 -	device->priv->proxy = dbus_g_proxy_new_for_name (_gdu_pool_get_connection (device->priv->pool),
 -                                                         "org.freedesktop.UDisks",
 -                                                         device->priv->object_path,
 -                                                         "org.freedesktop.UDisks.Device");
 -        dbus_g_proxy_set_default_timeout (device->priv->proxy, INT_MAX);
 -        dbus_g_proxy_add_signal (device->priv->proxy, "Changed", G_TYPE_INVALID);
-+        return device;
-+}
- 
+-
 -        /* TODO: connect signals */
-+const char *
-+_gdu_device_get_identity (GduDevice *device)
-+{
-+        return _gdu_ud_proxy_get_identity (device->priv->proxy);
-+}
- 
+-
 -        if (!update_info (device))
 -                goto error;
-+/* Takes ownership of @props and returns what is new about them.  This emits no signals. */
-+GduDeviceUpdate
-+_gdu_device_update (GduDevice        *device,
-+                    DeviceProperties *props)
-+{
-+        DeviceProperties *old = device->priv->props;
-+        GduDeviceUpdate ret = 0;
-+        gdouble percentage;
- 
+-
 -        g_debug ("_gdu_device_new_from_object_path: %s", device->priv->props->device_file);
-+        if (_gdu_ud_proxy_get_local_job (device->priv->proxy, &percentage)) {
-+                g_free (props->job_id);
-+                props->job_in_progress = TRUE;
-+                props->job_id = g_strdup ("DriveBenchmark");
-+                props->job_initiated_by_uid = getuid ();
-+                props->job_is_cancellable = TRUE;
-+                props->job_percentage = percentage;
-+        }
++        device->priv->proxy = _gdu_ud_proxy_new (pool, client, object_path, identity);
++        device->priv->props = props;
  
--        return device;
+         return device;
 -error:
 -        g_object_unref (device);
 -        return NULL;
--}
-+        if (!_gdu_ud_device_properties_equal (old, props))
-+                ret |= GDU_DEVICE_UPDATE_CHANGED;
-+        if (!_gdu_ud_device_job_equal (old, props))
-+                ret |= GDU_DEVICE_UPDATE_JOB_CHANGED;
+ }
  
--gboolean
++GduUdProxy *
++_gdu_device_get_proxy (GduDevice *device)
++{
++        return device->priv->proxy;
++}
++
++/**
++ * gdu_device_is_gone:
++ * @device: A #GduDevice.
++ *
++ * Checks if @device has been removed.  Another device may have its object path now.
++ */
+ gboolean
 -_gdu_device_changed (GduDevice *device)
 -{
 -        g_debug ("_gdu_device_changed: %s", device->priv->props->device_file);
@@ -1868,7 +1853,34 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
 -                return TRUE;
 -        } else {
 -                return FALSE;
--        }
++gdu_device_is_gone (GduDevice *device)
++{
++        return _gdu_ud_proxy_is_gone (device->priv->proxy);
++}
++
++/* Takes ownership of @props and returns what is new about them.  This emits no signals. */
++GduDeviceUpdate
++_gdu_device_update (GduDevice        *device,
++                    DeviceProperties *props)
++{
++        DeviceProperties *old = device->priv->props;
++        GduDeviceUpdate ret = 0;
++        gdouble percentage;
++
++        if (_gdu_ud_proxy_get_local_job (device->priv->proxy, &percentage)) {
++                g_free (props->job_id);
++                props->job_in_progress = TRUE;
++                props->job_id = g_strdup ("DriveBenchmark");
++                props->job_initiated_by_uid = getuid ();
++                props->job_is_cancellable = TRUE;
++                props->job_percentage = percentage;
+         }
++
++        if (!_gdu_ud_device_properties_equal (old, props))
++                ret |= GDU_DEVICE_UPDATE_CHANGED;
++        if (!_gdu_ud_device_job_equal (old, props))
++                ret |= GDU_DEVICE_UPDATE_JOB_CHANGED;
++
 +        device->priv->props = props;
 +        _gdu_ud_device_properties_free (old);
 +        return ret;
@@ -1896,7 +1908,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
          g_signal_emit (device, signals[JOB_CHANGED], 0);
  }
  
-@@ -1659,15 +1010,51 @@ gdu_device_drive_ata_smart_get_status (GduDevice *device)
+@@ -1659,15 +1022,51 @@ gdu_device_drive_ata_smart_get_status (GduDevice *device)
          return device->priv->props->drive_ata_smart_status;
  }
  
@@ -1918,27 +1930,27 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
 +/* 0 if unknown */
 +guint64
 +gdu_device_drive_ata_smart_get_power_on_seconds (GduDevice *device)
-+{
+ {
+-        gconstpointer ret;
 +        return device->priv->props->drive_ata_smart_power_on_seconds;
 +}
-+
+ 
+-        ret = device->priv->props->drive_ata_smart_blob;
+-        if (out_size != NULL)
+-                *out_size = device->priv->props->drive_ata_smart_blob_size;
 +/* in kelvin, 0 if unknown */
 +gdouble
 +gdu_device_drive_ata_smart_get_temperature (GduDevice *device)
 +{
 +        return device->priv->props->drive_ata_smart_temperature;
 +}
-+
+ 
 +const char *
 +gdu_device_drive_ata_smart_get_selftest_status (GduDevice *device)
- {
--        gconstpointer ret;
++{
 +        return device->priv->props->drive_ata_smart_selftest_status;
 +}
- 
--        ret = device->priv->props->drive_ata_smart_blob;
--        if (out_size != NULL)
--                *out_size = device->priv->props->drive_ata_smart_blob_size;
++
 +/* The attributes that were read last, as an array of (ysqiiixia{sv}): number, name, flags, value, worst,
 + * threshold, interpreted value and its unit, and more.  Free with g_variant_unref().
 + */
@@ -1947,14 +1959,14 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
 +                                           GError    **error)
 +{
 +        GVariant *ret;
- 
++
 +        ret = _gdu_ud_device_drive_ata_smart_get_attributes (device->priv->proxy, error);
 +        if (ret == NULL && error != NULL)
 +                _gdu_error_fixup (*error);
          return ret;
  }
  
-@@ -1712,7 +1099,7 @@ typedef struct {
+@@ -1712,7 +1111,7 @@ typedef struct {
  } FilesystemCreateData;
  
  static void
@@ -1963,7 +1975,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          FilesystemCreateData *data = user_data;
          _gdu_error_fixup (error);
-@@ -1752,13 +1139,17 @@ gdu_device_op_filesystem_create (GduDevice                              *device,
+@@ -1752,13 +1151,17 @@ gdu_device_op_filesystem_create (GduDevice                              *device,
          }
          options[n] = NULL;
  
@@ -1983,7 +1995,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  }
  
  /* -------------------------------------------------------------------------------- */
-@@ -1770,7 +1161,7 @@ typedef struct {
+@@ -1770,7 +1173,7 @@ typedef struct {
  } FilesystemMountData;
  
  static void
@@ -1992,7 +2004,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          FilesystemMountData *data = user_data;
          _gdu_error_fixup (error);
-@@ -1801,7 +1192,7 @@ gdu_device_op_filesystem_mount (GduDevice                   *device,
+@@ -1801,7 +1204,7 @@ gdu_device_op_filesystem_mount (GduDevice                   *device,
          if (options == NULL)
                  options = null_options;
  
@@ -2001,7 +2013,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                fstype,
                                                                (const char **) options,
                                                                op_mount_cb,
-@@ -1817,7 +1208,7 @@ typedef struct {
+@@ -1817,7 +1220,7 @@ typedef struct {
  } FilesystemUnmountData;
  
  static void
@@ -2010,7 +2022,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          FilesystemUnmountData *data = user_data;
          _gdu_error_fixup (error);
-@@ -1841,7 +1232,7 @@ gdu_device_op_filesystem_unmount (GduDevice                     *device,
+@@ -1841,7 +1244,7 @@ gdu_device_op_filesystem_unmount (GduDevice                     *device,
          data->user_data = user_data;
          options[0] = NULL;
  
@@ -2019,7 +2031,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                  (const char **) options,
                                                                  op_unmount_cb,
                                                                  data);
-@@ -1856,7 +1247,7 @@ typedef struct {
+@@ -1856,7 +1259,7 @@ typedef struct {
  } FilesystemCheckData;
  
  static void
@@ -2028,7 +2040,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          FilesystemCheckData *data = user_data;
          _gdu_error_fixup (error);
-@@ -1880,7 +1271,7 @@ gdu_device_op_filesystem_check (GduDevice                             *device,
+@@ -1880,7 +1283,7 @@ gdu_device_op_filesystem_check (GduDevice                             *device,
          data->user_data = user_data;
          options[0] = NULL;
  
@@ -2037,7 +2049,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                (const char **) options,
                                                                op_check_cb,
                                                                data);
-@@ -1895,7 +1286,7 @@ typedef struct {
+@@ -1895,7 +1298,7 @@ typedef struct {
  } PartitionDeleteData;
  
  static void
@@ -2046,7 +2058,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          PartitionDeleteData *data = user_data;
          _gdu_error_fixup (error);
-@@ -1922,7 +1313,7 @@ gdu_device_op_partition_delete (GduDevice                             *device,
+@@ -1922,7 +1325,7 @@ gdu_device_op_partition_delete (GduDevice                             *device,
          n = 0;
          options[n] = NULL;
  
@@ -2055,7 +2067,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                (const char **) options,
                                                                op_partition_delete_cb,
                                                                data);
-@@ -1940,7 +1331,7 @@ typedef struct {
+@@ -1940,7 +1343,7 @@ typedef struct {
  } PartitionCreateData;
  
  static void
@@ -2064,7 +2076,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          PartitionCreateData *data = user_data;
          _gdu_error_fixup (error);
-@@ -1989,7 +1380,7 @@ gdu_device_op_partition_create (GduDevice   *device,
+@@ -1989,7 +1392,7 @@ gdu_device_op_partition_create (GduDevice   *device,
          }
          fsoptions[n] = NULL;
  
@@ -2073,7 +2085,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                offset,
                                                                size,
                                                                type,
-@@ -2001,8 +1392,12 @@ gdu_device_op_partition_create (GduDevice   *device,
+@@ -2001,8 +1404,12 @@ gdu_device_op_partition_create (GduDevice   *device,
                                                                op_create_partition_cb,
                                                                data);
  
@@ -2087,7 +2099,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  }
  
  /* -------------------------------------------------------------------------------- */
-@@ -2014,7 +1409,7 @@ typedef struct {
+@@ -2014,7 +1421,7 @@ typedef struct {
  } PartitionModifyData;
  
  static void
@@ -2096,7 +2108,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          PartitionModifyData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2039,7 +1434,7 @@ gdu_device_op_partition_modify (GduDevice                             *device,
+@@ -2039,7 +1446,7 @@ gdu_device_op_partition_modify (GduDevice                             *device,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2105,7 +2117,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                type,
                                                                label,
                                                                (const char **) flags,
-@@ -2056,7 +1451,7 @@ typedef struct {
+@@ -2056,7 +1463,7 @@ typedef struct {
  } CreatePartitionTableData;
  
  static void
@@ -2114,7 +2126,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          CreatePartitionTableData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2084,7 +1479,7 @@ gdu_device_op_partition_table_create (GduDevice
+@@ -2084,7 +1491,7 @@ gdu_device_op_partition_table_create (GduDevice
          n = 0;
          options[n] = NULL;
  
@@ -2123,7 +2135,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                      scheme,
                                                                      (const char **) options,
                                                                      op_create_partition_table_cb,
-@@ -2103,7 +1498,7 @@ typedef struct {
+@@ -2103,7 +1510,7 @@ typedef struct {
  } UnlockData;
  
  static void
@@ -2132,7 +2144,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          UnlockData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2128,7 +1523,7 @@ gdu_device_op_luks_unlock (GduDevice *device,
+@@ -2128,7 +1535,7 @@ gdu_device_op_luks_unlock (GduDevice *device,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2141,7 +2153,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                           secret,
                                                           (const char **) options,
                                                           op_unlock_luks_cb,
-@@ -2145,7 +1540,7 @@ typedef struct {
+@@ -2145,7 +1552,7 @@ typedef struct {
  } ChangeSecretData;
  
  static void
@@ -2150,7 +2162,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          ChangeSecretData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2169,7 +1564,7 @@ gdu_device_op_luks_change_passphrase (GduDevice   *device,
+@@ -2169,7 +1576,7 @@ gdu_device_op_luks_change_passphrase (GduDevice   *device,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2159,7 +2171,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                      old_secret,
                                                                      new_secret,
                                                                      op_change_secret_for_luks_cb,
-@@ -2185,7 +1580,7 @@ typedef struct {
+@@ -2185,7 +1592,7 @@ typedef struct {
  } LockLuksData;
  
  static void
@@ -2168,7 +2180,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LockLuksData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2209,7 +1604,7 @@ gdu_device_op_luks_lock (GduDevice                           *device,
+@@ -2209,7 +1616,7 @@ gdu_device_op_luks_lock (GduDevice                           *device,
          data->user_data = user_data;
  
          options[0] = NULL;
@@ -2177,7 +2189,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                         (const char **) options,
                                                         op_lock_luks_cb,
                                                         data);
-@@ -2224,7 +1619,7 @@ typedef struct {
+@@ -2224,7 +1631,7 @@ typedef struct {
  } FilesystemSetLabelData;
  
  static void
@@ -2186,7 +2198,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          FilesystemSetLabelData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2247,7 +1642,7 @@ gdu_device_op_filesystem_set_label (GduDevice                                *de
+@@ -2247,7 +1654,7 @@ gdu_device_op_filesystem_set_label (GduDevice                                *de
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2195,7 +2207,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                    new_label,
                                                                    op_change_filesystem_label_cb,
                                                                    data);
-@@ -2276,7 +1671,7 @@ op_filesystem_list_open_files_compute_ret (GPtrArray *processes)
+@@ -2276,7 +1683,7 @@ op_filesystem_list_open_files_compute_ret (GPtrArray *processes)
  }
  
  static void
@@ -2204,7 +2216,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          FilesystemListOpenFilesData *data = user_data;
          GList *ret;
-@@ -2287,7 +1682,7 @@ op_filesystem_list_open_files_cb (DBusGProxy *proxy, GPtrArray *processes, GErro
+@@ -2287,7 +1694,7 @@ op_filesystem_list_open_files_cb (DBusGProxy *proxy, GPtrArray *processes, GErro
          if (processes != NULL && error == NULL)
                  ret = op_filesystem_list_open_files_compute_ret (processes);
  
@@ -2213,7 +2225,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                  data->callback (data->device, ret, error, data->user_data);
  
          g_object_unref (data->device);
-@@ -2306,7 +1701,7 @@ gdu_device_filesystem_list_open_files (GduDevice
+@@ -2306,7 +1713,7 @@ gdu_device_filesystem_list_open_files (GduDevice
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2222,7 +2234,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                          op_filesystem_list_open_files_cb,
                                                                          data);
  }
-@@ -2319,12 +1714,13 @@ gdu_device_filesystem_list_open_files_sync (GduDevice  *device,
+@@ -2319,12 +1726,13 @@ gdu_device_filesystem_list_open_files_sync (GduDevice  *device,
          GPtrArray *processes;
  
          ret = NULL;
@@ -2237,7 +2249,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  out:
          return ret;
  }
-@@ -2338,7 +1734,7 @@ typedef struct {
+@@ -2338,7 +1746,7 @@ typedef struct {
  } RetrieveAtaSmartDataData;
  
  static void
@@ -2246,7 +2258,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          RetrieveAtaSmartDataData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2363,7 +1759,7 @@ gdu_device_drive_ata_smart_refresh_data (GduDevice
+@@ -2363,7 +1771,7 @@ gdu_device_drive_ata_smart_refresh_data (GduDevice
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2255,7 +2267,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                            (const char **) options,
                                                                            op_retrieve_ata_smart_data_cb,
                                                                            data);
-@@ -2378,7 +1774,7 @@ typedef struct {
+@@ -2378,7 +1786,7 @@ typedef struct {
  } DriveAtaSmartInitiateSelftestData;
  
  static void
@@ -2264,7 +2276,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          DriveAtaSmartInitiateSelftestData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2395,14 +1791,14 @@ gdu_device_op_drive_ata_smart_initiate_selftest (GduDevice
+@@ -2395,14 +1803,14 @@ gdu_device_op_drive_ata_smart_initiate_selftest (GduDevice
                                                   gpointer                                          user_data)
  {
          DriveAtaSmartInitiateSelftestData *data;
@@ -2281,7 +2293,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                                 test,
                                                                                 (const gchar **) options,
                                                                                 op_run_ata_smart_selftest_cb,
-@@ -2418,7 +1814,7 @@ typedef struct {
+@@ -2418,7 +1826,7 @@ typedef struct {
  } LinuxMdStopData;
  
  static void
@@ -2290,7 +2302,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxMdStopData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2443,7 +1839,7 @@ gdu_device_op_linux_md_stop (GduDevice                         *device,
+@@ -2443,7 +1851,7 @@ gdu_device_op_linux_md_stop (GduDevice                         *device,
  
          options[0] = NULL;
  
@@ -2299,7 +2311,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                             (const char **) options,
                                                             op_stop_linux_md_array_cb,
                                                             data);
-@@ -2458,7 +1854,7 @@ typedef struct {
+@@ -2458,7 +1866,7 @@ typedef struct {
  } LinuxMdCheckData;
  
  static void
@@ -2308,7 +2320,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxMdCheckData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2486,7 +1882,7 @@ gdu_device_op_linux_md_check (GduDevice                           *device,
+@@ -2486,7 +1894,7 @@ gdu_device_op_linux_md_check (GduDevice                           *device,
          if (options == NULL)
                  options = null_options;
  
@@ -2317,7 +2329,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                              (const char **) options,
                                                              op_check_linux_md_array_cb,
                                                              data);
-@@ -2501,7 +1897,7 @@ typedef struct {
+@@ -2501,7 +1909,7 @@ typedef struct {
  } LinuxMdAddSpareData;
  
  static void
@@ -2326,7 +2338,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxMdAddSpareData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2527,7 +1923,7 @@ gdu_device_op_linux_md_add_spare (GduDevice                                 *dev
+@@ -2527,7 +1935,7 @@ gdu_device_op_linux_md_add_spare (GduDevice                                 *dev
  
          options[0] = NULL;
  
@@ -2335,7 +2347,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                  component_objpath,
                                                                  (const char **) options,
                                                                  op_add_spare_to_linux_md_array_cb,
-@@ -2543,7 +1939,7 @@ typedef struct {
+@@ -2543,7 +1951,7 @@ typedef struct {
  } LinuxMdExpandData;
  
  static void
@@ -2344,7 +2356,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxMdExpandData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2569,11 +1965,10 @@ gdu_device_op_linux_md_expand (GduDevice                            *device,
+@@ -2569,11 +1977,10 @@ gdu_device_op_linux_md_expand (GduDevice                            *device,
  
          options[0] = NULL;
  
@@ -2360,7 +2372,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  }
  
  /* -------------------------------------------------------------------------------- */
-@@ -2585,7 +1980,7 @@ typedef struct {
+@@ -2585,7 +1992,7 @@ typedef struct {
  } LinuxMdRemoveComponentData;
  
  static void
@@ -2369,7 +2381,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxMdRemoveComponentData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2613,7 +2008,7 @@ gdu_device_op_linux_md_remove_component (GduDevice
+@@ -2613,7 +2020,7 @@ gdu_device_op_linux_md_remove_component (GduDevice
          n = 0;
          options[n] = NULL;
  
@@ -2378,7 +2390,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                         component_objpath,
                                                                         (const char **) options,
                                                                         op_remove_component_from_linux_md_array_cb,
-@@ -2632,7 +2027,7 @@ typedef struct {
+@@ -2632,7 +2039,7 @@ typedef struct {
  } CancelJobData;
  
  static void
@@ -2387,7 +2399,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          CancelJobData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2652,7 +2047,7 @@ gdu_device_op_cancel_job (GduDevice *device, GduDeviceCancelJobCompletedFunc cal
+@@ -2652,7 +2059,7 @@ gdu_device_op_cancel_job (GduDevice *device, GduDeviceCancelJobCompletedFunc cal
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2396,7 +2408,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                          op_cancel_job_cb,
                                                          data);
  }
-@@ -2666,7 +2061,7 @@ typedef struct {
+@@ -2666,7 +2073,7 @@ typedef struct {
  } DriveEjectData;
  
  static void
@@ -2405,7 +2417,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          DriveEjectData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2690,7 +2085,7 @@ gdu_device_op_drive_eject (GduDevice                        *device,
+@@ -2690,7 +2097,7 @@ gdu_device_op_drive_eject (GduDevice                        *device,
          data->user_data = user_data;
          options[0] = NULL;
  
@@ -2414,7 +2426,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                           (const char **) options,
                                                           op_eject_cb,
                                                           data);
-@@ -2705,7 +2100,7 @@ typedef struct {
+@@ -2705,7 +2112,7 @@ typedef struct {
  } DriveDetachData;
  
  static void
@@ -2423,7 +2435,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          DriveDetachData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2729,7 +2124,7 @@ gdu_device_op_drive_detach (GduDevice                        *device,
+@@ -2729,7 +2136,7 @@ gdu_device_op_drive_detach (GduDevice                        *device,
          data->user_data = user_data;
          options[0] = NULL;
  
@@ -2432,7 +2444,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                            (const char **) options,
                                                            op_detach_cb,
                                                            data);
-@@ -2744,7 +2139,7 @@ typedef struct {
+@@ -2744,7 +2151,7 @@ typedef struct {
  } DrivePollMediaData;
  
  static void
@@ -2441,7 +2453,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          DrivePollMediaData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2766,7 +2161,7 @@ gdu_device_op_drive_poll_media (GduDevice                        *device,
+@@ -2766,7 +2173,7 @@ gdu_device_op_drive_poll_media (GduDevice                        *device,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2450,7 +2462,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                                op_poll_media_cb,
                                                                data);
  }
-@@ -2780,7 +2175,7 @@ typedef struct {
+@@ -2780,7 +2187,7 @@ typedef struct {
  } DriveBenchmarkData;
  
  static void
@@ -2459,7 +2471,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                         GPtrArray *read_transfer_rate_results,
                         GPtrArray *write_transfer_rate_results,
                         GPtrArray *access_time_results,
-@@ -2815,7 +2210,7 @@ void gdu_device_op_drive_benchmark (GduDevice                             *devic
+@@ -2815,7 +2222,7 @@ void gdu_device_op_drive_benchmark (GduDevice                             *devic
          data->callback = callback;
          data->user_data = user_data;
  
@@ -2468,7 +2480,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
                                                               do_write_benchmark,
                                                               (const gchar **) options,
                                                               op_drive_benchmark_cb,
-@@ -2832,7 +2227,7 @@ typedef struct {
+@@ -2832,7 +2239,7 @@ typedef struct {
  } LinuxLvm2LVStopData;
  
  static void
@@ -2477,7 +2489,7 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
  {
          LinuxLvm2LVStopData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2857,10 +2252,10 @@ gdu_device_op_linux_lvm2_lv_stop (GduDevice                             *device,
+@@ -2857,10 +2264,10 @@ gdu_device_op_linux_lvm2_lv_stop (GduDevice                             *device,
  
          options[0] = NULL;
  
@@ -2495,7 +2507,15 @@ diff --git a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
 diff --git a/src/gdu/gdu-device.h b/src/gdu/gdu-device.h
 --- a/src/gdu/gdu-device.h
 +++ b/src/gdu/gdu-device.h
-@@ -211,7 +211,12 @@ const char *gdu_device_linux_loop_get_filename (GduDevice *device);
+@@ -64,6 +64,7 @@ struct _GduDeviceClass
+ 
+ GType       gdu_device_get_type              (void);
+ const char *gdu_device_get_object_path       (GduDevice   *device);
++gboolean gdu_device_is_gone (GduDevice *device);
+ GduDevice  *gdu_device_find_parent           (GduDevice   *device);
+ GduPool    *gdu_device_get_pool              (GduDevice   *device);
+ 
+@@ -211,7 +212,12 @@ const char *gdu_device_linux_loop_get_filename (GduDevice *device);
  gboolean      gdu_device_drive_ata_smart_get_is_available (GduDevice *device);
  guint64       gdu_device_drive_ata_smart_get_time_collected (GduDevice *device);
  const gchar  *gdu_device_drive_ata_smart_get_status (GduDevice *device);
@@ -3050,7 +3070,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  
  /**
   * SECTION:gdu-pool
-@@ -82,21 +78,18 @@ enum {
+@@ -82,21 +78,19 @@ enum {
  static GObjectClass *parent_class = NULL;
  static guint signals[LAST_SIGNAL] = { 0 };
  
@@ -3070,6 +3090,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +
 +        gboolean is_recomputing;
 +        gboolean recompute_again;
++        gboolean resync_again;
  
 -        DBusGConnection *bus;
 -        DBusGProxy *proxy;
@@ -3077,7 +3098,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  
          char *daemon_version;
          gboolean supports_luks_devices;
-@@ -134,16 +127,8 @@ gdu_pool_finalize (GduPool *pool)
+@@ -134,16 +128,8 @@ gdu_pool_finalize (GduPool *pool)
          g_hash_table_unref (pool->priv->object_path_to_expander);
          g_hash_table_unref (pool->priv->object_path_to_port);
  
@@ -3096,7 +3117,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  
          if (G_OBJECT_CLASS (parent_class)->finalize)
                  (* G_OBJECT_CLASS (parent_class)->finalize) (G_OBJECT (pool));
-@@ -909,8 +894,34 @@ ensure_hub_peripheral (GduPool *pool,
+@@ -909,8 +895,34 @@ ensure_hub_peripheral (GduPool *pool,
                             "gdu-category-peripheral");
  }
  
@@ -3132,7 +3153,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          GList *l;
          GList *devices;
-@@ -928,6 +939,7 @@ recompute_presentables (GduPool *pool)
+@@ -928,6 +940,7 @@ recompute_presentables (GduPool *pool)
          GduPresentable *hub_raid_lvm;
          GduPresentable *hub_multipath;
          GduPresentable *hub_peripheral;
@@ -3140,7 +3161,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  
          /* The general strategy for (re-)computing presentables is rather brute force; we
           * compute the complete set of presentables every time and diff it against the
-@@ -972,6 +984,7 @@ recompute_presentables (GduPool *pool)
+@@ -972,6 +985,7 @@ recompute_presentables (GduPool *pool)
          hub_raid_lvm = NULL;
          hub_multipath = NULL;
          hub_peripheral = NULL;
@@ -3148,7 +3169,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  
          /* First add all HBAs as Hub objects */
          adapters = gdu_pool_get_adapters (pool);
-@@ -1141,16 +1154,27 @@ recompute_presentables (GduPool *pool)
+@@ -1141,16 +1155,27 @@ recompute_presentables (GduPool *pool)
                                                                               &new_presentables);
                                  }
  
@@ -3184,7 +3205,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                                  }
  
                                  drive = _gdu_drive_new_from_device (pool, device, drive_parent);
-@@ -1450,468 +1474,181 @@ recompute_presentables (GduPool *pool)
+@@ -1450,468 +1475,194 @@ recompute_presentables (GduPool *pool)
          g_list_free (expanders);
  }
  
@@ -3451,7 +3472,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -/* ---------------------------------------------------------------------------------------------------- */
 +                identity = _gdu_ud_snapshot_get_identity (snapshot, object_path);
 +                device = g_hash_table_lookup (pool->priv->object_path_to_device, object_path);
-+                if (device != NULL && g_strcmp0 (identity, _gdu_device_get_identity (device)) != 0) {
++                if (device != NULL && g_strcmp0 (identity, _gdu_ud_proxy_get_identity (_gdu_device_get_proxy (device))) != 0) {
 +                        /* not in "seen", so it is removed below */
 +                        *out_again = TRUE;
 +                        _gdu_ud_device_properties_free (props);
@@ -3528,6 +3549,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +        g_hash_table_iter_init (&iter, pool->priv->object_path_to_device);
 +        while (g_hash_table_iter_next (&iter, NULL, (gpointer *) &device)) {
 +                if (!g_hash_table_contains (seen, gdu_device_get_object_path (device))) {
++                        _gdu_ud_proxy_set_gone (_gdu_device_get_proxy (device));
 +                        removed = g_list_prepend (removed, g_object_ref (device));
 +                        g_hash_table_iter_remove (&iter);
 +                }
@@ -3632,12 +3654,12 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                             port);
 -        g_signal_emit (pool, signals[PORT_ADDED], 0, port);
 -        //g_debug ("Added port %s", object_path);
--
--        recompute_presentables (pool);
 +        g_list_free (changed);
 +        g_list_free_full (added, g_object_unref);
 +        g_list_free_full (removed, g_object_unref);
  
+-        recompute_presentables (pool);
+-
 - out:
 -        ;
 +        return need_recompute;
@@ -3650,10 +3672,10 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
 -        GduPool *pool;
 -        GduPort *port;
+-
+-        pool = GDU_POOL (user_data);
 +        gboolean again;
  
--        pool = GDU_POOL (user_data);
--
 -        port = gdu_pool_get_port_by_object_path (pool, object_path);
 -        if (port == NULL) {
 -                g_warning ("No port to remove for remove %s", object_path);
@@ -3668,16 +3690,27 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        g_debug ("Removed port %s", object_path);
 -
 -        recompute_presentables (pool);
--
++        /* called by a receiver of a signal: the presentables of a device that is gone must go first,
++         * and that is done further up
++         */
++        if (pool->priv->is_recomputing && pool->priv->resync_again)
++                return;
+ 
 - out:
 -        ;
 +        /* receivers of the signals may drop the last reference */
 +        g_object_ref (pool);
 +        do {
 +                again = FALSE;
++                if (!pool->priv->is_recomputing)
++                        pool->priv->resync_again = FALSE;
 +                if (pool->priv->client != NULL && resync_devices (pool, TRUE, &again))
 +                        recompute_presentables (pool);
-+        } while (again);
++                if (pool->priv->is_recomputing) {
++                        pool->priv->resync_again |= again;
++                        break;
++                }
++        } while (again || pool->priv->resync_again);
 +        g_object_unref (pool);
  }
  
@@ -3785,7 +3818,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  /**
   * gdu_pool_new:
   *
-@@ -1939,261 +1676,54 @@ gdu_pool_new (void)
+@@ -1939,261 +1690,54 @@ gdu_pool_new (void)
          return pool;
  }
  
@@ -4073,7 +4106,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
          return NULL;
  }
  
-@@ -2801,7 +2331,7 @@ typedef struct {
+@@ -2801,7 +2345,7 @@ typedef struct {
  } LinuxMdStartData;
  
  static void
@@ -4082,7 +4115,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxMdStartData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2838,7 +2368,7 @@ gdu_pool_op_linux_md_start (GduPool *pool,
+@@ -2838,7 +2382,7 @@ gdu_pool_op_linux_md_start (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4091,7 +4124,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                                                       component_objpaths,
                                                       (const char **) options,
                                                       op_linux_md_start_cb,
-@@ -2854,7 +2384,7 @@ typedef struct {
+@@ -2854,7 +2398,7 @@ typedef struct {
  } LinuxMdCreateData;
  
  static void
@@ -4100,7 +4133,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxMdCreateData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2896,7 +2426,7 @@ gdu_pool_op_linux_md_create (GduPool *pool,
+@@ -2896,7 +2440,7 @@ gdu_pool_op_linux_md_create (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4109,7 +4142,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                                                        component_objpaths,
                                                        level,
                                                        stripe_size,
-@@ -2915,7 +2445,7 @@ typedef struct {
+@@ -2915,7 +2459,7 @@ typedef struct {
  } LinuxLvm2VGStartData;
  
  static void
@@ -4118,7 +4151,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGStartData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2943,11 +2473,10 @@ gdu_pool_op_linux_lvm2_vg_start (GduPool *pool,
+@@ -2943,11 +2487,10 @@ gdu_pool_op_linux_lvm2_vg_start (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4134,7 +4167,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  
-@@ -2960,7 +2489,7 @@ typedef struct {
+@@ -2960,7 +2503,7 @@ typedef struct {
  } LinuxLvm2VGStopData;
  
  static void
@@ -4143,7 +4176,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGStopData *data = user_data;
          _gdu_error_fixup (error);
-@@ -2988,11 +2517,10 @@ gdu_pool_op_linux_lvm2_vg_stop (GduPool *pool,
+@@ -2988,11 +2531,10 @@ gdu_pool_op_linux_lvm2_vg_stop (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4159,7 +4192,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3004,7 +2532,7 @@ typedef struct {
+@@ -3004,7 +2546,7 @@ typedef struct {
  } LinuxLvm2LVStartData;
  
  static void
@@ -4168,7 +4201,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2LVStartData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3033,12 +2561,10 @@ gdu_pool_op_linux_lvm2_lv_start (GduPool *pool,
+@@ -3033,12 +2575,10 @@ gdu_pool_op_linux_lvm2_lv_start (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4185,7 +4218,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3051,7 +2577,7 @@ typedef struct {
+@@ -3051,7 +2591,7 @@ typedef struct {
  } LinuxLvm2VGSetNameData;
  
  static void
@@ -4194,7 +4227,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGSetNameData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3077,11 +2603,10 @@ gdu_pool_op_linux_lvm2_vg_set_name (GduPool *pool,
+@@ -3077,11 +2617,10 @@ gdu_pool_op_linux_lvm2_vg_set_name (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4210,7 +4243,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3093,7 +2618,7 @@ typedef struct {
+@@ -3093,7 +2632,7 @@ typedef struct {
  } LinuxLvm2LVSetNameData;
  
  static void
@@ -4219,7 +4252,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2LVSetNameData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3120,12 +2645,10 @@ gdu_pool_op_linux_lvm2_lv_set_name (GduPool *pool,
+@@ -3120,12 +2659,10 @@ gdu_pool_op_linux_lvm2_lv_set_name (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4236,7 +4269,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3137,7 +2660,7 @@ typedef struct {
+@@ -3137,7 +2674,7 @@ typedef struct {
  } LinuxLvm2LVRemoveData;
  
  static void
@@ -4245,7 +4278,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2LVRemoveData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3166,12 +2689,10 @@ gdu_pool_op_linux_lvm2_lv_remove (GduPool *pool,
+@@ -3166,12 +2703,10 @@ gdu_pool_op_linux_lvm2_lv_remove (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4262,7 +4295,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3183,7 +2704,7 @@ typedef struct {
+@@ -3183,7 +2718,7 @@ typedef struct {
  } LinuxLvm2LVCreateData;
  
  static void
@@ -4271,7 +4304,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                              char       *create_logical_volume_object_path,
                              GError *error,
                              gpointer user_data)
-@@ -3196,6 +2717,14 @@ op_linux_lvm2_lv_create_cb (DBusGProxy *proxy,
+@@ -3196,6 +2731,14 @@ op_linux_lvm2_lv_create_cb (DBusGProxy *proxy,
          g_free (data);
  }
  
@@ -4286,7 +4319,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  void
  gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
                                    const gchar *group_uuid,
-@@ -3238,18 +2767,10 @@ gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
+@@ -3238,18 +2781,10 @@ gdu_pool_op_linux_lvm2_lv_create (GduPool *pool,
          }
          fsoptions[n] = NULL;
  
@@ -4309,7 +4342,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3261,7 +2782,7 @@ typedef struct {
+@@ -3261,7 +2796,7 @@ typedef struct {
  } LinuxLvm2VGAddPVData;
  
  static void
@@ -4318,7 +4351,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGAddPVData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3290,12 +2811,10 @@ gdu_pool_op_linux_lvm2_vg_add_pv (GduPool *pool,
+@@ -3290,12 +2825,10 @@ gdu_pool_op_linux_lvm2_vg_add_pv (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4335,7 +4368,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3307,7 +2826,7 @@ typedef struct {
+@@ -3307,7 +2840,7 @@ typedef struct {
  } LinuxLvm2VGRemovePVData;
  
  static void
@@ -4344,7 +4377,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
          LinuxLvm2VGRemovePVData *data = user_data;
          _gdu_error_fixup (error);
-@@ -3336,12 +2855,10 @@ gdu_pool_op_linux_lvm2_vg_remove_pv (GduPool *pool,
+@@ -3336,12 +2869,10 @@ gdu_pool_op_linux_lvm2_vg_remove_pv (GduPool *pool,
          data->callback = callback;
          data->user_data = user_data;
  
@@ -4361,7 +4394,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  /* ---------------------------------------------------------------------------------------------------- */
-@@ -3372,47 +2889,12 @@ gdu_pool_get_daemon_version (GduPool *pool)
+@@ -3372,47 +2903,12 @@ gdu_pool_get_daemon_version (GduPool *pool)
  gboolean
  gdu_pool_is_daemon_inhibited (GduPool *pool)
  {
@@ -4411,7 +4444,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  /**
   * gdu_pool_get_known_filesystems:
   * @pool: A #GduPool.
-@@ -3484,14 +2966,14 @@ const gchar *
+@@ -3484,14 +2980,14 @@ const gchar *
  gdu_pool_get_ssh_user_name (GduPool *pool)
  {
          g_assert (pool != NULL);
@@ -4428,7 +4461,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  }
  
  static void
-@@ -3514,23 +2996,13 @@ remove_all_objects_and_dbus_proxies (GduPool *pool)
+@@ -3514,23 +3010,13 @@ remove_all_objects_and_dbus_proxies (GduPool *pool)
          pool->priv->presentables = NULL;
  
          if (pool->priv->proxy != NULL) {
@@ -4741,7 +4774,7 @@ diff --git a/src/gdu/gdu-private.h b/src/gdu/gdu-private.h
 +                                               const char       *object_path,
 +                                               const char       *identity,
 +                                               DeviceProperties *props);
-+const char *_gdu_device_get_identity          (GduDevice        *device);
++GduUdProxy *_gdu_device_get_proxy             (GduDevice        *device);
  
  GduVolume   *_gdu_volume_new_from_device      (GduPool *pool, GduDevice *volume, GduPresentable *enclosing_presentable);
  GduDrive    *_gdu_drive_new_from_device       (GduPool *pool, GduDevice *drive, GduPresentable *enclosing_presentable);
@@ -5068,3 +5101,25 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  
  #include <config.h>
  #include <glib-object.h>
+@@ -657,6 +656,21 @@ create_linux_md_do (CreateLinuxMdData *data)
+                 objpaths = g_ptr_array_new ();
+                 for (n = 0; n < data->components->len; n++) {
+                         GduDevice *d = GDU_DEVICE (data->components->pdata[n]);
++
++                        if (gdu_device_is_gone (d)) {
++                                GError *error;
++
++                                error = g_error_new (GDU_ERROR, GDU_ERROR_FAILED,
++                                                     _("A component was removed in the meantime"));
++                                gdu_shell_raise_error (data->shell,
++                                                       NULL,
++                                                       error,
++                                                       _("Error creating RAID array"));
++                                g_error_free (error);
++                                g_ptr_array_free (objpaths, TRUE);
++                                create_linux_md_data_free (data);
++                                return;
++                        }
+                         g_ptr_array_add (objpaths, (gpointer) gdu_device_get_object_path (d));
+                 }
+ 
