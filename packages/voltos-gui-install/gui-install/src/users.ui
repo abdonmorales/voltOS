@@ -570,59 +570,6 @@
                     <property name="visible">True</property>
                     <property name="spacing">4</property>
                     <child>
-                      <object class="GtkHBox" id="desktophbox">
-                        <property name="visible">True</property>
-                        <property name="spacing">12</property>
-                        <child>
-                          <object class="GtkLabel" id="desktoplabel">
-                            <property name="visible">True</property>
-                            <property name="xalign">0</property>
-                            <property name="xpad">10</property>
-                            <property name="label" translatable="yes">&lt;span font="Arial Bold"&gt;Desktop:&lt;/span&gt;</property>
-                            <property name="use_markup">True</property>
-                          </object>
-                          <packing>
-                            <property name="expand">False</property>
-                            <property name="fill">False</property>
-                          </packing>
-                        </child>
-                        <child>
-                          <object class="GtkRadioButton" id="materadiobutton">
-                            <property name="label" translatable="yes">_MATE (recommended)</property>
-                            <property name="visible">True</property>
-                            <property name="can_focus">True</property>
-                            <property name="use_underline">True</property>
-                            <property name="active">True</property>
-                            <property name="draw_indicator">True</property>
-                          </object>
-                          <packing>
-                            <property name="expand">False</property>
-                            <property name="fill">False</property>
-                            <property name="position">1</property>
-                          </packing>
-                        </child>
-                        <child>
-                          <object class="GtkRadioButton" id="gnome2radiobutton">
-                            <property name="label" translatable="yes">_OpenSun (based on GNOME 2.32)</property>
-                            <property name="visible">True</property>
-                            <property name="can_focus">True</property>
-                            <property name="use_underline">True</property>
-                            <property name="draw_indicator">True</property>
-                            <property name="group">materadiobutton</property>
-                          </object>
-                          <packing>
-                            <property name="expand">False</property>
-                            <property name="fill">False</property>
-                            <property name="position">2</property>
-                          </packing>
-                        </child>
-                      </object>
-                      <packing>
-                        <property name="expand">False</property>
-                        <property name="fill">False</property>
-                      </packing>
-                    </child>
-                    <child>
                       <object class="GtkCheckButton" id="sciencecheckbutton">
                         <property name="margin_left">10</property>
                         <property name="label" translatable="yes">_Science: Octave, Python (Jupyter, NumPy, SciPy), R, Maxima</property>
@@ -634,7 +581,7 @@
                       <packing>
                         <property name="expand">False</property>
                         <property name="fill">False</property>
-                        <property name="position">1</property>
+                        <property name="position">0</property>
                       </packing>
                     </child>
                     <child>
@@ -649,7 +596,7 @@
                       <packing>
                         <property name="expand">False</property>
                         <property name="fill">False</property>
-                        <property name="position">2</property>
+                        <property name="position">1</property>
                       </packing>
                     </child>
                     <child>
@@ -657,14 +604,14 @@
                         <property name="visible">True</property>
                         <property name="xalign">0</property>
                         <property name="xpad">10</property>
-                        <property name="label" translatable="yes">&lt;small&gt;OpenSun and these tools are downloaded during installation and need an Internet connection.&lt;/small&gt;</property>
+                        <property name="label" translatable="yes">&lt;small&gt;These tools are downloaded during installation and need an Internet connection.&lt;/small&gt;</property>
                         <property name="use_markup">True</property>
                         <property name="wrap">True</property>
                       </object>
                       <packing>
                         <property name="expand">False</property>
                         <property name="fill">False</property>
-                        <property name="position">3</property>
+                        <property name="position">2</property>
                       </packing>
                     </child>
                   </object>
@@ -676,7 +623,7 @@
                 <property name="visible">True</property>
                 <property name="xalign">0</property>
                 <property name="ypad">5</property>
-                <property name="label" translatable="yes">&lt;span font="Arial Bold"&gt;Choose the software to install.&lt;/span&gt;</property>
+                <property name="label" translatable="yes">&lt;span font="Arial Bold"&gt;Choose additional software to install.&lt;/span&gt;</property>
                 <property name="use_markup">True</property>
               </object>
             </child>

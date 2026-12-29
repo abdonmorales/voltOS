@@ -20,6 +20,9 @@ below 1.0 are pre-releases.
   services, Apple disks, Mac QEMU runner), the `zfs-dkms` release gate and
   installer download retries. See `NEWS.md`.
 
+- **1.0**: OpenSun, OpenSun OS's desktop based on GNOME 2.32, replaces MATE on the
+  ISO and in the installers. MATE is deprecated.
+
 ## The 1.0 bar
 
 OpenSun OS aims to be 1.0 in early January 2027, once a beta has been tested. All
@@ -64,6 +67,9 @@ Installed systems need no reinstall between releases.
 - **0.2 to 0.3 to 1.0:** run `doas pacman -Syu` and reboot. (0.1 systems
   should reinstall.) Read the
   "Known issues" of each release in `NEWS.md` first.
+- **MATE installations** keep MATE when they update, but it is no longer
+  supported: `/usr/lib/voltos/mate-to-opensun` moves them to OpenSun (see
+  the README).
 - **x86_64 systems installed before 2026-11-13** have no Arch mirror
   configured; apply the one-line fix in the README's "Updates" section before
   updating.
