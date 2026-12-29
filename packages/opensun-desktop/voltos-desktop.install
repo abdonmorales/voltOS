@@ -36,6 +36,9 @@ post_install() {
 	# still in its old version at this point.
 	local old
 	old=$(pacman -Q voltos-desktop 2>/dev/null | cut -d' ' -f2)
+	# The empty package that replaced it: an interrupted update, whose old
+	# version nothing tells any more (opensun-convert puts this one back).
+	[ "$(vercmp "${old:-0}" 2027)" -lt 0 ] || old=0
 	if [ -n "$old" ]; then
 		post_upgrade "$1" "$old"
 	else

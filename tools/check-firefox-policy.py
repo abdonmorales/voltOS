@@ -2,7 +2,7 @@
 """Start Firefox with a new profile and check that telemetry is off in it.
 
 Asks the running browser, over Marionette, for the settings that
-packages/voltos-branding/firefox-policies.json turns off.  This also catches
+packages/opensun-branding/firefox-policies.json turns off.  This also catches
 a policy file that Firefox does not read, or a policy that a newer Firefox
 has renamed.  Sponsored shortcuts and address-bar suggestions are not checked:
 they read as off here without the policy too.  Usage: check-firefox-policy.py [firefox]; smoke-qemu.sh runs it

@@ -1245,7 +1245,7 @@ install)
 		wait_greeter "$timeout"
 		sb=$(guest_sh 'sbctl status 2>&1')
 		printf '%s\n' "$sb"
-		printf '%s\n' "$sb" | grep -Eq 'Secure Boot:.*Enabled' || {
+		grep -Eq 'Secure Boot:.*Enabled' <<<"$sb" || {
 			echo "smoke-qemu.sh: Secure Boot is not enabled after reboot" >&2
 			exit 1
 		}

@@ -139,6 +139,7 @@ restore_packages()
 		pkg=opensun-${name#voltos-}
 		compgen -G "$LOCAL/$pkg-[0-9]*" >/dev/null || bad+=("$pkg")
 	done < <(installed)
+	compgen -G "$LOCAL/opensun-convert-[0-9]*" >/dev/null || bad+=(opensun-convert)
 	[ "${#bad[@]}" -gt 0 ] || return 0
 	log "restoring ${bad[*]}"
 	# Such a record stops any transaction that has to do with it, even one
@@ -334,6 +335,8 @@ download_desktop()
 # do it when the system boots ("!": only then), and to forget about it.
 finish()
 {
+	# pacman must know this package to remove it.
+	restore_packages || exit 1
 	mkdir -p "${UNLOCK%/*}"
 	printf 'r! %s\n' /var/lib/pacman/db.lck /var/lib/opensun-convert.pacman \
 	    "/etc/tmpfiles.d/${UNLOCK##*/}" >"$UNLOCK" || exit 1
