@@ -3,14 +3,17 @@
 # gnome-control-center 2.32, GNOME 2's preferences (appearance, display,
 # keyboard, mouse, keybindings, windows, accessibility, network proxy,
 # default applications) and its control-center shell.  From GNOME's
-# release, for x86_64 and AArch64, without about-me (it needs Evolution
-# Data Server), the application indicator and manuals.  It takes
-# gnome-control-center 3's commands, so the two cannot be installed
-# together.
+# release, for x86_64 and AArch64, without the application indicator and
+# manuals.  It takes gnome-control-center 3's commands, so the two cannot be
+# installed together.
+#
+# About Me (the user's picture and password) comes without its address card,
+# which needed Evolution Data Server, and without fingerprints: 0001 and the
+# two gnome-about-me files, which replace the release's.
 
 pkgname=gnome-control-center2
 pkgver=2.32.1
-pkgrel=2
+pkgrel=3
 pkgdesc="Preferences of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-control-center"
@@ -18,20 +21,28 @@ license=('GPL-2.0-or-later')
 depends=('gtk2' 'gconf' 'dbus-glib' 'gnome-desktop2' 'gnome-menus2' 'libgnomekbd2'
          'libxklavier' 'libunique' 'metacity2' 'gnome-settings-daemon2'
          'libcanberra-gtk2' 'libxml2' 'libxss' 'libxcursor' 'libxft'
-         'librsvg' 'desktop-file-utils' 'shared-mime-info')
+         'librsvg' 'desktop-file-utils' 'shared-mime-info'
+         # About Me: the login screen's picture, the login keyring's password.
+         'accountsservice' 'libgnome-keyring')
 makedepends=('intltool' 'gtk2' 'gconf' 'dbus-glib' 'gnome-desktop2' 'gnome-menus2'
              'libgnomekbd2' 'libxklavier' 'libunique' 'metacity2'
              'gnome-settings-daemon2' 'libcanberra-gtk2' 'libcanberra' 'libxml2'
              'libxss' 'libxcursor' 'libxft' 'librsvg' 'startup-notification'
-             'glib2-devel' 'xorgproto')
+             'libgnome-keyring' 'glib2-devel' 'xorgproto')
 conflicts=('gnome-control-center')
 options=('!emptydirs')
 source=("https://download.gnome.org/sources/gnome-control-center/${pkgver%.*}/gnome-control-center-$pkgver.tar.bz2"
+        '0001-about-me-without-evolution.patch'
+        'gnome-about-me.c'
+        'gnome-about-me-dialog.ui'
         'double-click-on.svg'
         'double-click-off.svg'
         'double-click-maybe.svg')
 # From GNOME's gnome-control-center-2.32.1.sha256sum.
 sha256sums=('7c568b57358e5c08f4d8dd76dbac7df2539135ad081872b60514b7a8ac797e66'
+            'SKIP'
+            'SKIP'
+            'SKIP'
             'SKIP'
             'SKIP'
             'SKIP')
@@ -45,6 +56,8 @@ prepare() {
     done
     cd gnome-control-center-$pkgver
     sed -i 's/^SUBDIRS = po libwindow-settings capplets font-viewer help \\$/SUBDIRS = po libwindow-settings capplets font-viewer \\/' Makefile.in
+    patch -Np1 -i ../0001-about-me-without-evolution.patch
+    cp ../gnome-about-me.c ../gnome-about-me-dialog.ui capplets/about-me/
 }
 
 build() {
@@ -61,9 +74,12 @@ build() {
     # Written before binutils stopped resolving symbols through the
     # libraries a library pulls in; AArch64's link fails without it.
     export LDFLAGS+=" -Wl,--copy-dt-needed-entries"
+    # About Me's libraries: libgnome-keyring in place of Evolution's.
+    export LIBEBOOK_CFLAGS="$(pkg-config --cflags gnome-keyring-1)"
+    export LIBEBOOK_LIBS="$(pkg-config --libs gnome-keyring-1)"
     ./configure --prefix=/usr --sbindir=/usr/bin --sysconfdir=/etc --localstatedir=/var \
         --libexecdir=/usr/lib/gnome-control-center --disable-static \
-        --disable-aboutme --disable-appindicator --disable-update-mimedb \
+        --enable-aboutme --disable-appindicator --disable-update-mimedb \
         --disable-scrollkeeper --disable-schemas-install
     make
 }
