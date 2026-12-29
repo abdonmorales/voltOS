@@ -6,10 +6,11 @@ post_install() {
 	# still in its old version at this point.
 	local old
 	old=$(pacman -Q voltos-zfs-snapshots 2>/dev/null | cut -d' ' -f2)
+	[ -n "$old" ] || return 0
 	# The empty package that replaced it: the old version is not known any
 	# more (an interrupted update).
-	[ "$(vercmp "${old:-0}" 2027)" -lt 0 ] || old=0
-	[ -z "$old" ] || post_upgrade "$1" "$old"
+	[ "$(vercmp "$old" 2027)" -lt 0 ] || old=0
+	post_upgrade "$1" "$old"
 }
 
 post_upgrade() {
