@@ -914,23 +914,47 @@ install_software()
 	log "Installed ${installed[*]}"
 }
 
-# Processes that a chroot into the installed system left running (gpg-agent,
-# for one).
+# Processes that keep the target busy:
+#   root     run inside it: what a chroot left behind (gpg-agent, for one)
+#   open     also those that have a file or directory of it open
+#   mounted  those that still see it mounted, at whatever path, in a mount
+#            namespace that release_target could not reach (a sandbox or a
+#            container); never the live system's services
 target_processes()
 {
-	local d
+	local d pid ns sid stat
+	ns=$(readlink /proc/$$/ns/mnt)
+	stat=$(cat /proc/$$/stat)
+	read -r _ _ _ sid _ <<<"${stat##*) }"
 	for d in /proc/[0-9]*; do
+		pid=${d#/proc/}
+		if [ "$1" = mounted ]; then
+			[ "$(readlink "$d/ns/mnt" 2>/dev/null)" != "$ns" ] &&
+			    grep -qsE " [^ ]*${TARGET}[ /]| - zfs ${POOL}[ /]" "$d/mountinfo" &&
+			    ! grep -qs '/system\.slice/' "$d/cgroup" || continue
+			echo "$pid"
+			continue
+		fi
 		case $(readlink "$d/root" 2>/dev/null) in
-		"$TARGET" | "$TARGET"/*) echo "${d#/proc/}" ;;
+		"$TARGET" | "$TARGET"/*) echo "$pid"; continue ;;
 		esac
+		# Not the installer, nor the shell it was started from.
+		[ "$1" = open ] && [ "$pid" != 1 ] || continue
+		stat=$(cat "$d/stat" 2>/dev/null) || continue
+		read -r _ _ _ stat _ <<<"${stat##*) }"
+		[ "$stat" != "$sid" ] || continue
+		if { readlink "$d/cwd" "$d/exe" "$d"/fd/* 2>/dev/null || :; } |
+		    awk -v t="$TARGET" '$0 == t || index($0, t "/") == 1 { f = 1 } END { exit !f }'; then
+			echo "$pid"
+		fi
 	done
 }
 
-# Stop them, naming each in the log.
+# Stop those processes (target_processes $1), naming each in the log.
 stop_target_processes()
 {
 	local pids pid
-	pids=$(target_processes)
+	pids=$(target_processes "$1")
 	[ -n "$pids" ] || return 0
 	for pid in $pids; do
 		log "Stopping a process left in the target: $pid $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
@@ -938,7 +962,7 @@ stop_target_processes()
 	# shellcheck disable=SC2086
 	kill -TERM $pids 2>/dev/null || true
 	sleep 2
-	pids=$(target_processes)
+	pids=$(target_processes "$1")
 	# shellcheck disable=SC2086
 	[ -z "$pids" ] || kill -KILL $pids 2>/dev/null || true
 }
@@ -969,11 +993,13 @@ release_target()
 	done
 }
 
-# After a failure to unmount the target or export the pool.
+# After a failure to unmount the target or export the pool.  Files are looked
+# for first: a lazy unmount hides whose they are.
 free_target()
 {
+	stop_target_processes open
 	release_target
-	stop_target_processes
+	stop_target_processes mounted
 	sleep 2
 }
 
@@ -998,11 +1024,13 @@ finish_hfsplus()
 	for try in {1..15}; do
 		log "+ umount -R $TARGET"
 		umount -R "$TARGET" >>"$LOG" 2>&1 && break
+		# release_target may have unmounted it here too.
+		findmnt "$TARGET" >/dev/null || break
 		[ "$try" -lt 15 ] || die "command failed: umount -R $TARGET"
 		free_target
 	done
 	# Mounted anywhere else, the volume would not be marked clean.
-	release_target
+	free_target
 	if [ "$HFS_DIRECT" = 1 ]; then
 		log "OpenSun OS is installed on $DISK."
 		return 0
@@ -1016,7 +1044,7 @@ finish()
 {
 	log "Finishing"
 	TARGET_MOUNTS=$(findmnt -Rrno TARGET "$TARGET" | tac)
-	stop_target_processes
+	stop_target_processes root
 	sync
 	[ "$FILESYSTEM" = hfsplus ] || umount "$TARGET/boot/efi" 2>/dev/null || true
 	# The installation log, for the installed system's owner.
