@@ -914,9 +914,13 @@ install_software()
 	log "Installed ${installed[*]}"
 }
 
+# Whether process $1 is a service of the live system.  An unattended
+# installation is one too: what it started itself does not count.
 live_service()
 {
-	[ "$1" = 1 ] || grep -qs '/system\.slice/' "/proc/$1/cgroup"
+	[ "$1" != 1 ] || return 0
+	grep -qs '/system\.slice/' "/proc/$1/cgroup" &&
+	    [ "$(cat "/proc/$1/cgroup" 2>/dev/null)" != "$(cat /proc/$$/cgroup)" ]
 }
 
 # Processes that keep the target busy:
@@ -948,11 +952,15 @@ target_processes()
 		case $(readlink "$d/root" 2>/dev/null) in
 		"$TARGET" | "$TARGET"/*) echo "$pid"; continue ;;
 		esac
-		[ "$1" = open ] && ! live_service "$pid" || continue
+		[ "$1" = open ] || continue
 		case $own in *" $pid "*) continue ;; esac
 		if { readlink "$d/cwd" "$d/exe" "$d"/fd/* 2>/dev/null
 		    awk '{ print $6 }' "$d/maps" 2>/dev/null || :; } |
 		    awk -v t="$TARGET" '$0 == t || index($0, t "/") == 1 { f = 1 } END { exit !f }'; then
+			if live_service "$pid"; then
+				log "In use by a service: $pid $(tr '\0' ' ' <"$d/cmdline" 2>/dev/null)"
+				continue
+			fi
 			echo "$pid"
 		fi
 	done
