@@ -17,7 +17,7 @@
 
 pkgname=opensun-gnome2
 pkgver=2026.11
-pkgrel=8
+pkgrel=9
 pkgdesc="OpenSun desktop, based on GNOME 2.32, with OpenSun OS's defaults (Nimbus)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
@@ -31,7 +31,9 @@ depends=('gnome-session2' 'gnome-settings-daemon2' 'metacity2' 'gnome-panel2'
          'network-manager-applet' 'hunspell-en_us' 'gnome-help2'
          # Notifications, and what File Roller opens and makes ZIP files with
          # (MATE brought its own before).
-         'notification-daemon' 'zip' 'unzip')
+         'notification-daemon' 'zip' 'unzip'
+         # System information in the terminal (opensun-branding has its logo).
+         'fastfetch')
 # Replaces GNOME Flashback: pacman offers to remove it along with the GNOME 3
 # programs GNOME 2 takes the place of (metacity, gnome-panel, gnome-session,
 # gnome-settings-daemon, nautilus; each GNOME 2 package declares its own), and

@@ -1,0 +1,21 @@
+// OpenSun OS's defaults for fastfetch: the OpenSun emblem.  Your own
+// ~/.config/fastfetch/config.jsonc is used instead of this file.
+// 38;5;136 is a gold that reads on both light and dark terminals.
+{
+    "logo": {
+        "type": "file",
+        "source": "/usr/share/voltos/fastfetch-logo.txt",
+        "color": { "1": "1;38;5;136" }
+    },
+    "display": {
+        "color": "38;5;136"
+    },
+    // fastfetch's own default list: a configuration file must name it.
+    "modules": [
+        "title", "separator", "os", "host", "kernel", "uptime", "packages",
+        "shell", "display", "de", "wm", "wmtheme", "theme", "icons", "font",
+        "cursor", "terminal", "terminalfont", "cpu", "gpu", "memory", "swap",
+        "disk", "localip", "battery", "poweradapter", "locale", "break",
+        "colors"
+    ]
+}

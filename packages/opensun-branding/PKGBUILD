@@ -2,7 +2,7 @@
 
 pkgname=opensun-branding
 pkgver=2026.11
-pkgrel=10
+pkgrel=11
 pkgdesc="OpenSun OS identity: os-release, logo and shared defaults (Nimbus, pico as editor)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
@@ -23,11 +23,13 @@ source=('os-release'
         'voltos-editor.sh'
         'firefox-policies.json'
         'voltos-privacy.sh'
-        '90-voltos-connectivity.conf')
+        '90-voltos-connectivity.conf'
+        'fastfetch.jsonc'
+        'fastfetch-logo.txt')
 # In backup=(), an administrator's own policies.json is kept: pacman puts
 # ours next to it as policies.json.pacnew instead of refusing the update.
-backup=('etc/firefox/policies/policies.json')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+backup=('etc/firefox/policies/policies.json' 'etc/xdg/fastfetch/config.jsonc')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
     install -Dm644 os-release "${pkgdir}"/usr/share/voltos/os-release
@@ -55,6 +57,10 @@ package() {
     install -Dm644 gtk4-nimbus.css \
         "${pkgdir}"/etc/skel/.config/gtk-4.0/gtk.css
     install -Dm755 apply-identity "${pkgdir}"/usr/lib/voltos/apply-identity
+
+    # fastfetch, which knows no OpenSun OS and would show Arch's logo.
+    install -Dm644 fastfetch.jsonc "${pkgdir}"/etc/xdg/fastfetch/config.jsonc
+    install -Dm644 fastfetch-logo.txt "${pkgdir}"/usr/share/voltos/fastfetch-logo.txt
 
     # LOGO=voltos-logo in os-release; GNOME's About page and GDM look it
     # up in the icon theme (nimbus -> hicolor).

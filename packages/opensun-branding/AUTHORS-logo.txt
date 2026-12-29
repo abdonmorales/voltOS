@@ -1,9 +1,7 @@
-The OpenSun OS logo is currently Tux, the Linux mascot.
+The OpenSun OS logo is the OpenSun emblem, OPEN over SUN in a tilted square,
+supplied by Abdon Morales.
 
-Tux.svg from Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Tux.svg),
-originally drawn by Larry Ewing <lewing@isc.tamu.edu> with The GIMP.
-Permission to use and/or modify the image is granted provided Larry Ewing
-and The GIMP are acknowledged.
-
-OpenSun OS's copy only widens the drawing's canvas (viewBox) to a square so it
-fits icon slots; the artwork itself is unchanged.
+voltos-logo.svg keeps its file name because os-release (LOGO=voltos-logo), the
+panel menu and the installer look it up by that name. It is deep gold (#b87d00),
+which reads on white and on the gray panel; on dark backgrounds the emblem is
+yellow (#ffc91a).

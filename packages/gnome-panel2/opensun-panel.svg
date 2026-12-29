@@ -1,18 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-<!-- The panel's icon with the OpenSun logo, drawn for VoltOS (MIT). -->
+<!-- The OpenSun emblem (OPEN over SUN), supplied by Abdon Morales. -->
 <defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="0"><stop offset=".7" stop-color="#dcdcd4"/><stop offset="1" stop-color="#dcdcd4" stop-opacity="0"/></linearGradient></defs>
 <rect x="0" y="10" width="47" height="28" fill="url(#p)"/>
 <path d="M0 10.500 H34 M0 37.500 H34" stroke="#8d8d85"/>
 <rect x="1.500" y="12.500" width="10" height="23" rx="1" fill="#eeeee8" stroke="#8d8d85"/>
 <path d="M8.500 20.500 V27.500 L4.500 24 Z" fill="#333"/>
-<g transform="translate(14 12) scale(.5)"><path fill="#ee7a0a" d="M39.31 21.58 L47.00 24.00 L39.31 26.42 Q41.00 24.00 39.31 21.58 Z"/>
-<path fill="#ee7a0a" d="M33.11 11.46 L40.26 7.74 L36.54 14.89 Q36.02 11.98 33.11 11.46 Z"/>
-<path fill="#ee7a0a" d="M21.58 8.69 L24.00 1.00 L26.42 8.69 Q24.00 7.00 21.58 8.69 Z"/>
-<path fill="#ee7a0a" d="M11.46 14.89 L7.74 7.74 L14.89 11.46 Q11.98 11.98 11.46 14.89 Z"/>
-<path fill="#ee7a0a" d="M8.69 26.42 L1.00 24.00 L8.69 21.58 Q7.00 24.00 8.69 26.42 Z"/>
-<path fill="#ee7a0a" d="M14.89 36.54 L7.74 40.26 L11.46 33.11 Q11.98 36.02 14.89 36.54 Z"/>
-<path fill="#ee7a0a" d="M26.42 39.31 L24.00 47.00 L21.58 39.31 Q24.00 41.00 26.42 39.31 Z"/>
-<path fill="#ee7a0a" d="M36.54 33.11 L40.26 40.26 L33.11 36.54 Q36.02 36.02 36.54 33.11 Z"/>
-<path fill="#ee7a0a" d="M28.68 12.41 A12.5 12.5 0 1 0 35.59 19.32 L30.73 22.07 A7 7 0 1 1 25.93 17.27 Z"/>
+<g fill="#b87d00" transform="translate(13 11) scale(0.084967) translate(5 5)">
+<g transform="translate(147 147.5) rotate(-45) scale(2.3824257) translate(-47 -47)" fill-rule="evenodd">
+<path d="M0 11 A11 11 0 0 1 22 11 V35 A11 11 0 0 1 0 35 Z M10 11 V35 A1 1 0 0 0 12 35 V11 A1 1 0 0 0 10 11 Z" transform="translate(0 0)" />
+<path d="M0 11 A11 11 0 0 1 22 11 V25 A11 11 0 0 1 11 36 H10 V46 H0 Z M10 11 V25 A1 1 0 0 0 12 25 V11 A1 1 0 0 0 10 11 Z" transform="translate(24 0)" />
+<path d="M22 0 V12 H11 A1 1 0 0 0 10 13 V15 A1 1 0 0 0 11 16 H22 V30 H11 A1 1 0 0 0 10 31 V33 A1 1 0 0 0 11 34 H22 V46 H11 A11 11 0 0 1 0 35 V11 A11 11 0 0 1 11 0 Z" transform="translate(48 0)" />
+<path d="M0 46 V11 A11 11 0 0 1 22 11 V46 H12 V11 A1 1 0 0 0 10 11 V46 Z" transform="translate(72 0)" />
+<path d="M46 0 H11 A11 11 0 0 0 11 22 H46 V12 H11 A1 1 0 0 1 11 10 H46 Z M0 24 H35 A11 11 0 0 1 35 46 H10 A10 10 0 0 1 0 36 H35 A1 1 0 0 0 35 34 H0 Z" transform="translate(0 48)" />
+<path d="M0 0 V35 A11 11 0 0 0 22 35 V0 H12 V35 A1 1 0 0 1 10 35 V0 Z" transform="translate(48 48)" />
+<path d="M0 46 V11 A11 11 0 0 1 22 11 V36 A10 10 0 0 1 12 46 V11 A1 1 0 0 0 10 11 V46 Z" transform="translate(72 48)" />
+</g>
 </g>
 </svg>
