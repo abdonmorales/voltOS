@@ -18,12 +18,12 @@ OpenSun OS is an Arch Linux–based desktop distribution with:
   text-mode installer is the fallback. Both run `voltos-install`, which
   copies the tested live system onto the ZFS pool, so installing works
   offline.
-- **Secure Boot, with your own keys.** `doas voltos-secureboot enable` enrols
+- **Secure Boot, with your own keys.** `doas opensun-secureboot enable` enrols
   machine-owner keys (plus Microsoft's) and signs ZFSBootMenu and the kernels;
   updates are re-signed automatically.
 - **Tools for science and engineering, on request.** The installer can add
-  `voltos-science` (GNU Octave, Python with Jupyter and the SciPy stack, R,
-  Maxima) and `voltos-engineering` (UT Austin's LC3Tools for the LC-3,
+  `opensun-science` (GNU Octave, Python with Jupyter and the SciPy stack, R,
+  Maxima) and `opensun-engineering` (UT Austin's LC3Tools for the LC-3,
   Icarus Verilog, Verilator, Yosys, GTKWave, ngspice, the Arm embedded
   toolchain, OpenOCD). On x86_64 they also bring **Install MATLAB** and
   **Install Vivado** to the menu, which install MathWorks' and AMD's
@@ -43,12 +43,12 @@ what 1.0 means, the upgrade guide and the support policy.
 | Installer to ZFS + ZFSBootMenu | `make smoke-install`: unattended install, then the installed system boots from ZFS through ZFSBootMenu to the login screen |
 | Live ISO on BIOS | Boots to the live desktop under SeaBIOS in QEMU (CI) |
 | Graphical installer (OpenSolaris gui-install on GTK 3) | CI installs through the GUI (test mode), then boots the result to the login screen |
-| AArch64 | Packages and ISO built in CI on an Arch Linux ARM root; CI boots the live desktop (virtio-gpu) and installs to ZFS, then boots the result through ZFSBootMenu to the login screen on a firmware-only framebuffer (ramfb). CI also installs with the graphical installer, and enables Secure Boot on an installed system (`voltos-secureboot enable`) and boots it with Secure Boot enforced (AAVMF). The ISO is not signed for Secure Boot. Runs under emulation in CI (QEMU TCG); newer and less tested on real hardware than x86_64 |
-| OpenSun desktop, based on GNOME 2.32 (GTK 2) | Built: GTK 2 with Nimbus's engine, the GNOME 2 platform, the desktop (Metacity, panel, session, settings daemon, Nautilus, terminal, control center) and its applications, with OpenSun OS's defaults in `voltos-gnome2`. It is the desktop on the ISO and the one both installers install. CI logs in to it on an installed system, and restarts and powers off the machine from its shutdown dialog (gnome-session through logind). It replaces MATE, which is deprecated since 1.0 |
-| Science and engineering tools | `voltos-science`, `voltos-engineering`, `lc3tools`/`lc3tools-gui`, and on x86_64 `voltos-matlab` and `voltos-vivado`: offered by both installers (downloaded during installation). CI installs them and runs Octave, SciPy, R, an LC-3 program, a Verilog simulation and the Arm compiler |
+| AArch64 | Packages and ISO built in CI on an Arch Linux ARM root; CI boots the live desktop (virtio-gpu) and installs to ZFS, then boots the result through ZFSBootMenu to the login screen on a firmware-only framebuffer (ramfb). CI also installs with the graphical installer, and enables Secure Boot on an installed system (`opensun-secureboot enable`) and boots it with Secure Boot enforced (AAVMF). The ISO is not signed for Secure Boot. Runs under emulation in CI (QEMU TCG); newer and less tested on real hardware than x86_64 |
+| OpenSun desktop, based on GNOME 2.32 (GTK 2) | Built: GTK 2 with Nimbus's engine, the GNOME 2 platform, the desktop (Metacity, panel, session, settings daemon, Nautilus, terminal, control center) and its applications, with OpenSun OS's defaults in `opensun-gnome2`. It is the desktop on the ISO and the one both installers install. CI logs in to it on an installed system, and restarts and powers off the machine from its shutdown dialog (gnome-session through logind). It replaces MATE, which is deprecated since 1.0 |
+| Science and engineering tools | `opensun-science`, `opensun-engineering`, `lc3tools`/`lc3tools-gui`, and on x86_64 `opensun-matlab` and `opensun-vivado`: offered by both installers (downloaded during installation). CI installs them and runs Octave, SciPy, R, an LC-3 program, a Verilog simulation and the Arm compiler |
 | Printing and Bluetooth | CUPS (Print Settings), Gutenprint, Avahi, Blueman, on the ISO and on updated systems |
-| Apache OpenOffice 4.1.17 | In the `[voltos]` repository (`doas pacman -S openoffice`). x86_64: Apache's build. AArch64: built from source with OpenSun OS's port (OpenOffice's own UNO bridge test passes; installed in an Arch Linux ARM root under qemu-user, Writer opens and edits a document). Too big for the ISO (2 GiB limit) |
-| Updates (`[voltos]` repository) | Signed packages published by CI to GitHub releases after the tests pass; the install test checks that the installed system verifies them |
+| Apache OpenOffice 4.1.17 | In the `[opensun]` repository (`doas pacman -S openoffice`). x86_64: Apache's build. AArch64: built from source with OpenSun OS's port (OpenOffice's own UNO bridge test passes; installed in an Arch Linux ARM root under qemu-user, Writer opens and edits a document). Too big for the ISO (2 GiB limit) |
+| Updates (`[opensun]` repository) | Signed packages published by CI to GitHub releases after the tests pass; the install test checks that the installed system verifies them |
 | CI (`.github/workflows/iso.yml`) | Builds, boots and installs both architectures; publishes both ISOs on `v*` tags (0.x tags as pre-releases) |
 
 ## Layout
@@ -57,20 +57,22 @@ what 1.0 means, the upgrade guide and the support policy.
 archiso/                 live/install medium (archiso profile)
 packages/
   nimbus-gtk-theme/      Nimbus GTK 3, Metacity and icon themes
-  gnome-disk-utility/    Disks 46.1 with a normal title bar, for the GNOME 2 look
-  voltos-branding/       os-release identity, Tux logo, shared Nimbus defaults
-  voltos-desktop/        LightDM greeter, printing, Bluetooth; mate-to-opensun
-  voltos-chime/          the startup chime, played when the desktop starts
-  voltos-server/         server services (Apache, PostgreSQL, mail, RADIUS)
+  gnome-disk-utility2/   GNOME 2.32's Disk Utility (GTK 2), moved to udisks 2: on the ISO
+  gnome-disk-utility/    Disks 46.1 (GTK 3) with a normal title bar: the alternative
+  gnome-help2/           help window and manuals of the GNOME 2.32 desktop
+  opensun-branding/       os-release identity, Tux logo, shared Nimbus defaults
+  opensun-desktop/        LightDM greeter, printing, Bluetooth; mate-to-opensun
+  opensun-chime/          the startup chime, played when the desktop starts
+  opensun-server/         server services (Apache, PostgreSQL, mail, RADIUS)
   apache-mod-bw/         Apple's mod_bw bandwidth module for Apache 2.4
   chatserver/            Apple's ChatServer (jabberd2 XMPP) with PAM sign-in, systemd
-  voltos-applefs/        Apple disks: hfsprogs, apfsprogs, linux-apfs-rw-dkms
-  voltos-installer/      voltos-install (the installation itself) and the text installer
-  voltos-gui-install/    the OpenSolaris graphical installer, ported to GTK 3
-  voltos-live/           live user, autologin helpers, unattended install
-  voltos-zfs-snapshots/  pacman hook: snapshot before every transaction
-  voltos-secureboot/     Secure Boot enrolment and signing (sbctl)
-  voltos-keyring/        the OpenSun OS package signing key, for pacman-key
+  opensun-applefs/        Apple disks: hfsprogs, apfsprogs, linux-apfs-rw-dkms
+  opensun-installer/      voltos-install (the installation itself) and the text installer
+  opensun-gui-install/    the OpenSolaris graphical installer, ported to GTK 3
+  opensun-live/           live user, autologin helpers, unattended install
+  opensun-zfs-snapshots/  pacman hook: snapshot before every transaction
+  opensun-secureboot/     Secure Boot enrolment and signing (sbctl)
+  opensun-keyring/        the OpenSun OS package signing key, for pacman-key
   zfs-utils/, zfs-dkms/  OpenZFS 2.4.4 (from the AUR recipes)
   zfsbootmenu-efi/       ZFSBootMenu 3.1.0 release EFI (x86_64)
   zfsbootmenu/           ZFSBootMenu built with generate-zbm (AArch64)
@@ -159,7 +161,7 @@ The server set is **experimental (alpha)**: OpenSun OS follows Arch Linux's
 rolling updates, which are not held back for servers, so expect to check
 your services after each update.
 
-`doas pacman -Syu voltos-server` installs the services of OS X Server 3.0.2
+`doas pacman -Syu opensun-server` installs the services of OS X Server 3.0.2
 as current packages: Apache (with Apple's `mod_bw` bandwidth module),
 ChatServer (Apple's XMPP server: jabberd2 with auto-buddy groups and sign-in
 with system accounts in the `chat` group), PostgreSQL, Dovecot with Sieve, SpamAssassin, ClamAV and FreeRADIUS.  None of
@@ -167,7 +169,7 @@ them is enabled; the package prints how to start each one.
 
 ## Apple disks
 
-`doas pacman -Syu voltos-applefs` adds HFS+ (the kernel's `hfsplus`
+`doas pacman -Syu opensun-applefs` adds HFS+ (the kernel's `hfsplus`
 driver with `mkfs.hfsplus` and `fsck.hfsplus`) and APFS (the
 `linux-apfs-rw` module, built by DKMS, with `apfsck` and `mkapfs`).  APFS
 volumes mount read-only; `-o readwrite` turns on its experimental write
@@ -223,7 +225,7 @@ checks their signatures against `archlinux-keyring`.
 
 ## The installer
 
-`packages/voltos-gui-install/gui-install` is the OpenSolaris (Caiman)
+`packages/opensun-gui-install/gui-install` is the OpenSolaris (Caiman)
 graphical installer from OpenIndiana's slim_source, under the CDDL. Its
 screens are kept; what is Solaris-specific underneath was replaced:
 
@@ -244,20 +246,44 @@ screens are kept; what is Solaris-specific underneath was replaced:
   installation still completes and says what is missing and why; `doas voltos-finish-install`
   installs it later from the installed system. Failed downloads are retried.
 
+## Telemetry
+
+OpenSun OS collects nothing, and `opensun-branding` turns off what the software
+it ships would send by itself:
+
+- **Firefox**: telemetry, studies, settings changed remotely by Mozilla
+  (rollouts), sponsored shortcuts and stories, and the
+  parts of address-bar suggestions that go to Mozilla
+  (`/etc/firefox/policies/policies.json`; edit it to change this, updates keep
+  your version), and the crash reporter (`/etc/profile.d/voltos-privacy.sh`).
+  Firefox still contacts servers for its features: among others, it looks for
+  Wi-Fi login pages, updates its lists of dangerous sites, and suggests
+  searches as you type.
+- **NetworkManager**: the connectivity check, which asked
+  `ping.archlinux.org` for a page every few minutes. To turn it on, put
+  `[connectivity]` and `enabled=true` in
+  `/etc/NetworkManager/conf.d/connectivity.conf`.
+
+The clock is still set over the network (`systemd-timesyncd`), and `pacman`
+contacts its mirrors when you run it. JupyterLab asks before it fetches news.
+Two programs you can install yourself report usage to their makers: MATLAB
+(turn it off in MATLAB's Preferences) and Vivado, where AMD lets only GOLD
+licenses turn it off (`telemetry_data -disable` in the Tcl Console).
+
 ## MATLAB, Vivado and LC-3
 
 - **MATLAB** (x86_64): menu **Install MATLAB**, or
-  `doas voltos-matlab-install [--release R2026b] [--products "MATLAB Simulink"]`.
+  `doas opensun-matlab-install [--release R2026b] [--products "MATLAB Simulink"]`.
   It downloads MathWorks' package manager, `mpm`, and installs into
   `/opt/MATLAB/<release>`; MATLAB activates with your MathWorks account
-  (personal, campus or trial license) when it first starts. `voltos-matlab`
+  (personal, campus or trial license) when it first starts. `opensun-matlab`
   brings the libraries MathWorks lists for Ubuntu, and MATLAB uses Arch's
   C++ runtime instead of its older copy.
 - **Vivado** (x86_64): download AMD's Unified Installer for Linux
   (`FPGAs_AdaptiveSoCs_Unified_SDI_*_Lin64.bin`, free AMD account) from
   [AMD's download page](https://www.xilinx.com/support/download.html), then
-  menu **Install Vivado** (or `voltos-vivado-install <file>`), and choose
-  `/opt/Xilinx`. `voltos-vivado` brings `libtinfo.so.5`
+  menu **Install Vivado** (or `opensun-vivado-install <file>`), and choose
+  `/opt/Xilinx`. `opensun-vivado` brings `libtinfo.so.5`
   (`ncurses5-compat-libs`) and other libraries Vivado loads, and udev rules
   that let the logged-in user program Digilent and AMD boards and cables
   (Basys 3, Nexys, Arty, Zybo) without AMD's cable drivers.
@@ -286,13 +312,13 @@ screens are kept; what is Solaris-specific underneath was replaced:
   `EFI/zbm/zfsbootmenu.EFI` (plus the removable-media fallback path). Installs
   require UEFI; the live ISO itself boots on BIOS and UEFI.
 - **Identity.** `filesystem` owns `/usr/lib/os-release` and `/etc/issue`;
-  `voltos-branding` re-applies the OpenSun OS versions from a pacman hook
+  `opensun-branding` re-applies the OpenSun OS versions from a pacman hook
   whenever they change.
 - **OpenSun, the desktop.** OpenSun OS's desktop based on GNOME 2.32, on GTK 2,
   with Nimbus's original GTK 2 engine, built as OpenSun OS's own packages (Arch
   no longer ships GTK 2 or any of GNOME 2). OpenSun is OpenSun OS's own name for
   it and is not an official GNOME release; the packages keep their names.
-  `voltos-gnome2` brings the whole desktop and sets its look (Nimbus, the
+  `opensun-gnome2` brings the whole desktop and sets its look (Nimbus, the
   blue gradient, desktop icons) as GConf defaults. The panel's menu carries
   its logo, and LightDM's GTK greeter uses Nimbus too. It runs on X11. GTK 3
   programs use Nimbus's GTK 3 theme, and the few GTK 4/libadwaita programs get
@@ -314,19 +340,17 @@ screens are kept; what is Solaris-specific underneath was replaced:
   Manager 2.32: battery, lid, brightness, suspend and hibernate) are
   GNOME 2's too, patched to use logind and today's UPower where they used
   ConsoleKit and UPower 0.9. gedit's spell checker runs on Enchant 2. Left
-  out of the GNOME 2 applications: their manuals (gnome-doc-utils needs
-  Python 2), Python plugins (PyGTK), Eye of GNOME's colour management (Little
-  CMS 1), GNOME Media's sound recorder (GStreamer 0.10) and the power
-  statistics' processor wakeups (gone from UPower).
+  out of the GNOME 2 applications: Python plugins (PyGTK), Eye of GNOME's
+  colour management (Little CMS 1), GNOME Media's sound recorder (GStreamer
+  0.10) and the power statistics' processor wakeups (gone from UPower).
   The session uses logind, not ConsoleKit, for log out, restart, power off
-  and suspend. Manuals are left out (they need gnome-doc-utils, which
-  needs Python 2).
+  and suspend. Help > Contents opens the applications' original manuals
+  in `gnome-help2`, a GTK 2 help window written for this desktop (GNOME 2's
+  own, Yelp 2, needs a Mozilla engine that no longer exists).
 - **MATE, deprecated.** MATE was the desktop before 1.0. It is not on the ISO
-  or in the installers any more, and OpenSun OS no longer supports it. Updating
-  does not change the desktop of an installation that has it;
-  `/usr/lib/voltos/mate-to-opensun` moves one to OpenSun (`download`, then
-  `switch` from a text console with nobody logged in to MATE). It installs
-  OpenSun first, then removes MATE, and leaves home directories alone.
+  or in the installers any more, and OpenSun OS no longer supports it. Installations
+  that have it move to OpenSun when they are converted (below); home
+  directories are left alone.
 - **Office suite.** Apache OpenOffice, the line of Sun's StarOffice and
   OpenOffice.org, in /opt/openoffice4. It draws with GTK 2, so it matches
   the desktop; its launcher asks for that look in other desktops too, where
@@ -345,7 +369,7 @@ screens are kept; what is Solaris-specific underneath was replaced:
   (`openoffice-aarch64.yml`); the ISO workflow publishes the result. It
   is installed from the repository, not the ISO, which has no room for it.
 - **Secure Boot.** Installed systems: firmware -> signed ZFSBootMenu ->
-  signed kernel. The firmware checks ZFSBootMenu, and `voltos-secureboot`
+  signed kernel. The firmware checks ZFSBootMenu, and `opensun-secureboot`
   signs both, but do not rely on ZFSBootMenu refusing an unsigned kernel:
   that needs kernel lockdown, which OpenSun OS does not turn on (the AArch64
   kernel is built without it). Put the firmware in Setup Mode first. The live ISO: see below.
@@ -358,7 +382,7 @@ screens are kept; what is Solaris-specific underneath was replaced:
 
 The live ISO is not signed for Secure Boot. Turn Secure Boot off in the
 firmware settings before booting it; with Secure Boot on, the firmware refuses
-the medium. After installing, `doas voltos-secureboot enable` turns Secure
+the medium. After installing, `doas opensun-secureboot enable` turns Secure
 Boot on for the installed system with your own keys (put the firmware in Setup
 Mode first).
 
@@ -367,7 +391,7 @@ Mode first).
 OpenSun OS uses [doas](https://github.com/Duncaen/OpenDoas) instead of sudo.
 The account made at installation is in `wheel`, which `/etc/doas.conf`
 allows to run commands as root (`doas pacman -Syu`); root itself is locked.
-The `voltos-doas` package provides it, replaces sudo on systems that had it
+The `opensun-doas` package provides it, replaces sudo on systems that had it
 (`pacman -Syu` offers the swap) and keeps a small `sudo` command that hands
 the usual forms (`sudo cmd`, `-u user`, `-i`/`-s`, `-n`) to doas, so scripts,
 `makepkg -s` and AUR helpers keep working. Graphical prompts (the installer,
@@ -376,11 +400,11 @@ settings) use polkit as before.
 ## Updates
 
 Installed systems get OpenSun OS's own packages (OpenZFS, ZFSBootMenu, Nimbus,
-the `voltos-*` packages, and on AArch64 the kernel) from the `[voltos]`
+the `opensun-*` packages, and on AArch64 the kernel) from the `[opensun]`
 repository, which the installer adds to `/etc/pacman.conf` ahead of `[core]`:
 
 ```ini
-[voltos]
+[opensun]
 SigLevel = Required DatabaseRequired
 Server = https://github.com/abdonmorales/voltOS/releases/download/repo-$arch
 ```
@@ -388,8 +412,15 @@ Server = https://github.com/abdonmorales/voltOS/releases/download/repo-$arch
 Everything else comes from Arch Linux (Arch Linux ARM on AArch64) as usual,
 so `pacman -Syu` updates both.
 
+Installations from before 1.0 have `voltos-*` packages and a `[voltos]`
+repository (the same files, still published under that name). `doas pacman
+-Syu` replaces the packages (`packages/voltos-transition`), and
+`opensun-convert` does the rest once, in the background and at the next
+start, and removes itself. What it did: `journalctl -u opensun-convert
+-u opensun-convert-boot` and `/var/log/mate-to-opensun.log`.
+
 Every pacman transaction first snapshots the boot environment
-(`voltos-zfs-snapshots`; the newest ten are kept as
+(`opensun-zfs-snapshots`; the newest ten are kept as
 `zroot/ROOT/voltos@pacman-<date>`), so an update that goes wrong is undone
 by booting that snapshot from ZFSBootMenu, or with `zfs rollback`.
 
@@ -432,7 +463,7 @@ each release's notes record the commit it was published from. To go back to an
 older version, revert the change on `main`.
 
 Packages and the database are signed with the OpenSun OS package key; the
-`voltos-keyring` package carries its public half and `pacman-key --populate`
+`opensun-keyring` package carries its public half and `pacman-key --populate`
 trusts it. CI needs one secret, `VOLTOS_REPO_KEY`. Create it once, on your own
 machine:
 
@@ -443,9 +474,9 @@ gh secret set VOLTOS_REPO_KEY --repo abdonmorales/voltOS < repo-key/voltos-repo.
 
 Keep `voltos-repo.key` offline after that: anyone holding it can publish
 packages that every OpenSun OS system installs. If the key is ever replaced, bump
-`voltos-keyring`'s `pkgver`. Without the secret (forks, local builds) the
-packages are unsigned, there is no `voltos-keyring`, and installed systems do
-not get the `[voltos]` repository.
+`opensun-keyring`'s `pkgver`. Without the secret (forks, local builds) the
+packages are unsigned, there is no `opensun-keyring`, and installed systems do
+not get the `[opensun]` repository.
 
 A system installed before the repository existed can add it by hand (check
 the fingerprint against the one `tools/make-repo-key.sh` printed):
@@ -454,8 +485,8 @@ the fingerprint against the one `tools/make-repo-key.sh` printed):
 curl -fLO https://github.com/abdonmorales/voltOS/releases/download/repo-$(uname -m)/voltos-repo.asc
 doas pacman-key --add voltos-repo.asc
 doas pacman-key --lsign-key <fingerprint>
-# add the [voltos] section above to /etc/pacman.conf, before [core], then:
-doas pacman -Sy voltos-keyring
+# add the [opensun] section above to /etc/pacman.conf, before [core], then:
+doas pacman -Sy opensun-keyring
 ```
 
 ## Credits
@@ -465,4 +496,4 @@ doas pacman -Sy voltos-keyring
 - OpenZFS packaging recipes adapted from the AUR `zfs-utils` and `zfs-dkms`
   packages (maintainers credited in each `PKGBUILD`).
 - ZFSBootMenu: the zbm-dev project (MIT).
-- Tux: Larry Ewing and The GIMP (see `packages/voltos-branding`).
+- Tux: Larry Ewing and The GIMP (see `packages/opensun-branding`).

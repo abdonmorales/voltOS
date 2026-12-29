@@ -2,7 +2,7 @@
 #
 # Convert libglade 2 interface files (<glade-interface>) to GtkBuilder
 # (<interface>) files that GTK 3 and GTK 2.12+ both load.  Used once to
-# bring the OpenSolaris installer's UI files into packages/voltos-gui-install;
+# bring the OpenSolaris installer's UI files into packages/opensun-gui-install;
 # kept for reference and for further imports from the same code base.
 #
 #   tools/glade2builder.py in.glade out.ui

@@ -1,0 +1,14 @@
+# When an update stopped after it installed opensun-doas but before it emptied
+# voltos-doas, repeating it empties voltos-doas on its own, and pacman takes
+# /etc/doas.conf away as voltos-doas's.  root is locked, so without that file
+# nobody could administer the system: put it back right here.
+post_upgrade() {
+	[ -e etc/doas.conf ] && return 0
+	if [ -f etc/doas.conf.pacsave ]; then
+		mv etc/doas.conf.pacsave etc/doas.conf
+	else
+		echo 'permit persist setenv { EDITOR VISUAL } :wheel' >etc/doas.conf
+	fi
+	chown root:root etc/doas.conf
+	chmod 400 etc/doas.conf
+}

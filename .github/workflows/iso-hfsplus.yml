@@ -9,8 +9,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/iso-hfsplus.yml'
-      - 'packages/voltos-installer/**'
-      - 'packages/voltos-live/voltos-autoinstall'
+      - 'packages/opensun-installer/**'
+      - 'packages/opensun-live/voltos-autoinstall'
       - 'tools/build-iso.sh'
       - 'tools/smoke-qemu.sh'
       - 'tools/build-packages.sh'

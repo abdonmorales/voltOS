@@ -5,7 +5,7 @@
 # (the Nimbus theme styles the rest).  GNOME's release, as Arch ships it,
 # plus voltos-titlebar.patch.
 #
-# It keeps Arch's package name: [voltos] is listed before [extra], so this
+# It keeps Arch's package name: [opensun] is listed before [extra], so this
 # build wins on the ISO and on installed systems.  46.1 is the last GTK 3
 # release; later ones are GTK 4 and libadwaita, so the version stays here.
 

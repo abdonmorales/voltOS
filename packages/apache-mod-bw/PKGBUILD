@@ -3,7 +3,7 @@
 # mod_bw 0.8, Apache's bandwidth limiting module, as Apple shipped it in
 # OS X Server 3.0.2 (apache_mod_bw-205), with VoltOS's patch for Apache 2.4
 # (client addresses from the request, as mod_remoteip sets them, and no crash
-# on requests without a User-Agent).  Part of voltos-server; carried over
+# on requests without a User-Agent).  Part of opensun-server; carried over
 # from SunOS.  Load it by adding to /etc/httpd/conf/httpd.conf:
 #   Include conf/extra/mod_bw.conf
 

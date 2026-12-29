@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # Build every OpenSun OS package and assemble the local pacman repository
-# out/repo/voltos.db.  Run on Arch Linux (or in an archlinux container),
+# out/repo/opensun.db (and voltos.db, the same under its old name).  Run on
+# Arch Linux (or in an archlinux container),
 # as root or as a user with sudo.
 #
 #   tools/build-packages.sh [package ...]
@@ -26,8 +27,8 @@
 #
 # With VOLTOS_REPO_KEY_FILE set to the package signing key (tools/make-repo-key.sh;
 # the VOLTOS_REPO_KEY secret in CI), every package and the database are signed
-# and voltos-keyring is built with the key's public half.  Without it the
-# repository is unsigned and voltos-keyring is skipped.
+# and opensun-keyring is built with the key's public half.  Without it the
+# repository is unsigned and opensun-keyring is skipped.
 #
 set -euo pipefail
 
@@ -35,7 +36,7 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 carch=$(uname -m)
 repo=$top/out/repo
 [ "$carch" = x86_64 ] || repo=$top/out/repo-$carch
-order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
+order=(opensun-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
        gtk-engine-murrine gtk-engines orbit2 gconf libbonobo
        gnome-mime-data gnome-vfs libart-lgpl libglade libgnomecanvas libgnome
        libgnome-keyring libbonoboui libgnomeui libwnck
@@ -44,15 +45,15 @@ order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
        gnome-settings-daemon2 gnome-terminal2 nautilus2 gnome-control-center2
        gtksourceview2 gedit2 eog2 evince2 file-roller2 gcalctool2 gtkmm2
        gnome-system-monitor2 gnome-utils2 gnome-media2 gnome-screensaver2
-       gnome-power-manager2
-       gnome-disk-utility pico ncurses5-compat-libs lc3tools lc3tools-gui voltos-matlab voltos-vivado
-       voltos-science voltos-engineering apache-mod-bw chatserver voltos-server
-       hfsprogs hfsplus-journal-dkms apfsprogs linux-apfs-rw-dkms voltos-applefs
-       xnulinux-dkms voltos-xnulinux
-       voltos-chime voltos-branding voltos-desktop voltos-gnome2 openoffice zfs-utils zfs-dkms
+       gnome-power-manager2 gnome-help2
+       gnome-disk-utility gnome-disk-utility2 pico ncurses5-compat-libs lc3tools lc3tools-gui opensun-matlab opensun-vivado
+       opensun-science opensun-engineering apache-mod-bw chatserver opensun-server
+       hfsprogs hfsplus-journal-dkms apfsprogs linux-apfs-rw-dkms opensun-applefs
+       xnulinux-dkms opensun-xnulinux
+       opensun-chime opensun-branding opensun-desktop opensun-gnome2 openoffice zfs-utils zfs-dkms
        zfsbootmenu-efi perl-boolean zfsbootmenu
-       voltos-zfs-snapshots voltos-secureboot voltos-doas voltos-installer voltos-gui-install
-       voltos-live)
+       opensun-zfs-snapshots opensun-secureboot opensun-doas opensun-installer opensun-gui-install
+       opensun-live opensun-convert voltos-transition)
 [ "$#" -gt 0 ] && order=("$@")
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -72,9 +73,9 @@ fi
 repo_key_import
 trap repo_key_cleanup EXIT
 if [ -n "$REPO_KEY" ]; then
-	gpg --batch --export "$REPO_KEY" >"$top/packages/voltos-keyring/voltos.gpg"
-	echo "$REPO_KEY:4:" >"$top/packages/voltos-keyring/voltos-trusted"
-	chmod 644 "$top/packages/voltos-keyring/voltos.gpg" "$top/packages/voltos-keyring/voltos-trusted"
+	gpg --batch --export "$REPO_KEY" >"$top/packages/opensun-keyring/opensun.gpg"
+	echo "$REPO_KEY:4:" >"$top/packages/opensun-keyring/opensun-trusted"
+	chmod 644 "$top/packages/opensun-keyring/opensun.gpg" "$top/packages/opensun-keyring/opensun-trusted"
 	# pacman checks signatures that are present even where they are
 	# optional (the build repository below, build-iso.sh, pacman -U), so
 	# the build host trusts the key it signs with.  --init only makes the
@@ -82,7 +83,7 @@ if [ -n "$REPO_KEY" ]; then
 	# archlinux container image ships its keyring without one); it keeps
 	# an existing keyring.
 	$SUDO pacman-key --init
-	$SUDO pacman-key --add "$top/packages/voltos-keyring/voltos.gpg"
+	$SUDO pacman-key --add "$top/packages/opensun-keyring/opensun.gpg"
 	$SUDO pacman-key --lsign-key "$REPO_KEY"
 fi
 
@@ -117,7 +118,7 @@ for pkg in "${order[@]}"; do
 		echo "==> Skipping $pkg (not for $carch)"
 		continue
 	fi
-	if [ "$pkg" = voltos-keyring ] && [ -z "$REPO_KEY" ]; then
+	if [ "$pkg" = opensun-keyring ] && [ -z "$REPO_KEY" ]; then
 		echo "==> Skipping $pkg (no signing key)"
 		continue
 	fi
@@ -139,8 +140,8 @@ for pkg in "${order[@]}"; do
 	# checkdepends always, and for packages that compile something
 	# (a build() function) their depends too, which are the libraries
 	# they compile and link against.  OpenSun OS's own system packages
-	# (voltos-*) are left out: nothing compiles against them, and
-	# installing them would change the build host (voltos-doas replaces
+	# (opensun-*) are left out: nothing compiles against them, and
+	# installing them would change the build host (opensun-doas replaces
 	# the sudo this script uses).
 	# The arrays for this architecture (makedepends_aarch64, ...) too.
 	mapfile -t mk < <(cd "$dir" && CARCH=$carch bash -c '
@@ -148,7 +149,7 @@ for pkg in "${order[@]}"; do
 	    a() { local n="$1[@]" na="$1_$CARCH[@]"; printf "%s\n" "${!n}" "${!na}"; }
 	    a makedepends; a checkdepends
 	    if declare -F build >/dev/null; then a depends; fi' |
-	    sed -e '/^$/d' -e '/^voltos-/d' | sort -u)
+	    sed -e '/^$/d' -e '/^opensun-/d' | sort -u)
 	if [ "${#mk[@]}" -gt 0 ]; then
 		$SUDO pacman --config "$buildconf" -Sy --needed --noconfirm "${mk[@]}"
 	fi
@@ -179,9 +180,18 @@ for pkg in "${order[@]}"; do
 done
 rm -f "$repo"/voltos-build.*
 
-rm -f "$repo"/voltos.db* "$repo"/voltos.files*
+rm -f "$repo"/{opensun,voltos}.{db,files}*
 sign=()
 [ -z "$REPO_KEY" ] || sign=(--sign --key "$REPO_KEY")
-repo-add -q -n -R "${sign[@]}" "$repo/voltos.db.tar.gz" "$repo"/*.pkg.tar.zst
+repo-add -q -n -R "${sign[@]}" "$repo/opensun.db.tar.gz" "$repo"/*.pkg.tar.zst
+# The same database as voltos.db: installations made before the system was
+# renamed, and their installers, ask for [voltos].
+for f in "$repo"/opensun.{db,files}.tar.gz{,.sig}; do
+	[ -e "$f" ] || continue
+	n=${f##*/}
+	cp "$f" "$repo/voltos${n#opensun}"
+	link=${n/.tar.gz/}
+	ln -sf "voltos${n#opensun}" "$repo/voltos${link#opensun}"
+done
 echo "==> Repository: $repo"
 ls -1 "$repo"

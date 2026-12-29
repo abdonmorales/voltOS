@@ -36,7 +36,7 @@ case $flavor in
 esac
 
 [ "$(id -u)" -eq 0 ] || { echo "build-iso.sh: run as root" >&2; exit 1; }
-[ -f "$repo/voltos.db" ] || { echo "build-iso.sh: run build-packages.sh first" >&2; exit 1; }
+[ -f "$repo/opensun.db" ] || { echo "build-iso.sh: run build-packages.sh first" >&2; exit 1; }
 command -v mkarchiso >/dev/null || pacman -S --needed --noconfirm archiso
 
 # mkarchiso reads the profile in place; build from a copy with the
@@ -46,31 +46,31 @@ trap 'rm -rf "$profile"' EXIT
 cp -a "$top/archiso/." "$profile/"
 sed -i "s|@VOLTOS_REPO@|$repo|" "$profile/pacman.conf"
 
-# voltos-keyring only exists when the packages were signed
+# opensun-keyring only exists when the packages were signed
 # (build-packages.sh with the signing key); unsigned builds go without it,
-# and their installed systems without the [voltos] update repository.
-if ! ls "$repo"/voltos-keyring-*.pkg.tar.zst >/dev/null 2>&1; then
-	echo "build-iso.sh: unsigned repository; the ISO has no voltos-keyring" >&2
-	sed -i '/^voltos-keyring$/d' "$profile/packages.x86_64"
+# and their installed systems without the [opensun] update repository.
+if ! ls "$repo"/opensun-keyring-*.pkg.tar.zst >/dev/null 2>&1; then
+	echo "build-iso.sh: unsigned repository; the ISO has no opensun-keyring" >&2
+	sed -i '/^opensun-keyring$/d' "$profile/packages.x86_64"
 else
 	# mkarchiso installs with this host's pacman keyring, and pacman checks
 	# the repository's signatures.  build-packages.sh trusts the key where
 	# it runs, but the ISO may be built somewhere else (CI's AArch64 ISO job
-	# has a fresh build root), so trust the key voltos-keyring carries.
+	# has a fresh build root), so trust the key opensun-keyring carries.
 	keyrings=usr/share/pacman/keyrings
-	pkgs=("$repo"/voltos-keyring-*.pkg.tar.zst)
+	pkgs=("$repo"/opensun-keyring-*.pkg.tar.zst)
 	mkdir "$profile/.keyring"
 	bsdtar -xf "${pkgs[-1]}" -C "$profile/.keyring" \
-	    "$keyrings/voltos.gpg" "$keyrings/voltos-trusted"
+	    "$keyrings/opensun.gpg" "$keyrings/opensun-trusted"
 	pacman-key --init
-	pacman-key --add "$profile/.keyring/$keyrings/voltos.gpg"
-	pacman-key --lsign-key "$(cut -d: -f1 "$profile/.keyring/$keyrings/voltos-trusted")"
+	pacman-key --add "$profile/.keyring/$keyrings/opensun.gpg"
+	pacman-key --lsign-key "$(cut -d: -f1 "$profile/.keyring/$keyrings/opensun-trusted")"
 	rm -rf "$profile/.keyring"
 fi
 
 if [ "$flavor" = hfsplus ]; then
 	[ "$carch" = x86_64 ] || { echo "build-iso.sh: the hfsplus flavor is x86_64 only" >&2; exit 1; }
-	sed -i -e '/^\(zfs-dkms\|voltos-zfs-snapshots\|voltos-secureboot\)$/d' \
+	sed -i -e '/^\(zfs-dkms\|opensun-zfs-snapshots\|opensun-secureboot\)$/d' \
 	    -e '/^# --- ZFS /c # --- HFS+ (experimental flavor; on a ZFS volume) ---\nhfsprogs' \
 	    "$profile/packages.x86_64"
 	# The journaling hfsplus module (replaces the kernel's) in place of OpenZFS.

@@ -1,0 +1,14 @@
+# Start the conversion when an update has brought it (or more of the
+# renamed packages).  It waits for this pacman to finish.
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = opensun-convert
+Target = voltos-*
+
+[Action]
+Description = Converting this VoltOS installation to OpenSun OS (in the background)...
+When = PostTransaction
+# Not in a chroot (an installer): there it starts at the first boot.
+Exec = /usr/bin/sh -c '[ ! -d /run/systemd/system ] || systemctl --no-block start opensun-convert.service'

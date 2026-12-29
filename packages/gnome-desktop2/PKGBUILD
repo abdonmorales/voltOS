@@ -3,11 +3,12 @@
 # gnome-desktop 2.32, the GNOME 2 desktop library (libgnome-desktop-2:
 # backgrounds, monitor layout, thumbnails).  Arch Linux ships only the
 # GNOME 3 library, which installs alongside.  From GNOME's release, for
-# x86_64 and AArch64, without gnome-about (Python 2) and the manuals.
+# x86_64 and AArch64, without the manuals, and with a small gnome-about of
+# OpenSun's own (the panel's System > About; GNOME's needs Python 2).
 
 pkgname=gnome-desktop2
 pkgver=2.32.1
-pkgrel=3
+pkgrel=4
 pkgdesc="Desktop library of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-desktop"
@@ -16,9 +17,13 @@ depends=('gtk2' 'gconf' 'startup-notification' 'libxrandr' 'hwdata')
 makedepends=('intltool' 'gtk2' 'gconf' 'startup-notification' 'libxrandr' 'glib2-devel' 'librsvg')
 source=("https://download.gnome.org/sources/gnome-desktop/${pkgver%.*}/gnome-desktop-$pkgver.tar.bz2"
         'opensun-logo.svg'
-        'opensun-logo-large.svg')
+        'opensun-logo-large.svg'
+        'gnome-about.c'
+        'gnome-about.desktop')
 # From GNOME's gnome-desktop-2.32.1.sha256sum.
 sha256sums=('55cbecf67efe1fa1e57ac966520a7c46d799c8ba3c652a1219f60cafccb3739d'
+            'SKIP'
+            'SKIP'
             'SKIP'
             'SKIP')
 
@@ -47,11 +52,16 @@ build() {
         --disable-scrollkeeper --disable-gnome-about --disable-desktop-docs \
         "--with-gnome-distributor=OpenSun OS" --with-pnp-ids-path=/usr/share/hwdata/pnp.ids
     make
+    cc $CPPFLAGS $CFLAGS $LDFLAGS -o gnome-about/gnome-about "$srcdir/gnome-about.c" \
+        $(pkg-config --cflags --libs gtk+-2.0)
 }
 
 package() {
     cd gnome-desktop-$pkgver
     make DESTDIR="$pkgdir" install
+    install -Dm755 gnome-about/gnome-about "$pkgdir/usr/bin/gnome-about"
+    install -Dm644 "$srcdir/gnome-about.desktop" \
+        "$pkgdir/usr/share/applications/gnome-about.desktop"
     # The desktop is OpenSun: its logo takes the place of the GNOME foot,
     # under the file names GNOME 2 looks for.
     local _p=$pkgdir/usr/share/pixmaps _n

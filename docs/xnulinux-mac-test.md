@@ -16,9 +16,9 @@ otherwise, and `grep -o paca /proc/cpuinfo` should show it.
 ## Steps
 1. Run the OpenSun OS AArch64 ISO in `krunkit` (GPU via Venus) or `tart`; install to ZFS as usual.
 2. Check: `uname -m` = aarch64, `getconf PAGESIZE` = 4096, `grep -c paca /proc/cpuinfo` > 0, 16 GB RAM visible.
-3. `doas pacman -S voltos-xnulinux`; `doas voltos-xnulinux check`.
-4. `doas voltos-xnulinux enable`, then `doas voltos-xnulinux next && doas reboot`. After the reboot,
-   `voltos-xnulinux status` should say the memory is reserved and `fki.ko` is loaded. If the VM's firmware does not keep
+3. `doas pacman -S opensun-xnulinux`; `doas opensun-xnulinux check`.
+4. `doas opensun-xnulinux enable`, then `doas opensun-xnulinux next && doas reboot`. After the reboot,
+   `opensun-xnulinux status` should say the memory is reserved and `fki.ko` is loaded. If the VM's firmware does not keep
    the boot entry, start `EFI/zbm/voltos-xnulinux.EFI` from the firmware's boot-from-file menu.
 5. Build the kernel collection (`scripts/vm-xnu-build.sh`, `vm-xnu-rebuild.sh`) and the PureDarwin disk; start with
    `scripts/xnulinux-boot.sh`.

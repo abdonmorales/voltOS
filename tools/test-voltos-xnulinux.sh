@@ -1,12 +1,12 @@
 #!/bin/bash
 #
-# Tests for voltos-xnulinux that need no hardware: the memory plan, and the
+# Tests for opensun-xnulinux that need no hardware: the memory plan, and the
 # ZFSBootMenu boot hook against stand-ins for ZFSBootMenu's functions.
 #
 #   tools/test-voltos-xnulinux.sh
 set -euo pipefail
 top=$(cd "$(dirname "$0")/.." && pwd)
-pkg=$top/packages/voltos-xnulinux
+pkg=$top/packages/opensun-xnulinux
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 failed=0

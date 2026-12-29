@@ -2,7 +2,7 @@
 # The APFS kernel module (linux-apfs-rw), built by DKMS for each installed
 # kernel, like zfs-dkms; after the AUR's linux-apfs-rw-dkms (George Hu).
 # Mounts are read-only unless "-o readwrite" is given; that write support
-# is experimental and may corrupt the volume.  Part of voltos-applefs.
+# is experimental and may corrupt the volume.  Part of opensun-applefs.
 
 pkgname=linux-apfs-rw-dkms
 _pkgname=linux-apfs-rw

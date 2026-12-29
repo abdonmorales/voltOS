@@ -1,0 +1,23 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# The key VoltOS signs its packages and repository database with, for
+# pacman-key.  opensun.gpg and opensun-trusted are written by
+# tools/build-packages.sh from the signing key it is given (the
+# VOLTOS_REPO_KEY secret in CI); without a key this package is not built.
+# Bump pkgver when the key changes.
+
+pkgname=opensun-keyring
+pkgver=1
+pkgrel=2
+pkgdesc="OpenSun OS package signing key for pacman"
+arch=('any')
+url="https://github.com/abdonmorales/voltOS"
+license=('MIT')
+install=voltos-keyring.install
+
+package() {
+    local dir="$pkgdir/usr/share/pacman/keyrings"
+    install -Dm644 "$startdir/opensun.gpg" "$dir/opensun.gpg"
+    install -Dm644 "$startdir/opensun-trusted" "$dir/opensun-trusted"
+    install -Dm644 /dev/null "$dir/opensun-revoked"
+}

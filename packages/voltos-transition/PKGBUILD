@@ -1,0 +1,81 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# The voltos-* packages became opensun-* when VoltOS became OpenSun OS.
+# These are empty packages under the old names, one for each, that depend on
+# the new ones.  They are why a plain "pacman -Syu" moves an existing
+# installation to the new packages, and why the old names (which older
+# installers and instructions use) still install something.
+#
+# Upgrading to an empty package is deliberate, instead of replaces=():
+# pacman removes a replaced package before it installs anything, running its
+# pre_remove (voltos-xnulinux would take its boot entry away) and moving a
+# changed /etc/doas.conf aside.  In an upgrade the files pass from the old
+# package to the new one and stay in place throughout.
+#
+# A package that old installations may have, and whose files the new package
+# takes over, has to be upgraded in the same transaction as its new
+# counterpart is installed: hence the versioned dependencies between these,
+# which mirror the ones between the packages themselves.
+#
+# Only installations made before the change have voltos-branding, so it also
+# brings opensun-convert, which finishes the conversion, removes these
+# packages and then itself.  packages/opensun-convert knows an old package
+# from one of these by the version: keep pkgver at or above its _since.
+
+pkgbase=voltos-transition
+pkgname=(voltos-applefs voltos-branding voltos-chime voltos-desktop voltos-doas
+         voltos-engineering voltos-gnome2 voltos-gui-install voltos-installer
+         voltos-keyring voltos-live voltos-science voltos-secureboot
+         voltos-server voltos-zfs-snapshots)
+case $CARCH in
+x86_64) pkgname+=(voltos-matlab voltos-vivado) ;;
+aarch64) pkgname+=(voltos-xnulinux) ;;
+esac
+pkgver=2027.1
+pkgrel=1
+arch=('any')
+url="https://github.com/abdonmorales/voltOS"
+license=('MIT')
+
+# _moved NAME [NAME ...]: the package's new name, then the other old names
+# that have to be upgraded with it.
+_moved() {
+    local new=opensun-$1 old
+    pkgdesc="Transitional package: now called $new"
+    depends=("$new")
+    shift
+    for old; do
+        depends+=("voltos-$old>=$pkgver")
+    done
+}
+
+package_voltos-applefs() { _moved applefs; }
+package_voltos-branding() {
+    _moved branding chime
+    depends+=('opensun-convert')
+}
+package_voltos-chime() { _moved chime; }
+package_voltos-desktop() { _moved desktop branding chime; }
+package_voltos-doas() {
+    _moved doas
+    install=voltos-doas.install
+}
+package_voltos-engineering() {
+    _moved engineering
+    [ "$CARCH" != x86_64 ] || depends+=("voltos-vivado>=$pkgver")
+}
+package_voltos-gnome2() { _moved gnome2 branding; }
+package_voltos-gui-install() { _moved gui-install installer; }
+package_voltos-installer() { _moved installer doas; }
+package_voltos-keyring() { _moved keyring; }
+package_voltos-live() { _moved live installer gui-install desktop doas; }
+package_voltos-matlab() { _moved matlab; }
+package_voltos-science() {
+    _moved science
+    [ "$CARCH" != x86_64 ] || depends+=("voltos-matlab>=$pkgver")
+}
+package_voltos-secureboot() { _moved secureboot; }
+package_voltos-server() { _moved server; }
+package_voltos-vivado() { _moved vivado; }
+package_voltos-xnulinux() { _moved xnulinux; }
+package_voltos-zfs-snapshots() { _moved zfs-snapshots; }

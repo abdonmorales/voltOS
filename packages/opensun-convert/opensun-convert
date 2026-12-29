@@ -1,0 +1,379 @@
+#!/bin/bash
+#
+# opensun-convert: finish converting a VoltOS installation to OpenSun OS.
+#
+# pacman does most of it: the update replaces every voltos-* package with an
+# empty one that depends on its opensun-* successor (packages/voltos-transition).
+# That update also brings this program, to do what pacman cannot:
+#
+#   - check that the new packages have all their files (an update that was
+#     interrupted and repeated can lose some) and put back what is missing
+#   - call the package repository [opensun] in /etc/pacman.conf
+#   - rename the firmware's boot entries (and systemd-boot's, on HFS+)
+#   - carry over "explicitly installed", and the installer's to-do list
+#   - remove the empty voltos-* packages
+#   - replace MATE with the OpenSun desktop (mate-to-opensun): download it now,
+#     switch at the next boot, before anyone is logged in
+#   - remove itself
+#
+# Only installations made as VoltOS get this package, so there is nothing to
+# mark as done: when it is done, it is not there any more.  Every step looks
+# at what is still to do.  If one is interrupted or fails, the next start
+# goes on from there.
+#
+#   opensun-convert        opensun-convert.service: after updates and at boot,
+#                          in the background
+#   opensun-convert boot   opensun-convert-boot.service: before the login screen
+#
+# Left alone on purpose: the boot environment's name (zroot/ROOT/voltos), the
+# pool, the host name, partition labels, the initramfs configuration and the
+# signing key.  Renaming those could stop the system from starting or updating.
+#
+# OPENSUN_ROOT (tests): look for files under this directory.
+
+set -uo pipefail
+
+R=${OPENSUN_ROOT:-}
+CONF=$R/etc/pacman.conf
+SYNC=$R/var/lib/pacman/sync
+LOCAL=$R/var/lib/pacman/local
+LOCK=$R/var/lib/pacman/db.lck
+CACHE=$R/var/cache/pacman/pkg
+EFIVARS=$R/sys/firmware/efi/efivars
+DESKTOP=$R/usr/lib/voltos/mate-to-opensun
+PENDING=$R/var/lib/voltos/pending-software
+# There while this program runs pacman, to know its lock from others'.
+RUNNING=$R/var/lib/opensun-convert.pacman
+UNLOCK=$R/etc/tmpfiles.d/opensun-convert.conf
+# Seconds between attempts to download the desktop.
+RETRIES=${OPENSUN_RETRIES-20 40 60 120 300}
+# The empty packages' version; older ones are VoltOS's real packages.
+SINCE=2027
+OLD='applefs branding chime desktop doas engineering gnome2 gui-install
+     installer keyring live matlab science secureboot server vivado xnulinux
+     zfs-snapshots'
+
+log() { echo "opensun-convert: $*"; }
+
+run_pacman()
+{
+	local rc
+	: >"$RUNNING"
+	pacman "$@"
+	rc=$?
+	rm -f "$RUNNING"
+	return "$rc"
+}
+
+# wait_pacman: until no pacman runs.  A lock that stays is one that an
+# interrupted pacman left behind.  If that was this program's (the power went
+# off), clear it; if it was the user's update, only they can know that it is
+# safe to remove.
+wait_pacman()
+{
+	local i=0
+	while [ -e "$LOCK" ]; do
+		if ! pgrep -x pacman >/dev/null; then
+			# Not the instant between two of pacman's own steps.
+			sleep 5
+			[ -e "$LOCK" ] || break
+			pgrep -x pacman >/dev/null || {
+				[ ! -e "$RUNNING" ] || { rm -f "$LOCK" "$RUNNING"; break; }
+				log "$LOCK is left over from an interrupted update." \
+				    "Remove it and run: doas pacman -Syu"
+				return 1
+			}
+		fi
+		i=$((i + 1))
+		[ "$i" -lt 3600 ] || { log "pacman is still running; trying again later"; return 1; }
+		sleep 2
+	done
+}
+
+# installed: the voltos-* packages of ours that are installed, one per line.
+installed()
+{
+	local n names=()
+	for n in $OLD; do names+=("voltos-$n"); done
+	pacman -Q "${names[@]}" 2>/dev/null
+}
+
+# The update is complete when only the empty packages are left.  (A new package
+# that is missing next to an empty one is for restore_packages: pacman has
+# nothing left to update there.)
+complete()
+{
+	local name ver rc=0
+	while read -r name ver; do
+		if [ "$(vercmp "$ver" "$SINCE")" -lt 0 ]; then
+			log "$name $ver has not been updated yet"
+			rc=1
+		fi
+	done < <(installed)
+	return "$rc"
+}
+
+# recorded DIR: pacman's record of a package is whole.  Its list of files ends
+# with an empty line; it may be empty when the package (its mtree) has none.
+recorded()
+{
+	[ -s "$1/desc" ] && [ -f "$1/files" ] && [ -z "$(tail -n 1 "$1/files")" ] || return 1
+	[ -s "$1/files" ] || ! grep -q '^\./[^.]' < <(zcat "$1/mtree" 2>/dev/null)
+}
+
+# restore_packages: pacman unpacks a package first and records it last.  When the
+# power goes off in between, it takes the package for installed but knows none
+# of its files, and repeating the update deletes those that voltos-x had too.
+# Such a record cannot be reinstalled, only removed; do that once the package
+# is downloaded.  One that is missing then (this was interrupted) is put back.
+restore_packages()
+{
+	local dir pkg name ver tmp rc bad=()
+	for dir in "$LOCAL"/opensun-*; do
+		[ -d "$dir" ] || continue
+		! recorded "$dir" || continue
+		pkg=${dir##*/}
+		bad+=("${pkg%-*-*}")
+	done
+	while read -r name ver; do
+		pkg=opensun-${name#voltos-}
+		compgen -G "$LOCAL/$pkg-[0-9]*" >/dev/null || bad+=("$pkg")
+	done < <(installed)
+	compgen -G "$LOCAL/opensun-convert-[0-9]*" >/dev/null || bad+=(opensun-convert)
+	[ "${#bad[@]}" -gt 0 ] || return 0
+	log "restoring ${bad[*]}"
+	# Such a record stops any transaction that has to do with it, even one
+	# that only downloads, so that one is not shown what is installed.
+	tmp=$(mktemp -d) && mkdir "$tmp/local" && ln -s "$SYNC" "$tmp/sync" || return 1
+	pacman -Swdd --noconfirm --dbpath "$tmp" "${bad[@]}"
+	rc=$?
+	rm -rf "$tmp"
+	[ "$rc" = 0 ] || return 1
+	for pkg in "${bad[@]}"; do
+		rm -rf "$LOCAL/$pkg"-[0-9]*
+	done
+	# Its files are there, but nobody's.
+	run_pacman -S --noconfirm --asdeps --overwrite '*' "${bad[@]}"
+}
+
+# restore_files: when an update stops after it installed opensun-x but before
+# it emptied voltos-x, repeating it empties voltos-x on its own, and pacman
+# then deletes the files the two share.  (voltos-doas puts /etc/doas.conf back
+# itself.)
+restore_files()
+{
+	local pkg file ver bad pkgs=()
+	mapfile -t pkgs < <(pacman -Qq | grep '^opensun-')
+	bad=$(pacman -Qkq "${pkgs[@]}" 2>/dev/null) || :
+	[ -n "$bad" ] || return 0
+	for pkg in $(cut -d' ' -f1 <<<"$bad" | sort -u); do
+		log "restoring files of $pkg"
+		ver=$(pacman -Q "$pkg" | cut -d' ' -f2)
+		file=$(ls "$CACHE/$pkg-$ver"-*.pkg.tar.zst 2>/dev/null | head -n 1)
+		if [ -n "$file" ] && run_pacman -U --noconfirm "$file"; then
+			continue
+		fi
+		run_pacman -S --noconfirm "$pkg" || return 1
+	done
+}
+
+# rename_repo: [voltos] -> [opensun], where it is the repository the
+# installer set up (the same files are published under both names).  A section
+# with another server is somebody's own mirror: it stays, and keeps working.
+rename_repo()
+{
+	local new=$CONF.opensun f
+	if grep -q '^\[voltos\]' "$CONF" && ! grep -q '^\[opensun\]' "$CONF"; then
+		awk '
+			/^\[/ { in_old = ($0 ~ /^\[voltos\][ \t]*$/) }
+			in_old && /^(Server|Include)/ {
+				if ($0 !~ /github\.com\/abdonmorales\/volt[oO][sS]\/releases\/download\/repo-/) other = 1
+				else ours = 1
+			}
+			END { exit !(ours && !other) }' "$CONF" || {
+			log "[voltos] in pacman.conf has a server of its own; left as it is"
+			return 0
+		}
+		cp -p "$CONF" "$new" || return 1
+		sed -e 's/^\[voltos\][[:space:]]*$/[opensun]/' \
+		    -E -e 's/^# (VoltOS packages, signed by the VoltOS|OpenSun OS packages, signed by the OpenSun OS) key \(voltos-keyring\)\.$/# OpenSun OS packages, signed by the project'"'"'s key (opensun-keyring)./' \
+		    "$CONF" >"$new" || return 1
+		grep -qx opensun < <(pacman-conf --config "$new" --repo-list 2>/dev/null) || {
+			log "could not rename [voltos] in pacman.conf; left as it is"
+			rm -f "$new"
+			return 0
+		}
+		sync "$new"
+		mv "$new" "$CONF" || return 1
+		log "pacman.conf: [voltos] is now [opensun]"
+	fi
+	rm -f "$new"
+	# What pacman last downloaded, so that it need not be refreshed first.
+	if ! grep -q '^\[voltos\]' "$CONF"; then
+		for f in db db.sig files files.sig; do
+			[ ! -f "$SYNC/voltos.$f" ] || mv "$SYNC/voltos.$f" "$SYNC/opensun.$f"
+		done
+	fi
+}
+
+# rename_entry VARIABLE OLD NEW: change the title in a firmware boot entry.
+# In place, with one write: its number, its place in the boot order and what
+# it starts all stay.  The variable is 4 bytes of attributes, then the
+# EFI_LOAD_OPTION: 6 bytes, the title (UTF-16, ends with a zero), the rest.
+rename_entry()
+{
+	local var=$1 tmp rc=1
+	tmp=$(mktemp -d) || return 1
+	printf '%s\0' "$2" | iconv -f UTF-8 -t UTF-16LE >"$tmp/old"
+	printf '%s\0' "$3" | iconv -f UTF-8 -t UTF-16LE >"$tmp/new"
+	cat "$var" >"$tmp/var" 2>/dev/null || { rm -rf "$tmp"; return 0; }
+	local n
+	n=$(stat -c %s "$tmp/old")
+	if ! tail -c +11 "$tmp/var" | head -c "$n" | cmp -s - "$tmp/old"; then
+		rm -rf "$tmp"
+		return 0
+	fi
+	{ head -c 10 "$tmp/var"; cat "$tmp/new"; tail -c "+$((11 + n))" "$tmp/var"; } >"$tmp/out"
+	# efivarfs protects variables with the immutable flag.
+	chattr -i "$var" 2>/dev/null || :
+	if dd if="$tmp/out" of="$var" bs=64K iflag=fullblock conv=notrunc status=none 2>/dev/null; then
+		log "firmware boot entry: \"$2\" is now \"$3\""
+		rc=0
+	else
+		log "the firmware did not accept the new name for \"$2\"; it still starts as before"
+	fi
+	chattr +i "$var" 2>/dev/null || :
+	rm -rf "$tmp"
+	return "$rc"
+}
+
+# Cosmetic, and not worth another try at every boot: failures are only logged.
+rename_boot_entries()
+{
+	local var kind f
+	for var in "$EFIVARS"/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-8be4df61-93ca-11d2-aa0d-00e098032b8c; do
+		[ -f "$var" ] || continue
+		for kind in ZFSBootMenu HFS+ xnulinux; do
+			rename_entry "$var" "VoltOS ($kind)" "OpenSun OS ($kind)" || :
+		done
+	done
+	# The experimental HFS+ installation's systemd-boot menu.
+	for f in "$R"/boot/loader/entries/voltos-*.conf; do
+		[ -f "$f" ] || continue
+		grep -q '^title  *VoltOS' "$f" || continue
+		sed -i 's/^\(title  *\)VoltOS/\1OpenSun OS/' "$f"
+		sync -f "$f"
+	done
+	return 0
+}
+
+# What voltos-finish-install still has to install.
+rename_pending()
+{
+	[ ! -f "$PENDING" ] ||
+	    sed -i '/^PACKAGES=/s/voltos-/opensun-/g' "$PENDING"
+}
+
+# drop_pacnew: the user's /etc/doas.conf stayed in place, so pacman put the
+# package's own (which the installer had replaced with it) next to it.
+drop_pacnew()
+{
+	rm -f "$R/etc/doas.conf.pacnew"
+}
+
+# keep_explicit: the new packages came as dependencies.  Those whose old
+# package the user (or the installer) asked for must not look unneeded once
+# it is gone.  Nor those whose old package pacman lost track of (the power went
+# off while it was being replaced), as nothing tells any more.  And not this
+# program, which nothing needs from here on.
+keep_explicit()
+{
+	local new old keep=()
+	while read -r new; do
+		old=voltos-${new#opensun-}
+		pacman -Qq "$old" >/dev/null 2>&1 &&
+		    ! pacman -Qqe "$old" >/dev/null 2>&1 || keep+=("$new")
+	done < <(pacman -Qq | grep '^opensun-')
+	run_pacman -D --asexplicit "${keep[@]}" >/dev/null
+}
+
+# rename_packages: everything up to the desktop.  Nothing to do when the empty
+# packages are gone: they go last.
+rename_packages()
+{
+	local old=()
+	[ -n "$(installed)" ] || return 0
+	complete || { log "finish the update first: doas pacman -Syu"; exit 0; }
+	restore_packages && restore_files || { log "could not restore all files; trying again later"; exit 1; }
+	rename_repo || exit 1
+	rename_boot_entries
+	rename_pending
+	drop_pacnew
+	keep_explicit || exit 1
+	mapfile -t old < <(installed | cut -d' ' -f1)
+	run_pacman -Rn --noconfirm "${old[@]}" || {
+		log "could not remove ${old[*]}; trying again later"
+		exit 1
+	}
+	log "the packages are OpenSun OS's now"
+}
+
+# download_desktop: at boot the network may take a while to come up.  After
+# that, the next update or boot tries again.
+download_desktop()
+{
+	local wait
+	for wait in $RETRIES 0; do
+		"$DESKTOP" download && return 0
+		[ "$wait" = 0 ] || sleep "$wait"
+	done
+	log "the OpenSun desktop is not downloaded yet; trying again later"
+}
+
+# finish: remove this package.  If the power goes off in the middle, there is
+# no next start that could clear pacman's lock, so systemd-tmpfiles is told to
+# do it when the system boots ("!": only then), and to forget about it.
+finish()
+{
+	# pacman must know this package to remove it.
+	restore_packages || exit 1
+	mkdir -p "${UNLOCK%/*}"
+	printf 'r! %s\n' /var/lib/pacman/db.lck /var/lib/opensun-convert.pacman \
+	    "/etc/tmpfiles.d/${UNLOCK##*/}" >"$UNLOCK" || exit 1
+	sync "$UNLOCK"
+	run_pacman -Rn --noconfirm opensun-convert || { rm -f "$UNLOCK"; exit 1; }
+	rm -f "$UNLOCK"
+	log "this system is OpenSun OS now"
+	exit 0
+}
+
+# Bash reads a script as it goes, and the last step deletes this file: main
+# is read whole before it runs.
+main()
+{
+	[ -n "$R" ] || [ "$(id -u)" -eq 0 ] || { log "run as root"; exit 1; }
+	exec 9>"$R/run/opensun-convert.lock" || exit 1
+	flock -n 9 || exit 0
+
+	if [ "${1:-}" != boot ]; then
+		wait_pacman || exit 0
+		rename_packages
+		[ -x "$DESKTOP" ] || finish
+		download_desktop
+		exit 0
+	fi
+	# Before the login screen: only what is ready, and nothing slow.  No
+	# pacman runs yet, and mate-to-opensun clears a lock it left itself.
+	[ -z "$(installed)" ] && [ -x "$DESKTOP" ] || exit 0
+	"$DESKTOP" switch
+	case $? in
+	0)
+		# It is waiting for this to end, and would not find itself.
+		systemctl stop opensun-convert.service 2>/dev/null
+		finish
+		;;
+	75) exit 0 ;;
+	*) log "the desktop was not switched; trying again at the next boot"; exit 1 ;;
+	esac
+}
+[ "${BASH_SOURCE[0]}" != "$0" ] || main "$@"
