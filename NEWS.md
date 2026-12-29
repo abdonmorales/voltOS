@@ -17,6 +17,9 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   Installed systems take the new name with `doas pacman -Syu`. `ID=voltos`,
   the signing key and the `voltos-*` commands are unchanged; the packages,
   the repository and the firmware boot entry are renamed too (below).
+- **OpenSun has a new logo**, the words OPEN and SUN in a tilted square. It
+  replaces the orange sun and, on the panel menu and in the installer, Tux.
+  `fastfetch` shows it too, and now comes with the desktop.
 - **Disk Utility is GNOME 2.32's own** on new installs (`gnome-disk-utility2`),
   adapted to today's disk service, udisks 2. It partitions, formats, encrypts,
   checks and benchmarks disks and shows their SMART data. It also manages

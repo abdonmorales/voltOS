@@ -4,7 +4,7 @@
 Usage: build.py [OUTPUT_DIR]   (default: out/site)
 
 The product name, repository and release live in site.json; the logo is
-logo.svg.  Change them there, not in the page.
+logo.svg, and favicon.svg for browser tabs.  Change them there, not in the page.
 """
 import html
 import json
@@ -31,4 +31,5 @@ page = re.sub(r"\{\{(\w+)\}\}", fill,
 
 out.mkdir(parents=True, exist_ok=True)
 (out / "index.html").write_text(page, encoding="utf-8")
-shutil.copy(src / "logo.svg", out / "logo.svg")
+for name in ("logo.svg", "favicon.svg"):
+    shutil.copy(src / name, out / name)

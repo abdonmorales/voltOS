@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{name}}</title>
 <meta name="description" content="{{name}}: an Arch Linux based desktop with a ZFS root, boot environments and the OpenSolaris installer.">
-<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
 :root { --ink:#1f2933; --soft:#52606d; --line:#d9e0e8; --page:#f5f7fa; --card:#fff;
         --blue:#2b4866; --sky:#547499; --sun:#f7981d; --link:#1d5c99; }

@@ -31,7 +31,7 @@ OpenSun OS is an Arch Linux–based desktop distribution with:
   those licensed to use it.
 
 OpenSun OS is built for x86_64 (UEFI and BIOS) and, as a newer port, AArch64
-(64-bit ARM with UEFI). The logo is currently Tux. See `ROADMAP.md` for
+(64-bit ARM with UEFI). See `ROADMAP.md` for
 what 1.0 means, the upgrade guide and the support policy.
 
 ## Status
@@ -60,7 +60,7 @@ packages/
   gnome-disk-utility2/   GNOME 2.32's Disk Utility (GTK 2), moved to udisks 2: on the ISO
   gnome-disk-utility/    Disks 46.1 (GTK 3) with a normal title bar: the alternative
   gnome-help2/           help window and manuals of the GNOME 2.32 desktop
-  opensun-branding/       os-release identity, Tux logo, shared Nimbus defaults
+  opensun-branding/       os-release identity, OpenSun logo, shared Nimbus defaults
   opensun-desktop/        LightDM greeter, printing, Bluetooth; mate-to-opensun
   opensun-chime/          the startup chime, played when the desktop starts
   opensun-server/         server services (Apache, PostgreSQL, mail, RADIUS)
@@ -496,4 +496,4 @@ doas pacman -Sy opensun-keyring
 - OpenZFS packaging recipes adapted from the AUR `zfs-utils` and `zfs-dkms`
   packages (maintainers credited in each `PKGBUILD`).
 - ZFSBootMenu: the zbm-dev project (MIT).
-- Tux: Larry Ewing and The GIMP (see `packages/opensun-branding`).
+- OpenSun emblem: Abdon Morales (see `packages/opensun-branding`).

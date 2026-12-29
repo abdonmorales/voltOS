@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="-5 -5 306 306" fill="#b87d00">
+<!-- The OpenSun emblem (OPEN over SUN), supplied by Abdon Morales. -->
+<style>@media (prefers-color-scheme: dark) { svg { fill: #ffc91a } }</style>
+<g transform="translate(147 147.5) rotate(-45) scale(2.3824257) translate(-47 -47)" fill-rule="evenodd">
+<path d="M0 11 A11 11 0 0 1 22 11 V35 A11 11 0 0 1 0 35 Z M10 11 V35 A1 1 0 0 0 12 35 V11 A1 1 0 0 0 10 11 Z" transform="translate(0 0)" />
+<path d="M0 11 A11 11 0 0 1 22 11 V25 A11 11 0 0 1 11 36 H10 V46 H0 Z M10 11 V25 A1 1 0 0 0 12 25 V11 A1 1 0 0 0 10 11 Z" transform="translate(24 0)" />
+<path d="M22 0 V12 H11 A1 1 0 0 0 10 13 V15 A1 1 0 0 0 11 16 H22 V30 H11 A1 1 0 0 0 10 31 V33 A1 1 0 0 0 11 34 H22 V46 H11 A11 11 0 0 1 0 35 V11 A11 11 0 0 1 11 0 Z" transform="translate(48 0)" />
+<path d="M0 46 V11 A11 11 0 0 1 22 11 V46 H12 V11 A1 1 0 0 0 10 11 V46 Z" transform="translate(72 0)" />
+<path d="M46 0 H11 A11 11 0 0 0 11 22 H46 V12 H11 A1 1 0 0 1 11 10 H46 Z M0 24 H35 A11 11 0 0 1 35 46 H10 A10 10 0 0 1 0 36 H35 A1 1 0 0 0 35 34 H0 Z" transform="translate(0 48)" />
+<path d="M0 0 V35 A11 11 0 0 0 22 35 V0 H12 V35 A1 1 0 0 1 10 35 V0 Z" transform="translate(48 48)" />
+<path d="M0 46 V11 A11 11 0 0 1 22 11 V36 A10 10 0 0 1 12 46 V11 A1 1 0 0 0 10 11 V46 Z" transform="translate(72 48)" />
+</g>
+</svg>
