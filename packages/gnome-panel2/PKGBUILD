@@ -6,7 +6,7 @@
 # Evolution and NetworkManager integration and without manuals.  Its own
 # applets run inside the panel process (--with-in-process-applets=all).  It takes
 # gnome-panel 3's commands (GNOME Flashback's panel), so the two cannot be
-# installed together; GNOME 2 is to replace Flashback around VoltOS 1.5.
+# installed together; GNOME 2 replaces Flashback since VoltOS 1.0.
 
 pkgname=gnome-panel2
 pkgver=2.32.1
