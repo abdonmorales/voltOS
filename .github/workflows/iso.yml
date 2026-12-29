@@ -222,32 +222,42 @@ jobs:
           fi
 
       # Compiling linux-lts takes 30 to 50 minutes, over half of this job.  A
-      # pull request that leaves its recipe and build root alone takes the kernel main has
-      # published, which is the one installed systems get (publish-repo.sh
-      # never replaces a published file).  Main, tags and pull requests that
-      # change either compile it, and so does any run that cannot get
-      # both packages.
+      # pull request that changes nothing the kernel or its modules are built
+      # from takes the kernel main has published, with its signature.  It is
+      # the one installed systems get (publish-repo.sh never replaces a
+      # published file), and the modules are still built against it below.
+      # Main, tags and all other pull requests compile it, and so does any
+      # run that has no signing key or cannot get all four files.
       - name: Fetch the published kernel (pull requests that do not change it)
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ secrets.VOLTOS_REPO_KEY != '' }}
         run: |
+          if [ "$SIGNED" != true ]; then
+            echo "No signing key: compiling linux-lts"
+            exit 0
+          fi
           # HEAD is the merge commit, HEAD^1 the main it merges into.
-          if ! git diff --quiet HEAD^1 HEAD -- packages/linux-lts-aarch64 tools/alarm-buildroot.sh; then
-            echo "This pull request changes linux-lts or its build root: compiling it"
+          if ! git diff --quiet HEAD^1 HEAD -- packages/linux-lts-aarch64 \
+              ':(glob)packages/*-dkms/**' tools/build-packages.sh \
+              tools/repo-key.sh tools/alarm-buildroot.sh tools/alarm-chroot.sh; then
+            echo "This pull request changes linux-lts, a module or the build scripts: compiling linux-lts"
             exit 0
           fi
           v=$(bash -c '. packages/linux-lts-aarch64/PKGBUILD; echo "$pkgver-$pkgrel"')
           mkdir -p out/repo-aarch64 "$RUNNER_TEMP/kernel"
           for p in linux-lts linux-lts-headers; do
             f=$p-$v-aarch64.pkg.tar.zst
-            gh release download repo-aarch64 --pattern "$f" --dir "$RUNNER_TEMP/kernel" --clobber &&
+            gh release download repo-aarch64 --pattern "$f" --pattern "$f.sig" \
+                --dir "$RUNNER_TEMP/kernel" --clobber &&
+              [ -s "$RUNNER_TEMP/kernel/$f.sig" ] &&
               zstd -tq "$RUNNER_TEMP/kernel/$f" || {
               echo "$f is not published: compiling linux-lts"
               exit 0
             }
           done
-          mv "$RUNNER_TEMP"/kernel/*.pkg.tar.zst out/repo-aarch64/
+          mv "$RUNNER_TEMP"/kernel/* out/repo-aarch64/
           echo "linux-lts $v: using the published packages"
           echo "SKIP_KERNEL=linux-lts-aarch64" >> "$GITHUB_ENV"
 

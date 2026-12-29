@@ -122,17 +122,14 @@ for pkg in "${order[@]}"; do
 		continue
 	fi
 	# VOLTOS_SKIP: packages built elsewhere (CI builds OpenOffice for
-	# aarch64 in its own workflow, and pull requests take the published
-	# linux-lts); copies put in the repository beforehand are signed and
-	# included, every package the PKGBUILD makes.
+	# aarch64 in its own workflow); a copy put in the repository
+	# beforehand is signed and included.
 	if [[ " ${VOLTOS_SKIP:-} " == *" $pkg "* ]]; then
 		echo "==> Skipping $pkg (VOLTOS_SKIP)"
-		for name in $(cd "$dir" && bash -c 'source ./PKGBUILD; echo "${pkgname[@]}"'); do
-			for f in "$repo/$name"-[0-9]*.pkg.tar.zst; do
-				[ -e "$f" ] || continue
-				[ -z "$REPO_KEY" ] || [ -e "$f.sig" ] || repo_sign "$f"
-				repo-add -q -R "$repo/voltos-build.db.tar.gz" "$f"
-			done
+		for f in "$repo/$pkg"-[0-9]*.pkg.tar.zst; do
+			[ -e "$f" ] || continue
+			[ -z "$REPO_KEY" ] || [ -e "$f.sig" ] || repo_sign "$f"
+			repo-add -q -R "$repo/voltos-build.db.tar.gz" "$f"
 		done
 		continue
 	fi
