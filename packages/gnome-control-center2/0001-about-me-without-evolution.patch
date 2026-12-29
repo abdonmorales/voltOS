@@ -55,7 +55,7 @@
  
  /* Passwd states */
  typedef enum {
-@@ -72,6 +73,8 @@
+@@ -72,12 +73,17 @@
  	GIOChannel *backend_stdin;
  	GIOChannel *backend_stdout;
  
@@ -64,7 +64,16 @@
  	GQueue *backend_stdin_queue;		/* Write queue to backend_stdin */
  
  	/* GMainLoop IDs */
-@@ -129,6 +132,15 @@
+ 	guint backend_child_watch_id;		/* g_child_watch_add (PID) */
+ 	guint backend_stdout_watch_id;		/* g_io_add_watch (stdout) */
+ 
++	/* passwd has been given a new password and is working on it */
++	gboolean changing;
++
+ 	/* State of the passwd program */
+ 	PasswdState backend_state;
+ 
+@@ -129,6 +135,15 @@
  static gboolean
  io_watch_stdout (GIOChannel *source, GIOCondition condition, PasswordDialog *pdialog);
  
@@ -80,7 +89,7 @@
  static void
  passdlg_set_auth_state (PasswordDialog *pdialog, gboolean state);
  
-@@ -152,17 +164,66 @@
+@@ -152,17 +167,70 @@
   * Spawning and closing of backend {{
   */
  
@@ -93,7 +102,7 @@
 -		if (WEXITSTATUS (status) >= 255) {
 -			g_warning (_("Child exited unexpectedly"));
 +	PasswdState state;
-+	gboolean waiting;
++	gboolean waiting, too_soon;
 +	gchar *msg;
 +
 +	/* What it said last can still be unread */
@@ -105,6 +114,8 @@
 +	 * starts a new passwd */
 +	waiting = state == PASSWD_STATE_NEW &&
 +		  g_queue_is_empty (pdialog->backend_stdin_queue);
++	/* The current password was right, but it is too new to change */
++	too_soon = strstr (pdialog->backend_output->str, "wait longer") != NULL;
 +	msg = describe_failure (pdialog->backend_output->str);
 +
 +	free_passwd_resources (pdialog);
@@ -118,7 +129,9 @@
 +	} else if (state != PASSWD_STATE_ERR && !waiting) {
 +		passdlg_set_busy (pdialog, FALSE);
 +
-+		if (state == PASSWD_STATE_AUTH && pdialog->authenticated) {
++		if (too_soon) {
++			passdlg_set_status (pdialog, msg);
++		} else if (state == PASSWD_STATE_AUTH && pdialog->authenticated) {
 +			/* This is a re-auth, and it failed.
 +			 * The password must have been changed in the meantime!
 +			 * Ask the user to re-authenticate
@@ -152,7 +165,7 @@
  }
  
  /* Spawn passwd backend
-@@ -172,7 +233,7 @@
+@@ -172,7 +240,7 @@
  {
  	gchar	*argv[2];
  	gchar	*envp[1];
@@ -161,7 +174,7 @@
  
  	argv[0] = "/usr/bin/passwd";	/* Is it safe to rely on a hard-coded path? */
  	argv[1] = NULL;
-@@ -190,12 +251,12 @@
+@@ -190,12 +258,12 @@
  								   argv,						/* Argument vector */
  								   envp,						/* Environment */
  								   G_SPAWN_DO_NOT_REAP_CHILD,	/* Flags */
@@ -176,7 +189,7 @@
  								   error)) {					/* GError */
  
  		/* An error occured */
-@@ -204,20 +265,6 @@
+@@ -204,20 +272,6 @@
  		return FALSE;
  	}
  
@@ -197,7 +210,7 @@
  	/* Open IO Channels */
  	pdialog->backend_stdin = g_io_channel_unix_new (my_stdin);
  	pdialog->backend_stdout = g_io_channel_unix_new (my_stdout);
-@@ -255,21 +302,17 @@
+@@ -255,21 +309,17 @@
  static void
  stop_passwd (PasswordDialog *pdialog)
  {
@@ -223,7 +236,7 @@
  	 */
  	free_passwd_resources (pdialog);
  }
-@@ -332,6 +375,13 @@
+@@ -332,7 +382,15 @@
  		pdialog->backend_pid = -1;
  	}
  
@@ -235,9 +248,11 @@
 +	g_string_truncate (pdialog->backend_output, 0);
 +
  	/* Clear backend state */
++	pdialog->changing = FALSE;
  	pdialog->backend_state = PASSWD_STATE_NONE;
  }
-@@ -357,38 +407,76 @@
+ 
+@@ -357,38 +415,93 @@
  	if (buf != NULL) {
  
  		if (g_io_channel_write_chars (channel, buf, -1, &bytes_written, &error) != G_IO_STATUS_NORMAL) {
@@ -262,13 +277,22 @@
  {
 -	va_list	ap;
 -	gchar	*arg;
-+	GnomeKeyringResult result;
- 
+-
 -	if (strlen (str) == 0) {
 -		return FALSE;
 -	}
 -
 -	va_start (ap, str);
+-
+-	while ((arg = va_arg (ap, char *)) != NULL) {
+-		if (g_strrstr (str, arg) != NULL) {
+-			va_end (ap);
+-			return TRUE;
+-		}
+-	}
++	GnomeKeyringResult result;
+ 
+-	va_end (ap);
 +	result = gnome_keyring_change_password_sync ("login",
 +						     gtk_entry_get_text (pdialog->current_password),
 +						     gtk_entry_get_text (pdialog->new_password));
@@ -280,14 +304,29 @@
 +
 +/* Why passwd did not take the new password */
 +static gchar *
-+describe_failure (const gchar *str)
++describe_failure (const gchar *output)
 +{
++	const gchar *str = output;
++	const gchar *header;
 +	gchar **lines, *text, *msg;
 +	gint i;
 +
-+	if (strstr (str, "recovered") != NULL) {
-+		/* What does this indicate?
-+		 * "Authentication information cannot be recovered?" from libpam? */
++	/* "Changing password for NAME." can come last, and names say anything */
++	header = strstr (output, "Changing password for ");
++	if (header != NULL) {
++		const gchar *end = strchr (header, '\n');
++		gchar *head = g_strndup (output, header - output);
++
++		text = g_strconcat (head, end ? end + 1 : "", NULL);
++		g_free (head);
++		msg = describe_failure (text);
++		g_free (text);
++		return msg;
++	}
++
++	if (strstr (str, "recovered") != NULL ||
++	    strstr (str, "wait longer") != NULL) {
++		/* In passwd's own words, below */
 +	} else if (strstr (str, "short") != NULL ||
 +		   strstr (str, "longer") != NULL) {
 +		return g_strdup (_("The password is too short."));
@@ -318,26 +357,31 @@
 +		if (lines[i][0] != '\0' && !g_str_has_suffix (lines[i], "assword:"))
 +			text = lines[i];
 +	}
++	if (text != NULL && g_str_has_suffix (text, "."))
++		text[strlen (text) - 1] = '\0';	/* The message has its own */
 +	text = g_markup_escape_text (text ? text : "passwd", -1);
 +	msg = g_strdup_printf (_("System error: %s."), text);
 +	g_free (text);
 +	g_strfreev (lines);
  
--	while ((arg = va_arg (ap, char *)) != NULL) {
--		if (g_strrstr (str, arg) != NULL) {
--			va_end (ap);
--			return TRUE;
--		}
--	}
--
--	va_end (ap);
--
 -	return FALSE;
 +	return msg;
  }
  
  /* Authentication attempt succeeded. Update the GUI accordingly. */
-@@ -413,213 +501,91 @@
+@@ -407,219 +520,104 @@
+ 	passdlg_set_auth_state (pdialog, TRUE);
+ 	passdlg_set_status (pdialog, _("Authenticated!"));
+ 
++	if (pdialog->changing) {
++		/* passwd has more to do */
++		passdlg_set_busy (pdialog, TRUE);
++		return;
++	}
++
+ 	/* Check to see if the passwords are valid
+ 	 * (They might be non-empty if the user had to re-authenticate,
+ 	 *  and thus we need to enable the change-password-button) */
  	passdlg_refresh_password_state (pdialog);
  }
  
@@ -356,10 +400,7 @@
 -	gchar		buf[BUFSIZE];		/* Temporary buffer */
 -	gsize		bytes_read;
 -	GError		*error = NULL;
-+	const gchar *str = pdialog->backend_output->str;
-+	const gchar *prompt = strrchr (str, '\n');
-+	gchar *msg;
- 
+-
 -	gchar		*msg = NULL;		/* Status error message */
 -	GtkBuilder	*dialog;
 -
@@ -369,9 +410,7 @@
 -	if (str == NULL) {
 -		str = g_string_new ("");
 -	}
-+	if (prompt == NULL)
-+		prompt = str;
- 
+-
 -	dialog = pdialog->ui;
 -
 -	if (g_io_channel_read_chars (source, buf, BUFSIZE, &bytes_read, &error) != G_IO_STATUS_NORMAL) {
@@ -380,9 +419,14 @@
 -
 -		return TRUE;
 -	}
--
++	const gchar *str = pdialog->backend_output->str;
++	const gchar *prompt = strrchr (str, '\n');
++	gchar *msg;
+ 
 -	str = g_string_append_len (str, buf, bytes_read);
--
++	if (prompt == NULL)
++		prompt = str;
+ 
 -	/* In which state is the backend? */
  	switch (pdialog->backend_state) {
 -		case PASSWD_STATE_AUTH:
@@ -542,6 +586,7 @@
 +			/* The new password was refused, and passwd asks for another.
 +			 * The next attempt starts a new passwd. */
 +			pdialog->backend_state = PASSWD_STATE_ERR;
++			pdialog->changing = FALSE;
 +			msg = describe_failure (str);
 +			passdlg_set_busy (pdialog, FALSE);
 +			passdlg_set_status (pdialog, msg);
@@ -618,7 +663,7 @@
  
  	/* Continue calling us */
  	return TRUE;
-@@ -722,13 +688,13 @@
+@@ -722,13 +720,13 @@
  
  	dialog = gtk_message_dialog_new (parent, GTK_DIALOG_MODAL,
  					 GTK_MESSAGE_ERROR, GTK_BUTTONS_OK,
@@ -634,7 +679,7 @@
  	gtk_dialog_run (GTK_DIALOG (dialog));
  	gtk_widget_destroy (dialog);
  }
-@@ -874,27 +840,23 @@
+@@ -874,27 +872,23 @@
  {
  	GtkBuilder	*dialog;
  	const gchar	*new_password, *retyped_password;
@@ -665,7 +710,35 @@
  		/* Passwords not equal */
  		return PASSDLG_ERROR_PASSWORDS_NOT_EQUAL;
  	}
-@@ -1040,6 +1002,9 @@
+@@ -958,6 +952,10 @@
+ static gboolean
+ passdlg_process_response (PasswordDialog *pdialog, gint response_id)
+ {
++	/* Wait for passwd: the login keyring must get the same password */
++	if (pdialog->changing) {
++		return TRUE;
++	}
+ 
+ 	if (response_id == GTK_RESPONSE_OK) {
+ 		/* Set busy as this can be a long process */
+@@ -977,6 +975,7 @@
+ 
+ 			/* Spawn backend */
+ 			if (!passdlg_spawn_passwd (pdialog)) {
++				passdlg_set_busy (pdialog, FALSE);
+ 				return TRUE;
+ 			}
+ 
+@@ -991,6 +990,8 @@
+ 			io_queue_pop (pdialog->backend_stdin_queue, pdialog->backend_stdin);
+ 		}
+ 
++		pdialog->changing = TRUE;
++
+ 		/* Our IO watcher should now handle the rest */
+ 
+ 		/* Keep the dialog running */
+@@ -1040,6 +1041,9 @@
  	pdialog->backend_stdin = NULL;
  	pdialog->backend_stdout = NULL;
  
@@ -675,7 +748,7 @@
  	/* Initialize write queue */
  	pdialog->backend_stdin_queue = g_queue_new ();
  
-@@ -1131,6 +1096,7 @@
+@@ -1131,6 +1135,7 @@
  	stop_passwd (pdialog);
  	gtk_widget_destroy (wpassdlg);
  	g_queue_free (pdialog->backend_stdin_queue);

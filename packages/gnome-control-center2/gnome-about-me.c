@@ -389,6 +389,19 @@ about_me_image_clicked_cb (GtkWidget *button, GnomeAboutMe *me)
 }
 
 /* A picture dropped on the button */
+static gboolean
+about_me_image_drop_cb (GtkWidget *widget, GdkDragContext *context,
+			gint x, gint y, guint time, GnomeAboutMe *me)
+{
+	GdkAtom target = gtk_drag_dest_find_target (widget, context, NULL);
+
+	if (target == GDK_NONE)
+		return FALSE;
+	gtk_drag_get_data (widget, context, target, time);
+
+	return TRUE;
+}
+
 static void
 about_me_image_dropped_cb (GtkWidget *widget, GdkDragContext *context,
 			   gint x, gint y, GtkSelectionData *selection,
@@ -463,8 +476,10 @@ main (int argc, char **argv)
 	gtk_container_add (GTK_CONTAINER (button), me->image);
 	about_me_show_picture (me);
 	g_signal_connect (button, "clicked", G_CALLBACK (about_me_image_clicked_cb), me);
-	gtk_drag_dest_set (button, GTK_DEST_DEFAULT_ALL, NULL, 0, GDK_ACTION_COPY);
+	gtk_drag_dest_set (button, GTK_DEST_DEFAULT_MOTION | GTK_DEST_DEFAULT_HIGHLIGHT,
+			   NULL, 0, GDK_ACTION_COPY);
 	gtk_drag_dest_add_uri_targets (button);
+	g_signal_connect (button, "drag-drop", G_CALLBACK (about_me_image_drop_cb), me);
 	g_signal_connect (button, "drag-data-received",
 			  G_CALLBACK (about_me_image_dropped_cb), me);
 
