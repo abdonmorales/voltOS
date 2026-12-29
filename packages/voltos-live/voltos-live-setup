@@ -14,3 +14,19 @@ install -d -o liveuser -g liveuser /home/liveuser/Desktop
 cp /usr/share/applications/voltos-installer.desktop /home/liveuser/Desktop/
 chown liveuser:liveuser /home/liveuser/Desktop/voltos-installer.desktop
 chmod 755 /home/liveuser/Desktop/voltos-installer.desktop
+# OpenSun in the live session: never lock the screen or go to sleep.  Set
+# for the live user only, so nothing of it reaches the installed system.
+# setpriv, not runuser: runuser opens a login session, which this early in the
+# boot waits two minutes for systemd each time.
+gconf() {
+    setpriv --reuid liveuser --regid liveuser --init-groups \
+        env HOME=/home/liveuser gconftool-2 --direct \
+        --config-source xml:readwrite:/home/liveuser/.gconf \
+        --type "$1" --set "$2" "$3" ||
+        echo "voltos-live-setup: could not set $2" >&2
+}
+gconf bool /apps/gnome-screensaver/lock_enabled false
+gconf bool /apps/gnome-screensaver/idle_activation_enabled false
+for t in sleep_display_ac sleep_display_battery sleep_computer_ac sleep_computer_battery; do
+    gconf int /apps/gnome-power-manager/timeout/$t 0
+done
