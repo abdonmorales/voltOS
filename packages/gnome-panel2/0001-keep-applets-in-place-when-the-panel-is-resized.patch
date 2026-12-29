@@ -46,7 +46,7 @@ moving an applet changes that, and only then is it saved.
  	position = panel_applet_get_position (applet_info);
 -	if (right_stick && !panel_widget->packed)
 -		position = panel_widget->size - position;
-+	if (right_stick && !panel_widget->packed) {
++	if (right_stick) {
 +		AppletData *applet_data;
 +
 +		applet_data = g_object_get_data (G_OBJECT (applet_info->widget),
@@ -252,13 +252,13 @@ moving an applet changes that, and only then is it saved.
 -
 -			if (end_pos != -1 && applet->pos != end_pos)
 -				break;
- 
+-
 -			end_pos = applet->pos + applet->cells;
 -			if (end_pos >= panel_widget->size)
 -				return TRUE;
 -		}
 -	}
--
+ 
 -	return FALSE;
 +	return applet != NULL && applet->right_stick;
  }
@@ -354,7 +354,30 @@ moving an applet changes that, and only then is it saved.
  		/* First make sure there's enough room on the left */
  		i = 0;
  		for (list = panel->applet_list;
-@@ -2067,7 +2123,9 @@
+@@ -1514,6 +1570,22 @@
+ 			
+ 			gtk_widget_size_allocate(ad->applet,&challoc);
+ 		}
++
++		/* An applet the user added to the right of one that sticks to
++		 * the right end sticks too, now that its place is known */
++		for (list = panel->applet_list;
++		     list != NULL;
++		     list = g_list_next (list)) {
++			AppletData *ad = list->data;
++
++			if (!ad->added)
++				continue;
++
++			ad->added = FALSE;
++			if (!ad->right_stick && list->prev != NULL &&
++			    ((AppletData *) list->prev->data)->right_stick)
++				emit_applet_moved (panel, ad);
++		}
+ 	}
+ 	if(panel->orient == GTK_ORIENTATION_HORIZONTAL)
+ 		panel->thick = allocation->height;
+@@ -2067,7 +2139,9 @@
  
  	panel->applet_list =
  		panel_g_list_resort_item (panel->applet_list, ad,
@@ -365,7 +388,7 @@ moving an applet changes that, and only then is it saved.
  
  	gtk_widget_queue_resize (GTK_WIDGET (panel));
  
-@@ -2514,9 +2572,11 @@
+@@ -2514,9 +2588,11 @@
  		  GtkWidget   *applet,
  		  gboolean     locked,
  		  int          pos,
@@ -379,7 +402,7 @@ moving an applet changes that, and only then is it saved.
  
  	g_return_val_if_fail (PANEL_IS_WIDGET (panel), -1);
  	g_return_val_if_fail (GTK_IS_WIDGET (applet), -1);
-@@ -2525,6 +2585,20 @@
+@@ -2525,6 +2601,20 @@
  
  	if (ad != NULL)
  		pos = ad->pos;
@@ -400,16 +423,17 @@ moving an applet changes that, and only then is it saved.
  
  	if (!insert_at_pos || pos < 0) {
  		if (panel->packed) {
-@@ -2560,6 +2634,8 @@
+@@ -2560,6 +2650,9 @@
  		ad->expand_major = FALSE;
  		ad->expand_minor = FALSE;
  		ad->locked = locked;
++		ad->added = TRUE;
 +		ad->right_stick = right_offset >= 0 && !panel->packed;
 +		ad->right_offset = ad->right_stick ? right_offset : 0;
  		ad->size_hints = NULL;
  		g_object_set_data (G_OBJECT (applet),
  				   PANEL_APPLET_DATA, ad);
-@@ -2569,8 +2645,7 @@
+@@ -2569,8 +2662,7 @@
  	}
  
  	panel->applet_list =
@@ -419,23 +443,7 @@ moving an applet changes that, and only then is it saved.
  
  	/*this will get done right on size allocate!*/
  	if(panel->orient == GTK_ORIENTATION_HORIZONTAL)
-@@ -2586,6 +2661,15 @@
- 	g_signal_emit (G_OBJECT(panel),
- 		       panel_widget_signals[APPLET_ADDED_SIGNAL],
- 		       0, applet);
-+
-+	/* Added to the right of an applet that sticks to the right end */
-+	if (!panel->packed && !ad->right_stick) {
-+		GList *list = g_list_find (panel->applet_list, ad);
-+
-+		if (list->prev != NULL &&
-+		    ((AppletData *) list->prev->data)->right_stick)
-+			emit_applet_moved (panel, ad);
-+	}
- 	
- 	/*NOTE: forbidden list is not updated on addition, use the
- 	function above for the panel*/
-@@ -2622,6 +2706,7 @@
+@@ -2622,6 +2714,7 @@
  	ad->pos = ad->constrained = panel_widget_get_free_spot (new_panel, ad, pos);
  	if (ad->pos == -1)
  		ad->pos = ad->constrained = 0;
@@ -456,17 +464,18 @@ moving an applet changes that, and only then is it saved.
  	int		drag_off; /* offset on the applet where drag
  				     was started */
  
-@@ -78,6 +82,9 @@
+@@ -78,6 +82,10 @@
  	guint           expand_major : 1;
  	guint           expand_minor : 1;
  	guint           locked : 1;
 +	guint           right_stick : 1; /* keeps its distance to the
 +					    right (or bottom) end when the
 +					    panel's size changes */
++	guint           added : 1; /* not laid out yet */
    
  };
  
-@@ -154,7 +161,8 @@
+@@ -154,7 +162,8 @@
  						 GtkWidget   *applet,
  						 gboolean     locked,
  						 int          pos,
@@ -476,3 +485,17 @@ moving an applet changes that, and only then is it saved.
  
  /*needs to be called for drawers after add*/
  void		panel_widget_add_forbidden	(PanelWidget *panel);
+--- a/gnome-panel/panel.c
++++ b/gnome-panel/panel.c
+@@ -1264,9 +1264,8 @@
+ 
+ 	panel_widget = PANEL_WIDGET (parent);
+ 
+-	if (!panel_toplevel_get_expand (panel_widget->toplevel))
+-		return FALSE;
+-
++	/* In a panel that isn't expanded, this is what the applet does once the
++	 * panel is expanded again */
+ 	return panel_widget_is_applet_stuck (panel_widget, applet);
+ }
+ 
