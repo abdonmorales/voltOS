@@ -96,6 +96,8 @@ VOLTOS_SERVER=""
 UNATTENDED=0
 # Optional software that could not be installed (install_software).
 MISSING=""
+# What finish() found mounted under $TARGET, submounts first.
+TARGET_MOUNTS=""
 
 die()
 {
@@ -912,38 +914,63 @@ install_software()
 	log "Installed ${installed[*]}"
 }
 
-# Processes that use the installed system: their root is in $TARGET or,
-# with "all", they run in another mount namespace that still has the
-# pool's file systems mounted after they were unmounted here.  Services of
-# the live system with their own mount namespace see the target mounted
-# too until it is unmounted, so "all" is only for after unmounting.
+# Whether process $1 is a service of the live system.  An unattended
+# installation is one too: what it started itself does not count.
+live_service()
+{
+	[ "$1" != 1 ] || return 0
+	grep -qs '/system\.slice/' "/proc/$1/cgroup" &&
+	    [ "$(cat "/proc/$1/cgroup" 2>/dev/null)" != "$(cat /proc/$$/cgroup)" ]
+}
+
+# Processes that keep the target busy:
+#   root     run inside it: what a chroot left behind (gpg-agent, for one)
+#   open     also those that have a file or directory of it in use
+#   mounted  those that still see it mounted, at whatever path, in a mount
+#            namespace that release_target could not reach (a sandbox or a
+#            container)
+# The last two leave out the live system's services.
 target_processes()
 {
-	local d pid root ns mountinfo_re="zfs $POOL[/ ]"
-	[ "$FILESYSTEM" = zfs ] || mountinfo_re="\\(hfsplus\\|zfs\\) "
+	local d pid ns own=" $BASHPID "
 	ns=$(readlink /proc/$$/ns/mnt)
+	# The installer and what it was started from.
+	pid=$$
+	while [ "${pid:-0}" -gt 0 ]; do
+		own="$own$pid "
+		pid=$(awk '$1 == "PPid:" { print $2 }' "/proc/$pid/status" 2>/dev/null) || break
+	done
 	for d in /proc/[0-9]*; do
 		pid=${d#/proc/}
-		[ "$pid" != "$$" ] && [ "$pid" != "$BASHPID" ] || continue
-		if [ "${1:-}" = all ] &&
-		    [ "$(readlink "$d/ns/mnt" 2>/dev/null)" != "$ns" ] &&
-		    grep -qs " - $mountinfo_re" "$d/mountinfo"; then
+		if [ "$1" = mounted ]; then
+			[ "$(readlink "$d/ns/mnt" 2>/dev/null)" != "$ns" ] &&
+			    grep -qsE " [^ ]*${TARGET}[ /]| - zfs ${POOL}[ /]" "$d/mountinfo" &&
+			    ! live_service "$pid" || continue
 			echo "$pid"
 			continue
 		fi
-		root=$(readlink "$d/root" 2>/dev/null) || continue
-		case $root in
-		"$TARGET" | "$TARGET"/*) echo "$pid" ;;
+		case $(readlink "$d/root" 2>/dev/null) in
+		"$TARGET" | "$TARGET"/*) echo "$pid"; continue ;;
 		esac
+		[ "$1" = open ] || continue
+		case $own in *" $pid "*) continue ;; esac
+		if { readlink "$d/cwd" "$d/exe" "$d"/fd/* 2>/dev/null
+		    awk '{ print $6 }' "$d/maps" 2>/dev/null || :; } |
+		    awk -v t="$TARGET" '$0 == t || index($0, t "/") == 1 { f = 1 } END { exit !f }'; then
+			if live_service "$pid"; then
+				log "In use by a service: $pid $(tr '\0' ' ' <"$d/cmdline" 2>/dev/null)"
+				continue
+			fi
+			echo "$pid"
+		fi
 	done
 }
 
-# Stop processes that use the installed system (target_processes $1),
-# naming each in the log.
+# Stop those processes (target_processes $1), naming each in the log.
 stop_target_processes()
 {
 	local pids pid
-	pids=$(target_processes "${1:-}")
+	pids=$(target_processes "$1")
 	[ -n "$pids" ] || return 0
 	for pid in $pids; do
 		log "Stopping a process left in the target: $pid $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
@@ -951,9 +978,63 @@ stop_target_processes()
 	# shellcheck disable=SC2086
 	kill -TERM $pids 2>/dev/null || true
 	sleep 2
-	pids=$(target_processes "${1:-}")
+	pids=$(target_processes "$1")
 	# shellcheck disable=SC2086
 	[ -z "$pids" ] || kill -KILL $pids 2>/dev/null || true
+}
+
+# Services of the live system that have a mount namespace of their own (D-Bus,
+# logind, udevd...) can keep the target mounted there after it is unmounted
+# here, and that keeps the pool busy.  Unmount it in every other namespace
+# rather than stop them: the desktop and the graphical installer need them.
+# umount -N runs our umount, and -i no helper: nothing from that namespace,
+# which may be another user's, is executed.
+release_target()
+{
+	local d pid ns seen mnt done_in
+	seen=" $(readlink /proc/$$/ns/mnt) "
+	for d in /proc/[0-9]*; do
+		pid=${d#/proc/}
+		ns=$(readlink "$d/ns/mnt" 2>/dev/null) || continue
+		case $seen in *" $ns "*) continue ;; esac
+		seen="$seen$ns "
+		done_in=
+		while IFS= read -r mnt; do
+			[ -n "$mnt" ] || continue
+			timeout 10 umount -i -l -N "$pid" "$mnt" </dev/null >/dev/null 2>&1 || continue
+			done_in=1
+		done <<<"$TARGET_MOUNTS"
+		[ -z "$done_in" ] ||
+		    log "Unmounted the target in the namespace of $pid $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
+	done
+}
+
+# After a failure to unmount the target or export the pool.  Files are looked
+# for first: a lazy unmount hides whose they are.
+free_target()
+{
+	stop_target_processes open
+	release_target
+	stop_target_processes mounted
+	sleep 2
+}
+
+# Export the pool.
+export_pool()
+{
+	local try pid
+	for try in {1..15}; do
+		log "+ zpool export $POOL"
+		zpool export "$POOL" >>"$LOG" 2>&1 && return 0
+		zfs umount -a >>"$LOG" 2>&1 || true
+		free_target
+	done
+	# For the log: who still sees it.
+	grep -lsE " [^ ]*${TARGET}[ /]| - zfs ${POOL}[ /]" /proc/[0-9]*/mountinfo |
+	    while IFS=/ read -r _ _ pid _; do
+		log "Still mounted for $pid $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
+	    done || true
+	die "command failed: zpool export $POOL"
 }
 
 # finish_hfsplus: unmount the ESP and the root (so that HFS+ marks the volume
@@ -961,32 +1042,30 @@ stop_target_processes()
 finish_hfsplus()
 {
 	local try
-	for try in 1 2 3 4 5; do
+	for try in {1..15}; do
 		log "+ umount -R $TARGET"
 		umount -R "$TARGET" >>"$LOG" 2>&1 && break
-		[ "$try" -lt 5 ] || die "command failed: umount -R $TARGET"
-		stop_target_processes all
-		sleep 2
+		# release_target may have unmounted it here too.
+		findmnt "$TARGET" >/dev/null || break
+		[ "$try" -lt 15 ] || die "command failed: umount -R $TARGET"
+		free_target
 	done
+	# Mounted anywhere else, the volume would not be marked clean.
+	free_target
 	if [ "$HFS_DIRECT" = 1 ]; then
 		log "OpenSun OS is installed on $DISK."
 		return 0
 	fi
 	run zfs snapshot "$POOL/hfsroot@install"
-	for try in 1 2 3 4 5; do
-		log "+ zpool export $POOL"
-		zpool export "$POOL" >>"$LOG" 2>&1 && break
-		[ "$try" -lt 5 ] || die "command failed: zpool export $POOL"
-		stop_target_processes all
-		sleep 2
-	done
+	export_pool
 	log "OpenSun OS is installed on $DISK."
 }
 
 finish()
 {
 	log "Finishing"
-	stop_target_processes
+	TARGET_MOUNTS=$(findmnt -Rrno TARGET "$TARGET" | tac)
+	stop_target_processes root
 	sync
 	[ "$FILESYSTEM" = hfsplus ] || umount "$TARGET/boot/efi" 2>/dev/null || true
 	# The installation log, for the installed system's owner.
@@ -997,17 +1076,7 @@ finish()
 	fi
 	run zfs snapshot "$POOL/ROOT/voltos@install"
 	run zfs umount -a
-	local try
-	for try in 1 2 3 4 5; do
-		log "+ zpool export $POOL"
-		zpool export "$POOL" >>"$LOG" 2>&1 && break
-		[ "$try" -lt 5 ] || die "command failed: zpool export $POOL"
-		# Something still holds the pool: a process in a mount namespace
-		# of its own that kept the file systems mounted.
-		stop_target_processes all
-		sleep 2
-		zfs umount -a >>"$LOG" 2>&1 || true
-	done
+	export_pool
 	log "OpenSun OS is installed on $DISK."
 }
 

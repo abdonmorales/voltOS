@@ -1,7 +1,20 @@
+# 90-voltos-connectivity.conf takes effect without a restart.
+_reload_networkmanager() {
+    if systemctl --quiet is-active NetworkManager.service 2>/dev/null; then
+        systemctl reload NetworkManager.service >/dev/null 2>&1 || :
+    fi
+}
+
 post_install() {
     /usr/lib/voltos/apply-identity
+    # The update from this package's old name, voltos-branding.
+    ! pacman -Q voltos-branding >/dev/null 2>&1 || _reload_networkmanager
 }
 
 post_upgrade() {
-    post_install
+    /usr/lib/voltos/apply-identity
+    if [ "$(vercmp "$2" 2026.11-9)" -lt 0 ]; then
+        _reload_networkmanager
+    fi
+    return 0
 }

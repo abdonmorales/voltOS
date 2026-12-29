@@ -312,6 +312,35 @@ check_printing()
 	}
 }
 
+# check_privacy: the installed system reports nothing by itself: Firefox runs
+# with telemetry off (check-firefox-policy.py; x86_64 only, Firefox takes too
+# long to start in an emulated AArch64 machine), its crash reporter is off in
+# login shells, and NetworkManager does not check for connectivity.
+check_privacy()
+{
+	local out want="connectivity b false crash-reports 1 FIREFOX_TELEMETRY_OFF" script
+	script=$(base64 -w0 "$(dirname "$0")/check-firefox-policy.py")
+	[ "$arch" = x86_64 ] || want="connectivity b false crash-reports 1 firefox-policy"
+	out=$(SMOKE_GUEST_WAIT=400 guest_sh "
+		echo connectivity \$(busctl get-property org.freedesktop.NetworkManager \
+		    /org/freedesktop/NetworkManager org.freedesktop.NetworkManager \
+		    ConnectivityCheckEnabled)
+		echo crash-reports \$(env -i /bin/sh -lc 'echo \$MOZ_CRASHREPORTER_NO_REPORT')
+		if [ \$(uname -m) = x86_64 ]; then
+			export HOME=/tmp/check-firefox; mkdir -p \$HOME
+			echo $script | base64 -d >/tmp/check-firefox.py
+			python3 -I /tmp/check-firefox.py 2>&1
+			rm -rf /tmp/check-firefox /tmp/check-firefox.py
+		else
+			grep -q '\"DisableTelemetry\": true' /etc/firefox/policies/policies.json && echo firefox-policy
+		fi")
+	printf 'smoke-qemu.sh: telemetry: %s\n' "$(echo $out)"
+	[ "$(echo $out)" = "$want" ] || {
+		echo "smoke-qemu.sh: telemetry is not off on the installed system" >&2
+		exit 1
+	}
+}
+
 # check_extras <list>: the science and engineering tools the installer
 # installed (SMOKE_EXTRAS) work: an LC-3 program assembles and runs, Octave,
 # Python's SciPy stack, R, Verilog, the Arm toolchain; and the MATLAB and
@@ -543,7 +572,7 @@ check_live_desktop()
 	}
 }
 
-# app_screenshots: open the graphical installer, a GTK 3 utility (Disks)
+# app_screenshots: open the graphical installer, Disk Utility (GTK 2)
 # and the file manager (Nautilus) in the live session, one after another,
 # and photograph each to check the Nimbus styling.  Nautilus goes last because
 # its window belongs to the desktop's Nautilus process and is not easily closed.
@@ -554,7 +583,7 @@ app_screenshots()
 	local env='runuser -u liveuser -- env DISPLAY=:0 XAUTHORITY=/home/liveuser/.Xauthority XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus'
 	local app shot
 	[ -n "${SMOKE_SCREENSHOT:-}" ] || return 0
-	for app in gui-install:installer gnome-disks:disks \
+	for app in gui-install:installer palimpsest:disks \
 	    "nautilus --no-desktop /home/liveuser":files; do
 		shot=${app##*:}
 		app=${app%:*}
@@ -686,19 +715,44 @@ check_gnome2()
 	screenshot gnome2-apps
 	guest_sh 'pkill -u volt -x gedit; pkill -u volt -x eog' >/dev/null
 	sleep 2
-	# Disks (GTK 3), which should have Metacity's title bar here: a
+	# Help > Contents: the applications open ghelp: addresses.  The help
+	# window must be what opens them, and the manuals must be there.
+	guest_sh "runuser -u volt -- env $g2env gio open 'ghelp:user-guide?keyboard-skills' >/tmp/smoke-gnome2-help.log 2>&1 &" >/dev/null
+	out=$(guest_sh "
+		i=0
+		while [ \$i -lt 45 ]; do
+			w=\$(runuser -u volt -- env $g2env xdotool search --onlyvisible --class gnome-help2 | tail -n 1)
+			[ -z \"\$w\" ] || break
+			sleep 1
+			i=\$((i + 1))
+		done
+		pgrep -u volt -x gnome-help2 >/dev/null && echo help-window
+		runuser -u volt -- env $g2env xprop -id \"\$w\" WM_NAME | grep -q 'Desktop User Guide' && echo user-guide
+		for m in eog evince file-roller gcalctool gedit gnome-terminal gnome-system-monitor gnome-search-tool; do
+			[ -s /usr/share/gnome/help/\$m/C/\$m.xml ] || echo no-\$m
+		done")
+	sleep 3
+	screenshot gnome2-help
+	[ "$(echo $out)" = "help-window user-guide" ] || {
+		echo "smoke-qemu.sh: Help > Contents does not open the manuals in GNOME 2.32 (got: $(echo $out)); its output:" >&2
+		guest_sh 'cat /tmp/smoke-gnome2-help.log' >&2
+		exit 1
+	}
+	guest_sh 'pkill -u volt -x gnome-help2' >/dev/null
+	sleep 2
+	# Disk Utility (GTK 2), which should have Metacity's title bar here: a
 	# screenshot, and the frame Metacity gave it (left, right, top, bottom;
 	# a title bar makes the top the largest).  Never fails the test.
-	guest_sh "runuser -u volt -- env $g2env gnome-disks --block-device /dev/vda >/tmp/smoke-gnome2-disks.log 2>&1 &" >/dev/null
+	guest_sh "runuser -u volt -- env $g2env palimpsest --show-drive=/dev/vda >/tmp/smoke-gnome2-disks.log 2>&1 &" >/dev/null
 	sleep 15
 	screenshot gnome2-disks
-	guest_sh "runuser -u volt -- env $g2env sh -c 'xprop -id \$(xdotool search --onlyvisible --class gnome-disks | tail -n 1) _NET_WM_NAME _NET_FRAME_EXTENTS _MOTIF_WM_HINTS' 2>&1" |
-	    sed 's/^/smoke-qemu.sh: Disks in GNOME 2.32: /'
-	[ -n "$(guest_sh 'pgrep -u volt -x gnome-disks')" ] || {
-		echo "smoke-qemu.sh: Disks is not running in GNOME 2.32; its output:"
+	guest_sh "runuser -u volt -- env $g2env sh -c 'xprop -id \$(xdotool search --onlyvisible --class palimpsest | tail -n 1) _NET_WM_NAME _NET_FRAME_EXTENTS _MOTIF_WM_HINTS' 2>&1" |
+	    sed 's/^/smoke-qemu.sh: Disk Utility in GNOME 2.32: /'
+	[ -n "$(guest_sh 'pgrep -u volt -x palimpsest')" ] || {
+		echo "smoke-qemu.sh: Disk Utility is not running in GNOME 2.32; its output:"
 		guest_sh 'cat /tmp/smoke-gnome2-disks.log'
 	}
-	guest_sh 'pkill -u volt -x gnome-disks' >/dev/null
+	guest_sh 'pkill -u volt -x palimpsest' >/dev/null
 	sleep 2
 
 	# Restart: the dialog's Restart button.
@@ -829,6 +883,7 @@ XFER
 		echo "smoke-qemu.sh: the upgraded system does not report $want, got: ${out:-nothing}" >&2
 		exit 1
 	}
+	check_privacy
 }
 
 # check_converting: opensun-convert started by itself after the update, with
@@ -1084,9 +1139,9 @@ install)
 	fi
 	[ "${SMOKE_FILESYSTEM:-}" != hfsplus ] ||
 	    grep -a 'hfsplus: ' "$tmp/install.log" | head -n 12 | sed 's/^/smoke-qemu.sh: installer kernel: /' >&2 || :
-	# Processes the installer had to stop to release the pool (none, as a
-	# rule): reported, to find what starts them.
-	grep -a 'Stopping a process left in the target' "$tmp/install.log" |
+	# Processes the installer had to stop, or whose namespaces kept the
+	# target mounted (none, as a rule): reported, to find what starts them.
+	grep -a 'Stopping a process left in the target\|Unmounted the target in the namespace' "$tmp/install.log" |
 	    sed 's/^.*\[voltos-install\] /smoke-qemu.sh: installer: /' >&2 || :
 	wait_qemu_exit 900
 
@@ -1157,8 +1212,7 @@ install)
 		echo "smoke-qemu.sh: no installation log in /var/log/voltos-install.log" >&2
 		exit 1
 	}
-	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_printing
-	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_gnome2_installed
+	[ "${SMOKE_UPGRADE:-0}" = 1 ] || { check_printing; check_privacy; check_gnome2_installed; }
 	# Time sync and the monthly scrub (none without a pool: journaled HFS+).
 	if [ "${SMOKE_UPGRADE:-0}" != 1 ]; then
 		units=systemd-timesyncd.service

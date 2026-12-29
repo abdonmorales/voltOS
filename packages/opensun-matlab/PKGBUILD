@@ -10,7 +10,7 @@
 
 pkgname=opensun-matlab
 pkgver=1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Install MATLAB from MathWorks (needs a MathWorks license), with the libraries it uses"
 arch=('x86_64')
 url="https://github.com/abdonmorales/voltOS"

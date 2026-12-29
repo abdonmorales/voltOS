@@ -2,7 +2,7 @@
 
 pkgname=opensun-installer
 pkgver=0.6.0
-pkgrel=6
+pkgrel=8
 pkgdesc="Guided OpenSun OS installer: ZFS root, boot environments, ZFSBootMenu"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
