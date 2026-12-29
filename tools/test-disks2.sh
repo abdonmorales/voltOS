@@ -399,6 +399,8 @@ check "a second group with this name is refused" refused already "$h" vg-create 
 check "disk in a group isn't used for another" refused "volume group" "${f}p1" vg-create "${vg}x" "${f}p1"
 check "disk in a group isn't added to an array" refused "volume group" "${f}p1" md-create raid1 x "${f}p1" "$h"
 check "partition in a group without volumes is not deleted" refused "volume group" "${f}p1" delete
+check "nor formatted" refused "volume group" "${f}p1" format ext4 no
+check "its disk doesn't get a new partition table" refused "volume group" "$f" table gpt
 lv() { op "$@" >"$work/lv" && cat "$work/lv"; }
 check "create a volume with ext4" lv "${f}p1" lv-create data 700000000 ext4 disks2-lv
 lv=$(tail -n 1 "$work/lv")
@@ -415,7 +417,7 @@ check "mounted volume is not deleted" refused mounted "${f}p1" lv-delete data
 check "mounted volume is not stopped" refused mounted "${f}p1" lv-stop data
 check "its group is not stopped" refused mounted "${f}p1" vg-stop
 check "group with volumes is not deleted" refused "logical volumes" "${f}p1" vg-delete
-check "disk of the group is not formatted" refused "" "${f}p1" format ext4 no
+check "disk of the group is not formatted" refused "volume group" "${f}p1" format ext4 no
 check "volume is still active" volume lv_active active data
 check "add a disk to the group" op "${f}p1" vg-add "$h"
 check "group has 3 devices" group pv_count 3
@@ -440,6 +442,7 @@ check "rename the group" op "$h" vg-rename "${vg}n"
 vg=${vg}n
 check "stop the group" op "$h" vg-stop
 check "nothing is active" bash -c "! lvs --noheadings -o lv_active '$vg' | grep -q active"
+check "disk of the stopped group is not formatted" refused "volume group" "$h" format ext4 no
 check "start the group" op "$h" vg-start
 check "all is active" test "$(lvs --noheadings -o lv_active "$vg" | grep -c active)" = 2
 check "file system is still there" is "/dev/$vg/data3" LABEL disks2-lv

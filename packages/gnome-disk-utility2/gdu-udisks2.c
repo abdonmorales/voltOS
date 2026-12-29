@@ -1897,10 +1897,31 @@ format (GduUdProxy *proxy, const gchar *path, const gchar *fstype, gchar **fsopt
 /* ---------------------------------------------------------------------------------------------------- */
 /* File systems */
 
+static GList *get_partitions (GduUdProxy *proxy, const gchar *table_path);
+
+/* While no volume of a volume group is active, nothing but this keeps its disks from being erased */
+static gboolean
+check_in_no_group (GduUdProxy *proxy, const gchar *path, GError **error)
+{
+        GList *partitions = get_partitions (proxy, path);
+        GList *l;
+        gboolean ret = is_in_no_group (proxy, path, NULL);
+
+        for (l = partitions; ret && l != NULL; l = l->next)
+                ret = is_in_no_group (proxy, g_dbus_proxy_get_object_path (l->data), NULL);
+        g_list_free_full (partitions, g_object_unref);
+        if (!ret)
+                g_set_error_literal (error, GDU_ERROR, GDU_ERROR_BUSY,
+                                     _("It is a physical volume of a volume group, or has one. Remove it from the "
+                                       "volume group first."));
+        return ret;
+}
+
 static gboolean
 filesystem_create (Op *op, GError **error)
 {
-        return format (op->proxy, op->proxy->object_path, op->str[0], op->strv,
+        return check_in_no_group (op->proxy, op->proxy->object_path, error) &&
+               format (op->proxy, op->proxy->object_path, op->str[0], op->strv,
                        has_generic_type (op->proxy, op->proxy->object_path), error);
 }
 
@@ -2787,7 +2808,8 @@ partition_table_create (Op *op, GError **error)
                              _("Partition tables of type %s can't be created"), scheme);
                 return FALSE;
         }
-        return format (op->proxy, op->proxy->object_path, scheme, NULL, FALSE, error);
+        return check_in_no_group (op->proxy, op->proxy->object_path, error) &&
+               format (op->proxy, op->proxy->object_path, scheme, NULL, FALSE, error);
 }
 
 void
@@ -3547,7 +3569,7 @@ linux_md_expand (Op *op, GError **error)
         if (!ret) {
                 if (num_added > 0)
                         g_prefix_error (error, _("The new disks are spares of the array now, but it was not "
-                                                 "expanded: "));
+                                                 "expanded. Remove them from it to try again. "));
                 num_devices = 0;
                 goto out;
         }
@@ -4148,6 +4170,9 @@ lvm_vg_delete (Op *op, GError **error)
 
         if (group == NULL)
                 return FALSE;
+        /* LVM deletes the volumes too, so notice one that was made a moment ago by another program */
+        call_lvm (group, "Poll", NULL, NULL, NULL);
+        g_usleep (G_USEC_PER_SEC);
         volumes = get_members (op->proxy, group, "LogicalVolume");
         devices = get_members (op->proxy, group, "PhysicalVolume");
         if (volumes != NULL)

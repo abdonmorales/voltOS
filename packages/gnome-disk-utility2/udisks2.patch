@@ -2657,6 +2657,17 @@ diff --git a/src/gdu/gdu-drive.c b/src/gdu/gdu-drive.c
          }
          g_simple_async_result_complete_in_idle (simple);
  }
+@@ -1240,8 +1241,8 @@ gdu_drive_create_volume_real_internal (GduDrive              *drive,
+                                        GduCreateVolumeFlags   flags,
+                                        GSimpleAsyncResult    *simple)
+ {
+-        GduPresentable *p;
+-        GduDevice *d;
++        GduPresentable *p = NULL;
++        GduDevice *d = NULL;
+         gboolean whole_disk_is_uninitialized;
+         guint64 largest_segment;
+ 
 @@ -1336,7 +1337,8 @@ gdu_drive_create_volume_real_internal (GduDrive              *drive,
                   * (TODO: take a flag to determine what kind of partition table to create)
                   */
@@ -5717,6 +5728,100 @@ diff --git a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimpsest/gdu-se
                                                           _("_Remove"));
          gtk_widget_show_all (dialog);
          response = gtk_dialog_run (GTK_DIALOG (dialog));
+@@ -611,7 +610,7 @@ typedef struct {
+         GduLinuxMdDrive *linux_md_drive;
+         GduDevice *linux_md_drive_device;
+         GPtrArray *drives_to_add_to;
+-        GPtrArray *created_components_object_paths;
++        GPtrArray *created_components;
+         guint next_volume_number;
+         gboolean failed;
+         guint64 size;
+@@ -629,8 +628,8 @@ add_component_data_free (AddComponentData *data)
+                 g_object_unref (data->linux_md_drive_device);
+         if (data->drives_to_add_to != NULL)
+                 g_ptr_array_unref (data->drives_to_add_to);
+-        if (data->created_components_object_paths != NULL)
+-                g_ptr_array_unref (data->created_components_object_paths);
++        if (data->created_components != NULL)
++                g_ptr_array_unref (data->created_components);
+         g_free (data);
+ }
+ 
+@@ -663,6 +662,17 @@ add_component_cb (GduDevice  *device,
+         do_create_volumes (data);
+ }
+ 
++static void
++raise_component_gone (AddComponentData *data)
++{
++        GError *error = g_error_new (GDU_ERROR, GDU_ERROR_FAILED,
++                                     _("A new partition was removed in the meantime"));
++
++        gdu_shell_raise_error (data->shell, NULL, error, _("Error creating component for RAID array"));
++        g_error_free (error);
++        data->failed = TRUE;
++}
++
+ static void
+ new_component_create_volume_cb (GduDrive     *drive,
+                                 GAsyncResult *res,
+@@ -688,11 +698,16 @@ new_component_create_volume_cb (GduDrive     *drive,
+                 GduDevice *component_device;
+ 
+                 component_device = gdu_presentable_get_device (GDU_PRESENTABLE (volume));
++                if (component_device == NULL) {
++                        raise_component_gone (data);
++                        g_object_unref (volume);
++                        do_create_volumes (data);
++                        return;
++                }
+ 
+                 if (data->is_expansion) {
+-                        /* If expanding, just queue up object paths ... */
+-                        g_ptr_array_add (data->created_components_object_paths,
+-                                         g_strdup (gdu_device_get_object_path (component_device)));
++                        /* If expanding, just queue up the devices ... */
++                        g_ptr_array_add (data->created_components, g_object_ref (component_device));
+                         /* ... and continue onwards to the next volume */
+                         data->next_volume_number++;
+                         do_create_volumes (data);
+@@ -742,10 +757,25 @@ do_create_volumes (AddComponentData *data)
+                 /* Done! */
+ 
+                 if (data->is_expansion) {
++                        GPtrArray *object_paths = g_ptr_array_new ();
++                        guint n;
++
++                        for (n = 0; n < data->created_components->len; n++) {
++                                GduDevice *component = data->created_components->pdata[n];
++
++                                if (gdu_device_is_gone (component)) {
++                                        g_ptr_array_unref (object_paths);
++                                        raise_component_gone (data);
++                                        add_component_data_free (data);
++                                        return;
++                                }
++                                g_ptr_array_add (object_paths, (gpointer) gdu_device_get_object_path (component));
++                        }
+                         gdu_device_op_linux_md_expand (data->linux_md_drive_device,
+-                                                       data->created_components_object_paths,
++                                                       object_paths,
+                                                        expand_md_cb,
+                                                        data);
++                        g_ptr_array_unref (object_paths);
+                 } else {
+                         add_component_data_free (data);
+                 }
+@@ -800,7 +830,7 @@ generic_add_component (GduSectionLinuxMdDrive *section,
+         data->drives_to_add_to = gdu_add_component_linux_md_dialog_get_drives (GDU_ADD_COMPONENT_LINUX_MD_DIALOG (dialog));
+         data->size = gdu_add_component_linux_md_dialog_get_size (GDU_ADD_COMPONENT_LINUX_MD_DIALOG (dialog));
+         data->is_expansion = is_expansion;
+-        data->created_components_object_paths = g_ptr_array_new_with_free_func (g_free);
++        data->created_components = g_ptr_array_new_with_free_func (g_object_unref);
+ 
+         do_create_volumes (data);
+ 
 diff --git a/src/palimpsest/gdu-section-volumes.c b/src/palimpsest/gdu-section-volumes.c
 --- a/src/palimpsest/gdu-section-volumes.c
 +++ b/src/palimpsest/gdu-section-volumes.c
@@ -5791,7 +5896,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
                          g_ptr_array_add (objpaths, (gpointer) gdu_device_get_object_path (d));
                  }
  
-@@ -725,6 +743,211 @@ new_linux_md_array_callback (GtkAction *action, gpointer user_data)
+@@ -725,6 +743,215 @@ new_linux_md_array_callback (GtkAction *action, gpointer user_data)
  
  /* ---------------------------------------------------------------------------------------------------- */
  
@@ -5869,7 +5974,11 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
 +                guint64 size = 0;
 +
 +                /* all the space that it can offer */
-+                gdu_drive_can_create_volume (drive, NULL, &size, NULL, NULL);
++                if (!gdu_drive_can_create_volume (drive, NULL, &size, NULL, NULL)) {
++                        create_volume_group_done (data, g_error_new (GDU_ERROR, GDU_ERROR_FAILED,
++                                                                     _("A disk has no free space anymore")));
++                        return;
++                }
 +                gdu_drive_create_volume (drive,
 +                                         size,
 +                                         data->name,
@@ -6003,7 +6112,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  static void
  on_file_connect_action (GtkAction *action,
                          gpointer   user_data)
-@@ -821,6 +1044,7 @@ static const gchar *ui =
+@@ -821,6 +1048,7 @@ static const gchar *ui =
  #endif
          "      <menu action='file-create'>"
          "        <menuitem action='file-create-linux-md-array'/>"
@@ -6011,7 +6120,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          "      </menu>"
          "      <menuitem action='quit'/>"
          "    </menu>"
-@@ -838,6 +1062,7 @@ static GtkActionEntry entries[] = {
+@@ -838,6 +1066,7 @@ static GtkActionEntry entries[] = {
          {"file-connect", "gtk-connect", N_("Connect to _Server..."), NULL, N_("Manage storage devices on another machine"), G_CALLBACK (on_file_connect_action)},
          {"file-create", NULL, N_("_Create"), NULL, NULL, NULL },
          {"file-create-linux-md-array", "gdu-raid-array", N_("_RAID Array..."), NULL, N_("Create a RAID array"), G_CALLBACK (new_linux_md_array_callback)},
