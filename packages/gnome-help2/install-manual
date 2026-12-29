@@ -1,0 +1,56 @@
+#!/bin/bash
+#
+# Install a GNOME 2 manual in all its languages, as the help directory's
+# "make install" would with gnome-doc-utils (which needs Python 2):
+#
+#   install-manual SOURCE MANUAL DESTINATION
+#
+# SOURCE holds a directory for each language: C/ is complete, the others
+# have the translated text and only the pictures that differ (gnome-help2
+# takes the rest from C).  Every manual becomes one file without a DTD:
+# its parts and entities put in, so that it can be read on its own.
+#
+set -euo pipefail
+
+src=$1 name=$2
+mkdir -p "$3"
+dest=$(cd "$3" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+for dir in "$src"/*/; do
+	lang=$(basename "$dir")
+	[ -e "$dir/$name.xml" ] || [ -e "$dir/index.page" ] || continue
+	# What a translation lacks (the license, say) comes from C.
+	rm -rf "${work:?}/m"
+	mkdir "$work/m"
+	cp -r "$src/C/." "$work/m/"
+	cp -r "$dir/." "$work/m/"
+	out=$dest/$name/$lang
+	install -d "$out"
+	made=true
+	if [ -e "$work/m/index.page" ]; then
+		pages=$(cd "$work/m" && printf '%s ' $(ls -- *.page | grep -vx index.page))
+		xsltproc --nonet --xinclude --stringparam pages "$pages" \
+		    --stringparam dir "$work/m" \
+		    "$here/mallard-to-docbook.xsl" "$work/m/index.page" >"$out/$name.xml" || made=false
+	else
+		xmllint --nonet --loaddtd --noent --xinclude --nofixup-base-uris \
+		    --dropdtd --encode UTF-8 "$work/m/$name.xml" >"$out/$name.xml" || made=false
+	fi
+	# A translation that is not well-formed is left out; C must be right.
+	if ! $made || ! xmllint --nonet --noout "$out/$name.xml"; then
+		[ "$lang" != C ] || exit 1
+		echo "install-manual: $name: leaving out $lang" >&2
+		rm -f "$out/$name.xml"
+		rmdir "$out"
+		continue
+	fi
+	if [ -d "$dir/figures" ]; then
+		(cd "$dir" && find figures -type f \( -name '*.png' -o -name '*.jpg' \) \
+		    -exec install -Dm644 {} "$out/{}" \;)
+	fi
+	chmod 644 "$out/$name.xml"
+done
+[ -s "$dest/$name/C/$name.xml" ]
