@@ -311,6 +311,35 @@ check_printing()
 	}
 }
 
+# check_privacy: the installed system reports nothing by itself: Firefox runs
+# with telemetry off (check-firefox-policy.py; x86_64 only, Firefox takes too
+# long to start in an emulated AArch64 machine), its crash reporter is off in
+# login shells, and NetworkManager does not check for connectivity.
+check_privacy()
+{
+	local out want="connectivity b false crash-reports 1 FIREFOX_TELEMETRY_OFF" script
+	script=$(base64 -w0 "$(dirname "$0")/check-firefox-policy.py")
+	[ "$arch" = x86_64 ] || want="connectivity b false crash-reports 1 firefox-policy"
+	out=$(SMOKE_GUEST_WAIT=400 guest_sh "
+		echo connectivity \$(busctl get-property org.freedesktop.NetworkManager \
+		    /org/freedesktop/NetworkManager org.freedesktop.NetworkManager \
+		    ConnectivityCheckEnabled)
+		echo crash-reports \$(env -i /bin/sh -lc 'echo \$MOZ_CRASHREPORTER_NO_REPORT')
+		if [ \$(uname -m) = x86_64 ]; then
+			export HOME=/tmp/check-firefox; mkdir -p \$HOME
+			echo $script | base64 -d >/tmp/check-firefox.py
+			python3 -I /tmp/check-firefox.py 2>&1
+			rm -rf /tmp/check-firefox /tmp/check-firefox.py
+		else
+			grep -q '\"DisableTelemetry\": true' /etc/firefox/policies/policies.json && echo firefox-policy
+		fi")
+	printf 'smoke-qemu.sh: telemetry: %s\n' "$(echo $out)"
+	[ "$(echo $out)" = "$want" ] || {
+		echo "smoke-qemu.sh: telemetry is not off on the installed system" >&2
+		exit 1
+	}
+}
+
 # check_extras <list>: the science and engineering tools the installer
 # installed (SMOKE_EXTRAS) work: an LC-3 program assembles and runs, Octave,
 # Python's SciPy stack, R, Verilog, the Arm toolchain; and the MATLAB and
@@ -834,6 +863,7 @@ check_upgrade()
 		echo "smoke-qemu.sh: the upgraded system does not report $want, got: ${out:-nothing}" >&2
 		exit 1
 	}
+	check_privacy
 }
 
 # check_convert <repo dir>: the upgraded installation still has MATE, and it
@@ -1142,8 +1172,7 @@ install)
 		echo "smoke-qemu.sh: no installation log in /var/log/voltos-install.log" >&2
 		exit 1
 	}
-	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_printing
-	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_gnome2_installed
+	[ "${SMOKE_UPGRADE:-0}" = 1 ] || { check_printing; check_privacy; check_gnome2_installed; }
 	# Time sync and the monthly scrub (none without a pool: journaled HFS+).
 	if [ "${SMOKE_UPGRADE:-0}" != 1 ]; then
 		units=systemd-timesyncd.service

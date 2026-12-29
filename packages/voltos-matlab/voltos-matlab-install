@@ -84,4 +84,5 @@ DESKTOP
 echo
 echo "MATLAB $release is installed.  Start it from the menu or with 'matlab';"
 echo "the first time, it asks you to sign in to your MathWorks account to activate it."
+echo "MATLAB can send usage data to MathWorks: check that this is off in MATLAB's Preferences."
 echo "Remove it with: doas rm -r $dest /usr/local/bin/matlab /usr/local/share/applications/matlab-$release.desktop"
