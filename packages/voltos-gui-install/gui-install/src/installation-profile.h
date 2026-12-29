@@ -66,7 +66,6 @@ typedef struct _InstallationProfileType {
 	gchar *hostname;
 
 	/* VoltOS: optional software, downloaded during installation */
-	gboolean gnome2;
 	gboolean science;
 	gboolean engineering;
 

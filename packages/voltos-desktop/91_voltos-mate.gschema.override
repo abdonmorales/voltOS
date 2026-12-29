@@ -1,5 +1,5 @@
-# VoltOS desktop: MATE (the GNOME 2 continuation, as on OpenIndiana)
-# and the GNOME Flashback fallback session, both with Nimbus.
+# MATE and GNOME Flashback with Nimbus, for installations from before 1.0
+# that still have them (deprecated: OpenSun replaces both).
 
 [org.mate.interface]
 gtk-theme='nimbus'

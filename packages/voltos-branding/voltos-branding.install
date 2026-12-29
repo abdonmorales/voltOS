@@ -4,4 +4,10 @@ post_install() {
 
 post_upgrade() {
     post_install
+    # 90-voltos-connectivity.conf takes effect without a restart.
+    if [ "$(vercmp "$2" 2026.11-9)" -lt 0 ] &&
+        systemctl --quiet is-active NetworkManager.service 2>/dev/null; then
+        systemctl reload NetworkManager.service >/dev/null 2>&1 || :
+    fi
+    return 0
 }

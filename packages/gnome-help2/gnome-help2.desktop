@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Help
+Comment=Read the manuals of the desktop's applications
+Exec=gnome-help2 %u
+Icon=help-browser
+Terminal=false
+NoDisplay=true
+StartupNotify=true
+Categories=GNOME;GTK;Core;Documentation;Utility;
+MimeType=x-scheme-handler/ghelp;

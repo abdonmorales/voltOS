@@ -2,7 +2,7 @@
 
 pkgname=voltos-branding
 pkgver=2026.11
-pkgrel=8
+pkgrel=9
 pkgdesc="OpenSun OS identity: os-release, logo and shared defaults (Nimbus, pico as editor)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
@@ -20,8 +20,14 @@ source=('os-release'
         'voltos-logo.svg'
         'AUTHORS-logo.txt'
         'gtk4-nimbus.css'
-        'voltos-editor.sh')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+        'voltos-editor.sh'
+        'firefox-policies.json'
+        'voltos-privacy.sh'
+        '90-voltos-connectivity.conf')
+# In backup=(), an administrator's own policies.json is kept: pacman puts
+# ours next to it as policies.json.pacnew instead of refusing the update.
+backup=('etc/firefox/policies/policies.json')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
     install -Dm644 os-release "${pkgdir}"/usr/share/voltos/os-release
@@ -36,6 +42,14 @@ package() {
     install -Dm644 voltos-editor.sh "${pkgdir}"/etc/profile.d/voltos-editor.sh
     install -d "${pkgdir}"/usr/bin
     ln -s pico "${pkgdir}"/usr/bin/editor
+
+    # No telemetry: Firefox's data collection, studies, advertising and crash
+    # reports, and NetworkManager's connectivity check, are off.
+    # tools/check-firefox-policy.py checks the policy in a running Firefox.
+    install -Dm644 firefox-policies.json "${pkgdir}"/etc/firefox/policies/policies.json
+    install -Dm644 voltos-privacy.sh "${pkgdir}"/etc/profile.d/voltos-privacy.sh
+    install -Dm644 90-voltos-connectivity.conf \
+        "${pkgdir}"/usr/lib/NetworkManager/conf.d/90-voltos-connectivity.conf
 
     # Nimbus colours for the GTK 4/libadwaita apps of new accounts.
     install -Dm644 gtk4-nimbus.css \

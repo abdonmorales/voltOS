@@ -1,0 +1,10 @@
+[Desktop Entry]
+# Asks for a password when a program needs administrator rights (Print
+# Settings, Disks, NetworkManager).  polkit-gnome does not start by itself,
+# and MATE's agent only starts in MATE.
+Name=PolicyKit Authentication Agent
+Comment=Ask for a password when administrator rights are needed
+Exec=/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+Terminal=false
+Type=Application
+NoDisplay=true

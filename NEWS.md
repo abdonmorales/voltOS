@@ -18,9 +18,21 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   the `[voltos]` repository, its signing key, package names and the
   `voltos-*` commands are unchanged. Firmware boot entries made by earlier
   installers keep their old label.
-- **Disks looks like the rest of the desktop.** It has the window manager's
-  title bar and a toolbar instead of the GNOME 3 header bars
-  (`gnome-disk-utility`, OpenSun OS's build of 46.1).
+- **Disk Utility is GNOME 2.32's own** on new installs (`gnome-disk-utility2`),
+  adapted to today's disk service, udisks 2. It partitions, formats, encrypts,
+  checks and benchmarks disks and shows their SMART data. It also manages
+  RAID arrays, including expanding RAID 4, 5 and 6 with more disks, and LVM
+  volume groups. It has been tested on virtual disks only, not on real
+  ones yet, so back up before you change a disk with it.
+- **The GTK 3 Disks stays available** (`gnome-disk-utility`, OpenSun OS's build
+  of 46.1), now with the window manager's title bar and a toolbar instead of
+  the GNOME 3 header bars. Installed systems that have it keep it. To change
+  from one to the other, `doas pacman -S gnome-disk-utility2` or
+  `doas pacman -S gnome-disk-utility`; each replaces the other.
+- **Help > Contents works in the OpenSun desktop.** It answered "Operation
+  not supported": the manuals were not built and nothing could show them. The
+  original manuals are back, with their translations, in a GTK 2 help window
+  of our own (`gnome-help2`). System > Help opens it too.
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **The live medium needs Secure Boot off.** The ISOs are no longer signed,
@@ -42,11 +54,42 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
   `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+- **No telemetry.** Firefox's telemetry, studies, sponsored content and
+  crash reports are off, on installed systems too after an update; Firefox
+  says it is "managed by your organization" because of it. The settings are
+  in `/etc/firefox/policies/policies.json`. NetworkManager no longer contacts
+  `ping.archlinux.org` every few minutes, so the network icon cannot tell
+  when a connection has no Internet access. MATLAB and Vivado, if you install
+  them, have their own usage reporting: see the README.
 - **The GNOME 2.32 desktop is now called OpenSun**, "based on GNOME 2.32",
   in the login screen and both installers, with its own logo in place of the
   GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
-  is not an official GNOME release. Package names, the `gnome2` session and
-  `DESKTOP=gnome2` are unchanged.
+  is not an official GNOME release. Package names and the `gnome2` session
+  are unchanged.
+- **OpenSun replaces MATE.** The live medium starts OpenSun, and both
+  installers install it, without a download. MATE and GNOME Flashback are
+  off the ISO and are no longer supported; `voltos-install` refuses
+  `DESKTOP=mate`. Updating leaves the desktop of an existing installation as
+  it is; `/usr/lib/voltos/mate-to-opensun` moves it to OpenSun: it
+  installs OpenSun, makes it the login session and then removes MATE.
+  GNOME 3 programs that OpenSun has its own version of (Evince, gedit, Eye
+  of GNOME, File Roller, Nautilus and others) are replaced by those.
+  Home directories are left alone, but MATE's panel layout and settings do
+  not carry over.
+- **OpenSun no longer leans on MATE.** It shows notifications, asks for
+  a password when a program needs administrator rights, and opens ZIP files
+  without MATE's packages installed.
+- **Disks can format NTFS again.** Arch moved `mkntfs` out of `ntfs-3g`; the
+  ISO now has `ntfsprogs` too. On an existing installation:
+  `doas pacman -S ntfsprogs`.
+- **The panels keep their layout when the screen changes size**
+  (`gnome-panel2`). The workspace switcher could stop short of the right
+  edge, and the clock and the notification area change places, mostly in
+  virtual machines. A panel already in disorder has saved it: reset the
+  panels to their defaults once, as the user (this also removes what you
+  added to them):
+  `pkill -STOP gnome-panel; gconftool-2 --recursive-unset /apps/panel; pkill -KILL gnome-panel`
+- **System > About OpenSun is back in the panel's menu** (`gnome-desktop2`).
 - **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
@@ -67,18 +110,27 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
 - xnulinux has not been booted on OpenSun OS.
+- OpenSun does not scale itself for high-resolution (HiDPI) screens: make
+  its text larger in System > Preferences > Appearance > Fonts > Details
+  (Resolution). Its Mouse preferences have no tap-to-click for touchpads
+  (they predate libinput), and it has no menu editor and no dialog for
+  changing your own password (use `passwd`).
 
 ### Fixes to the installed system
 
 - `voltos-install` accepts a `/dev/disk/by-id` or `by-path` name in an
   unattended configuration. Before, it erased the disk and then failed, and
   such a name got past the check that protects the live medium.
+- `voltos-install` no longer stops services of the live system (D-Bus and
+  logind among them) when the new pool is still busy at the end. That could
+  leave the graphical installer hanging although the installation was done.
 - The clock is now synchronized (`systemd-timesyncd`), and ZFS systems
   scrub their pool monthly. The update to 1.0 turns both on for existing
   installations.
 - The startup chime can no longer wait for ever on a stalled sound server.
-- The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are
-  included (`gtk-engine-murrine`, `gtk-engines`).
+- The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are in
+  the repository (`gtk-engine-murrine`, `gtk-engines`), for installations
+  that still have MATE.
 
 ## 0.4.0
 

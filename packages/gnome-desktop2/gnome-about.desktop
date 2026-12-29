@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=About OpenSun
+Comment=Learn more about the OpenSun desktop
+Exec=gnome-about
+Icon=gnome-logo-icon-transparent
+Terminal=false
+StartupNotify=true
+OnlyShowIn=GNOME;
+NoDisplay=true
+Categories=GNOME;GTK;Core;Utility;

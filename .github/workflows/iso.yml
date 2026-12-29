@@ -78,11 +78,11 @@ jobs:
         run: |
           iso=$(ls out/opensun-os-*-x86_64.iso)
           [ "${REPO_SIGNED:-0}" = 1 ] && export SMOKE_REPO=out/repo
-          # The installer also installs GNOME 2.32 in place of Flashback and
-          # the science and engineering tools (downloaded: OpenSun OS's packages
-          # from this build, Arch's from its mirrors); then the tools must
-          # work, and GNOME 2.32 restart and power off the machine from its
-          # shutdown dialog (gnome-session through logind).
+          # The installer also installs the science and engineering tools
+          # (downloaded: OpenSun OS's packages from this build, Arch's from its
+          # mirrors); then the tools must work, and OpenSun restart and
+          # power off the machine from its shutdown dialog (gnome-session
+          # through logind).
           SMOKE_TIMEOUT=1800 SMOKE_GNOME2=1 SMOKE_EXTRAS=science,engineering \
             SMOKE_SCREENSHOT=out/installed.png tools/smoke-qemu.sh install "$iso"
 
@@ -91,9 +91,6 @@ jobs:
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         run: |
           iso=$(ls out/opensun-os-*-x86_64.iso)
-          # Choosing GNOME 2.32 on its account screen (downloaded from this
-          # build's repository).
-          [ "${REPO_SIGNED:-0}" = 1 ] && export SMOKE_REPO=out/repo SMOKE_GNOME2=1
           SMOKE_TIMEOUT=1800 SMOKE_SCREENSHOT=out/install-gui.png tools/smoke-qemu.sh install-gui "$iso"
 
       - name: Enable Secure Boot on an installed system and boot with it
@@ -112,7 +109,8 @@ jobs:
 
       # Installed systems are not reinstalled between releases: install the
       # previous release's ISO, update it with pacman -Syu (OpenSun OS's packages
-      # from this build, Arch's from its mirrors) and boot it again.
+      # from this build, Arch's from its mirrors) and boot it again.  A release
+      # that had MATE (before 1.0) is then moved to OpenSun.
       - name: Upgrade an installation of the previous release
         if: ${{ !cancelled() && steps.iso.outcome == 'success' && env.REPO_SIGNED == '1' }}
         env:
@@ -129,6 +127,7 @@ jobs:
           echo "Upgrading an installation of $prev"
           mkdir -p prev
           gh release download "$prev" --dir prev --pattern '*-x86_64.iso'
+          case $prev in v0.*) export SMOKE_CONVERT=1 ;; esac
           SMOKE_UPGRADE=1 SMOKE_REPO=out/repo SMOKE_SCREENSHOT=out/upgrade.png \
             tools/smoke-qemu.sh install "$(ls prev/*-x86_64.iso)"
           rm -rf prev
