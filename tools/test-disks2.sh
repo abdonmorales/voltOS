@@ -389,7 +389,7 @@ group() {       # vgs-field value [group]
 volume() {      # lvs-field value volume
     [ "$(lvs --noheadings -o "$1" "$vg/$3" | tr -d ' ')" = "$2" ]
 }
-blank() { ! blkid -p "$1"; }
+blank() { [ -z "$(wipefs "$1")" ]; }   # blkid tells of the partition table too
 check "group with a bad name is refused" refused name "${f}p1" vg-create -ff "${f}p1"
 check "disk with partitions is not used for LVM" refused partitions "$f" vg-create "$vg" "$f"
 check "create a volume group" op "${f}p1" vg-create "$vg" "${f}p1" "${g}p1"
@@ -493,9 +493,13 @@ check "mounted partition is not used for RAID" refused mounted "${f}p1" md-creat
 check "unmount it" op "${f}p1" unmount
 if [ -n "${DISKS2_ZFS_DISK:-}" ]; then
     z=$DISKS2_ZFS_DISK
-    check "disk of a ZFS pool is not used for LVM" refused "" "$z" vg-create "$vg" "$z"
-    check "disk of a ZFS pool is not used for RAID" refused "" "$z" md-create raid1 x "$z" "$h"
-    check "disk of a ZFS pool is not formatted" refused "" "$z" format ext4 no
+    # It was there before this udevd, which knows nothing of it yet
+    udevadm trigger --settle "$z"
+    sleep 2
+    check "disk of a ZFS pool is listed" bash -c "disks2-op list | grep -F ' $z '"
+    check "disk of a ZFS pool is not used for LVM" refused "busy\|in use" "$z" vg-create "$vg" "$z"
+    check "disk of a ZFS pool is not used for RAID" refused "busy\|in use" "$z" md-create raid1 x "$z" "$h"
+    check "disk of a ZFS pool is not formatted" refused "busy\|in use" "$z" format ext4 no
     check "it still has the pool" is "$z" TYPE zfs_member
 fi
 
