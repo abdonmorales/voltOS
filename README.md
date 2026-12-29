@@ -245,6 +245,30 @@ screens are kept; what is Solaris-specific underneath was replaced:
   installation still completes and says what is missing and why; `doas voltos-finish-install`
   installs it later from the installed system. Failed downloads are retried.
 
+## Telemetry
+
+OpenSun OS collects nothing, and `voltos-branding` turns off what the software
+it ships would send by itself:
+
+- **Firefox**: telemetry, studies, settings changed remotely by Mozilla
+  (rollouts), sponsored shortcuts and stories, and the
+  parts of address-bar suggestions that go to Mozilla
+  (`/etc/firefox/policies/policies.json`; edit it to change this, updates keep
+  your version), and the crash reporter (`/etc/profile.d/voltos-privacy.sh`).
+  Firefox still contacts servers for its features: among others, it looks for
+  Wi-Fi login pages, updates its lists of dangerous sites, and suggests
+  searches as you type.
+- **NetworkManager**: the connectivity check, which asked
+  `ping.archlinux.org` for a page every few minutes. To turn it on, put
+  `[connectivity]` and `enabled=true` in
+  `/etc/NetworkManager/conf.d/connectivity.conf`.
+
+The clock is still set over the network (`systemd-timesyncd`), and `pacman`
+contacts its mirrors when you run it. JupyterLab asks before it fetches news.
+Two programs you can install yourself report usage to their makers: MATLAB
+(turn it off in MATLAB's Preferences) and Vivado, where AMD lets only GOLD
+licenses turn it off (`telemetry_data -disable` in the Tcl Console).
+
 ## MATLAB, Vivado and LC-3
 
 - **MATLAB** (x86_64): menu **Install MATLAB**, or

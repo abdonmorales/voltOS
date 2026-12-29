@@ -46,6 +46,13 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
   `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+- **No telemetry.** Firefox's telemetry, studies, sponsored content and
+  crash reports are off, on installed systems too after an update; Firefox
+  says it is "managed by your organization" because of it. The settings are
+  in `/etc/firefox/policies/policies.json`. NetworkManager no longer contacts
+  `ping.archlinux.org` every few minutes, so the network icon cannot tell
+  when a connection has no Internet access. MATLAB and Vivado, if you install
+  them, have their own usage reporting: see the README.
 - **The GNOME 2.32 desktop is now called OpenSun**, "based on GNOME 2.32",
   in the login screen and both installers, with its own logo in place of the
   GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
