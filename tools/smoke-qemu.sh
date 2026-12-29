@@ -1102,9 +1102,9 @@ install)
 	fi
 	[ "${SMOKE_FILESYSTEM:-}" != hfsplus ] ||
 	    grep -a 'hfsplus: ' "$tmp/install.log" | head -n 12 | sed 's/^/smoke-qemu.sh: installer kernel: /' >&2 || :
-	# Processes the installer had to stop to release the pool (none, as a
-	# rule): reported, to find what starts them.
-	grep -a 'Stopping a process left in the target' "$tmp/install.log" |
+	# Processes the installer had to stop, or whose namespaces kept the
+	# target mounted (none, as a rule): reported, to find what starts them.
+	grep -a 'Stopping a process left in the target\|Unmounted the target in the namespace' "$tmp/install.log" |
 	    sed 's/^.*\[voltos-install\] /smoke-qemu.sh: installer: /' >&2 || :
 	wait_qemu_exit 900
 
