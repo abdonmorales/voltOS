@@ -71,7 +71,7 @@ metacity
 # --- Desktop components ---
 gvfs-mtp
 gvfs-smb
-gnome-disk-utility
+gnome-disk-utility2
 gnome-keyring
 xdg-user-dirs-gtk
 gvfs

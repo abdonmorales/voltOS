@@ -2504,12 +2504,12 @@ check_not_in_use (GduUdProxy *proxy, const gchar *path, GError **error)
         gboolean in_use;
 
         if (is_mounted (proxy, path))
-                return set_busy (error, _("The partition is mounted"));
+                return set_busy (error, _("The volume is mounted"));
 
         cleartext = wait_cleartext (proxy, path);
         g_free (cleartext);
         if (cleartext != NULL)
-                return set_busy (error, _("The partition is unlocked"));
+                return set_busy (error, _("The encrypted volume is unlocked"));
 
         object = get_object (proxy, path);
         swapspace = object != NULL ? udisks_object_get_swapspace (object) : NULL;

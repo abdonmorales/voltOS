@@ -1,8 +1,8 @@
-name: GNOME 2 Disks test build
+name: GNOME 2 Disks
 
 # Builds gnome-disk-utility2 on current Arch Linux and exercises it on loop
-# devices.  A test only: nothing is published, and the ISO
-# workflow does not build this package.
+# devices: partitions, file systems, LUKS, RAID and LVM.  Nothing is
+# published from here; the ISO workflow builds the package that ships.
 
 on:
   push:

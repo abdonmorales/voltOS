@@ -190,6 +190,15 @@ diff --git a/src/gdu-gtk/gdu-add-component-linux-md-dialog.c b/src/gdu-gtk/gdu-a
                                       component_size_str,
                                       array_name,
                                       array_name_vpd);
+@@ -254,7 +256,7 @@ gdu_add_component_linux_md_dialog_constructed (GObject *object)
+         label = gtk_label_new (NULL);
+         gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
+         gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
+-        gtk_label_set_width_chars (GTK_LABEL (label), 70); /* TODO: hate */
++        gtk_label_set_width_chars (GTK_LABEL (label), 50); /* TODO: hate */
+         gtk_label_set_markup (GTK_LABEL (label), s2);
+         g_free (s2);
+         gtk_box_pack_start (GTK_BOX (vbox), label, FALSE, FALSE, 0);
 diff --git a/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c b/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c
 --- a/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c
 +++ b/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c
@@ -3253,6 +3262,15 @@ diff --git a/src/gdu/gdu-linux-lvm2-volume.c b/src/gdu/gdu-linux-lvm2-volume.c
  
  #include "gdu-private.h"
  #include "gdu-util.h"
+@@ -211,6 +210,8 @@ update_lv_info (GduLinuxLvm2Volume *volume)
+                         g_free (volume->priv->name);
+                         volume->priv->name = name;
+                         changed = TRUE;
++                } else {
++                        g_free (name);
+                 }
+                 if (volume->priv->size != size) {
+                         volume->priv->size = size;
 diff --git a/src/gdu/gdu-linux-md-drive.c b/src/gdu/gdu-linux-md-drive.c
 --- a/src/gdu/gdu-linux-md-drive.c
 +++ b/src/gdu/gdu-linux-md-drive.c
