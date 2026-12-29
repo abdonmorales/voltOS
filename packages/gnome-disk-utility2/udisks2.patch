@@ -6077,7 +6077,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
 +                                 "is erased."));
 +        gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
 +        gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
-+        gtk_label_set_width_chars (GTK_LABEL (label), 60);
++        gtk_label_set_width_chars (GTK_LABEL (label), 52);
 +        gtk_box_pack_start (GTK_BOX (vbox), label, FALSE, FALSE, 0);
 +
 +        disks = gdu_disk_selection_widget_new (pool, GDU_DISK_SELECTION_WIDGET_FLAGS_ALLOW_MULTIPLE);

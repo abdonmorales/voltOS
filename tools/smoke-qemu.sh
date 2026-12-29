@@ -554,7 +554,7 @@ app_screenshots()
 	local env='runuser -u liveuser -- env DISPLAY=:0 XAUTHORITY=/home/liveuser/.Xauthority XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus'
 	local app shot
 	[ -n "${SMOKE_SCREENSHOT:-}" ] || return 0
-	for app in gui-install:installer gnome-disks:disks \
+	for app in gui-install:installer palimpsest:disks \
 	    "nautilus --no-desktop /home/liveuser":files; do
 		shot=${app##*:}
 		app=${app%:*}
