@@ -1,3 +1,0 @@
-The OpenSun OS startup chime, carried over from SunOS. It plays once each time
-the desktop session starts (MATE, GNOME Flashback and GNOME 2 start it from
-the XDG autostart directory).
