@@ -770,6 +770,23 @@ diff --git a/src/gdu-gtk/gdu-drive-benchmark-dialog.c b/src/gdu-gtk/gdu-drive-be
                  g_array_append_val (out, point);
          }
  }
+diff --git a/src/gdu-gtk/gdu-edit-linux-lvm2-dialog.c b/src/gdu-gtk/gdu-edit-linux-lvm2-dialog.c
+--- a/src/gdu-gtk/gdu-edit-linux-lvm2-dialog.c
++++ b/src/gdu-gtk/gdu-edit-linux-lvm2-dialog.c
+@@ -259,12 +259,8 @@ on_linux_lvm2_vg_changed (GduPresentable   *presentable,
+ {
+         GduEditLinuxLvm2Dialog *dialog = GDU_EDIT_LINUX_LVM2_DIALOG (user_data);
+ 
++        /* The group needn't be running, and isn't if it has no volumes yet */
+         update_tree (dialog);
+-
+-        /* close the dialog if the RAID array stops */
+-        if (!gdu_drive_is_active (GDU_DRIVE (gdu_dialog_get_presentable (GDU_DIALOG (dialog))))) {
+-                gtk_dialog_response (GTK_DIALOG (dialog), GTK_RESPONSE_CLOSE);
+-        }
+ }
+ 
+ static void
 diff --git a/src/gdu-gtk/gdu-edit-linux-md-dialog.c b/src/gdu-gtk/gdu-edit-linux-md-dialog.c
 --- a/src/gdu-gtk/gdu-edit-linux-md-dialog.c
 +++ b/src/gdu-gtk/gdu-edit-linux-md-dialog.c
@@ -3429,17 +3446,55 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
                                          guint m;
  
                                          tokens = g_strsplit (lv_desc, ";", 0);
-@@ -1450,468 +1475,194 @@ recompute_presentables (GduPool *pool)
+@@ -1409,24 +1434,25 @@ recompute_presentables (GduPool *pool)
+                 GduPresentable *p = GDU_PRESENTABLE (l->data);
+ 
+                 /* rewrite all enclosing_presentable references for presentables we are going to add
+-                 * such that they really refer to presentables _previously_ added
++                 * such that they really refer to presentables _previously_ added. The types that
++                 * are based on another one come first.
+                  */
+-                if (GDU_IS_HUB (p))
+-                        _gdu_hub_rewrite_enclosing_presentable (GDU_HUB (p));
+-                else if (GDU_IS_DRIVE (p))
+-                        _gdu_drive_rewrite_enclosing_presentable (GDU_DRIVE (p));
+-                else if (GDU_IS_LINUX_MD_DRIVE (p))
++                if (GDU_IS_LINUX_MD_DRIVE (p))
+                         _gdu_linux_md_drive_rewrite_enclosing_presentable (GDU_LINUX_MD_DRIVE (p));
+-                else if (GDU_IS_VOLUME (p))
+-                        _gdu_volume_rewrite_enclosing_presentable (GDU_VOLUME (p));
+-                else if (GDU_IS_VOLUME_HOLE (p))
+-                        _gdu_volume_hole_rewrite_enclosing_presentable (GDU_VOLUME_HOLE (p));
+                 else if (GDU_IS_LINUX_LVM2_VOLUME_GROUP (p))
+                         _gdu_linux_lvm2_volume_group_rewrite_enclosing_presentable (GDU_LINUX_LVM2_VOLUME_GROUP (p));
+-                else if (GDU_IS_LINUX_LVM2_VOLUME (p))
+-                        _gdu_linux_lvm2_volume_rewrite_enclosing_presentable (GDU_LINUX_LVM2_VOLUME (p));
+                 else if (GDU_IS_LINUX_LVM2_VOLUME_HOLE (p))
+                         _gdu_linux_lvm2_volume_hole_rewrite_enclosing_presentable (GDU_LINUX_LVM2_VOLUME_HOLE (p));
++                else if (GDU_IS_LINUX_LVM2_VOLUME (p))
++                        _gdu_linux_lvm2_volume_rewrite_enclosing_presentable (GDU_LINUX_LVM2_VOLUME (p));
++                else if (GDU_IS_HUB (p))
++                        _gdu_hub_rewrite_enclosing_presentable (GDU_HUB (p));
++                else if (GDU_IS_DRIVE (p))
++                        _gdu_drive_rewrite_enclosing_presentable (GDU_DRIVE (p));
++                else if (GDU_IS_VOLUME_HOLE (p))
++                        _gdu_volume_hole_rewrite_enclosing_presentable (GDU_VOLUME_HOLE (p));
++                else if (GDU_IS_VOLUME (p))
++                        _gdu_volume_rewrite_enclosing_presentable (GDU_VOLUME (p));
+ 
+                 g_debug ("Added presentable %s %p", gdu_presentable_get_id (p), p);
+ 
+@@ -1450,468 +1476,194 @@ recompute_presentables (GduPool *pool)
          g_list_free (expanders);
  }
  
 -/* ---------------------------------------------------------------------------------------------------- */
 -
--static void
--device_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
--
 +/* Handlers of the signals may start a main loop, and that may end up here again */
  static void
+-device_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
+-
+-static void
 -device_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
 -{
 -        GduPool *pool;
@@ -3514,15 +3569,15 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        if (device == NULL) {
 -                g_warning ("Ignoring change event on non-existant device %s", object_path);
 -                goto out;
+-        }
+-
+-        if (_gdu_device_changed (device)) {
+-                g_signal_emit (pool, signals[DEVICE_CHANGED], 0, device);
+-                g_signal_emit_by_name (device, "changed");
 +        if (pool->priv->is_recomputing) {
 +                pool->priv->recompute_again = TRUE;
 +                return;
          }
- 
--        if (_gdu_device_changed (device)) {
--                g_signal_emit (pool, signals[DEVICE_CHANGED], 0, device);
--                g_signal_emit_by_name (device, "changed");
--        }
 -        g_object_unref (device);
 -
 -        recompute_presentables (pool);
@@ -3530,7 +3585,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 - out:
 -        ;
 -}
--
+ 
 -static void
 -device_job_changed_signal_handler (DBusGProxy *proxy,
 -                                   const char *object_path,
@@ -3571,7 +3626,8 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -
 -static void
 -adapter_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
--{
++typedef struct
+ {
 -        GduPool *pool;
 -        GduAdapter *adapter;
 -
@@ -3600,40 +3656,12 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 - out:
 -        ;
 -}
--
--static void
--adapter_removed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
-+typedef struct
- {
--        GduPool *pool;
--        GduAdapter *adapter;
--
--        pool = GDU_POOL (user_data);
--
--        adapter = gdu_pool_get_adapter_by_object_path (pool, object_path);
--        if (adapter == NULL) {
--                g_warning ("No adapter to remove for remove %s", object_path);
--                goto out;
--        }
--
--        g_hash_table_remove (pool->priv->object_path_to_adapter,
--                             gdu_adapter_get_object_path (adapter));
--        g_signal_emit (pool, signals[ADAPTER_REMOVED], 0, adapter);
--        g_signal_emit_by_name (adapter, "removed");
--        g_object_unref (adapter);
--        g_debug ("Removed adapter %s", object_path);
--
--        recompute_presentables (pool);
--
-- out:
--        ;
--}
 +        GduDevice *device;
 +        GduDeviceUpdate update;
 +} ChangedDevice;
  
 -static void
--adapter_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
+-adapter_removed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
 +/* Compares what udisks knows now with our devices.  All devices are updated before the first signal
 + * is emitted, since handlers may look at any device or start a main loop and so end up here again.
 + *
@@ -3647,8 +3675,6 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  {
 -        GduPool *pool;
 -        GduAdapter *adapter;
--
--        pool = GDU_POOL (user_data);
 +        GduUdSnapshot *snapshot;
 +        GPtrArray *object_paths;
 +        GHashTable *seen;
@@ -3661,39 +3687,40 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +        gboolean need_recompute;
 +        guint n;
  
--        adapter = gdu_pool_get_adapter_by_object_path (pool, object_path);
--        if (adapter == NULL) {
--                g_warning ("Ignoring change event on non-existant adapter %s", object_path);
--                goto out;
--        }
+-        pool = GDU_POOL (user_data);
 +        added = NULL;
 +        removed = NULL;
 +        changed = NULL;
 +        *out_again = FALSE;
  
--        if (_gdu_adapter_changed (adapter)) {
--                g_signal_emit (pool, signals[ADAPTER_CHANGED], 0, adapter);
--                g_signal_emit_by_name (adapter, "changed");
+-        adapter = gdu_pool_get_adapter_by_object_path (pool, object_path);
+-        if (adapter == NULL) {
+-                g_warning ("No adapter to remove for remove %s", object_path);
+-                goto out;
 -        }
--        g_object_unref (adapter);
 +        snapshot = _gdu_ud_snapshot_new (pool->priv->client);
 +        object_paths = _gdu_ud_snapshot_get_devices (snapshot);
  
--        recompute_presentables (pool);
+-        g_hash_table_remove (pool->priv->object_path_to_adapter,
+-                             gdu_adapter_get_object_path (adapter));
+-        g_signal_emit (pool, signals[ADAPTER_REMOVED], 0, adapter);
+-        g_signal_emit_by_name (adapter, "removed");
+-        g_object_unref (adapter);
+-        g_debug ("Removed adapter %s", object_path);
 +        seen = g_hash_table_new (g_str_hash, g_str_equal);
 +        for (n = 0; n < object_paths->len; n++) {
 +                const gchar *object_path = object_paths->pdata[n];
 +                DeviceProperties *props;
 +                gchar *identity;
  
-- out:
--        ;
--}
+-        recompute_presentables (pool);
 +                props = _gdu_ud_device_properties_new (snapshot, object_path);
 +                if (props == NULL)
 +                        continue;
  
--/* ---------------------------------------------------------------------------------------------------- */
+- out:
+-        ;
+-}
 +                identity = _gdu_ud_snapshot_get_identity (snapshot, object_path);
 +                device = g_hash_table_lookup (pool->priv->object_path_to_device, object_path);
 +                if (device != NULL && g_strcmp0 (identity, _gdu_ud_proxy_get_identity (_gdu_device_get_proxy (device))) != 0) {
@@ -3705,14 +3732,13 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +                }
  
 -static void
--expander_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
-+                g_hash_table_add (seen, (gpointer) object_path);
- 
--static void
--expander_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
+-adapter_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
 -{
 -        GduPool *pool;
--        GduExpander *expander;
+-        GduAdapter *adapter;
++                g_hash_table_add (seen, (gpointer) object_path);
+ 
+-        pool = GDU_POOL (user_data);
 +                if (device == NULL) {
 +                        device = _gdu_device_new (pool, pool->priv->client, object_path, identity, props);
 +                        g_hash_table_insert (pool->priv->object_path_to_device,
@@ -3722,17 +3748,18 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +                } else {
 +                        GduDeviceUpdate update;
  
--        pool = GDU_POOL (user_data);
+-        adapter = gdu_pool_get_adapter_by_object_path (pool, object_path);
+-        if (adapter == NULL) {
+-                g_warning ("Ignoring change event on non-existant adapter %s", object_path);
+-                goto out;
+-        }
 +                        update = _gdu_device_update (device, props);
 +                        if (update != 0) {
 +                                ChangedDevice *c;
  
--        expander = gdu_pool_get_expander_by_object_path (pool, object_path);
--        if (expander != NULL) {
--                g_object_unref (expander);
--                g_warning ("Treating add for previously added expander %s as change", object_path);
--                expander_changed_signal_handler (proxy, object_path, user_data);
--                goto out;
+-        if (_gdu_adapter_changed (adapter)) {
+-                g_signal_emit (pool, signals[ADAPTER_CHANGED], 0, adapter);
+-                g_signal_emit_by_name (adapter, "changed");
 +                                c = g_new0 (ChangedDevice, 1);
 +                                c->device = g_object_ref (device);
 +                                c->update = update;
@@ -3741,6 +3768,43 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +                }
 +                g_free (identity);
          }
+-        g_object_unref (adapter);
+-
+-        recompute_presentables (pool);
+-
+- out:
+-        ;
+-}
+-
+-/* ---------------------------------------------------------------------------------------------------- */
+-
+-static void
+-expander_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
+ 
+-static void
+-expander_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
+-{
+-        GduPool *pool;
+-        GduExpander *expander;
+-
+-        pool = GDU_POOL (user_data);
+-
+-        expander = gdu_pool_get_expander_by_object_path (pool, object_path);
+-        if (expander != NULL) {
+-                g_object_unref (expander);
+-                g_warning ("Treating add for previously added expander %s as change", object_path);
+-                expander_changed_signal_handler (proxy, object_path, user_data);
+-                goto out;
++        g_hash_table_iter_init (&iter, pool->priv->object_path_to_device);
++        while (g_hash_table_iter_next (&iter, NULL, (gpointer *) &device)) {
++                if (!g_hash_table_contains (seen, gdu_device_get_object_path (device))) {
++                        _gdu_ud_proxy_set_gone (_gdu_device_get_proxy (device));
++                        removed = g_list_prepend (removed, g_object_ref (device));
++                        g_hash_table_iter_remove (&iter);
++                }
+         }
++        g_hash_table_unref (seen);
++        _gdu_ud_snapshot_free (snapshot);
  
 -        expander = _gdu_expander_new_from_object_path (pool, object_path);
 -        if (expander == NULL)
@@ -3751,7 +3815,10 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                             expander);
 -        g_signal_emit (pool, signals[EXPANDER_ADDED], 0, expander);
 -        //g_debug ("Added expander %s", object_path);
--
++        need_recompute = (added != NULL || removed != NULL);
++        added = g_list_reverse (added);
++        changed = g_list_reverse (changed);
+ 
 -        recompute_presentables (pool);
 -
 - out:
@@ -3770,17 +3837,13 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        if (expander == NULL) {
 -                g_warning ("No expander to remove for remove %s", object_path);
 -                goto out;
-+        g_hash_table_iter_init (&iter, pool->priv->object_path_to_device);
-+        while (g_hash_table_iter_next (&iter, NULL, (gpointer *) &device)) {
-+                if (!g_hash_table_contains (seen, gdu_device_get_object_path (device))) {
-+                        _gdu_ud_proxy_set_gone (_gdu_device_get_proxy (device));
-+                        removed = g_list_prepend (removed, g_object_ref (device));
-+                        g_hash_table_iter_remove (&iter);
++        for (l = removed; l != NULL; l = l->next) {
++                if (emit) {
++                        g_signal_emit (pool, signals[DEVICE_REMOVED], 0, l->data);
++                        g_signal_emit_by_name (l->data, "removed");
 +                }
          }
-+        g_hash_table_unref (seen);
-+        _gdu_ud_snapshot_free (snapshot);
- 
+-
 -        g_hash_table_remove (pool->priv->object_path_to_expander,
 -                             gdu_expander_get_object_path (expander));
 -        g_signal_emit (pool, signals[EXPANDER_REMOVED], 0, expander);
@@ -3793,10 +3856,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 - out:
 -        ;
 -}
-+        need_recompute = (added != NULL || removed != NULL);
-+        added = g_list_reverse (added);
-+        changed = g_list_reverse (changed);
- 
+-
 -static void
 -expander_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
 -{
@@ -3809,49 +3869,16 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        if (expander == NULL) {
 -                g_warning ("Ignoring change event on non-existant expander %s", object_path);
 -                goto out;
-+        for (l = removed; l != NULL; l = l->next) {
-+                if (emit) {
-+                        g_signal_emit (pool, signals[DEVICE_REMOVED], 0, l->data);
-+                        g_signal_emit_by_name (l->data, "removed");
-+                }
-         }
--
--        if (_gdu_expander_changed (expander)) {
--                g_signal_emit (pool, signals[EXPANDER_CHANGED], 0, expander);
--                g_signal_emit_by_name (expander, "changed");
 +        for (l = added; l != NULL; l = l->next) {
 +                if (emit)
 +                        g_signal_emit (pool, signals[DEVICE_ADDED], 0, l->data);
          }
--        g_object_unref (expander);
--
--        recompute_presentables (pool);
--
-- out:
--        ;
--}
--
--/* ---------------------------------------------------------------------------------------------------- */
--
--static void
--port_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
--
--static void
--port_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
--{
--        GduPool *pool;
--        GduPort *port;
--
--        pool = GDU_POOL (user_data);
 +        for (l = changed; l != NULL; l = l->next) {
 +                ChangedDevice *c = l->data;
  
--        port = gdu_pool_get_port_by_object_path (pool, object_path);
--        if (port != NULL) {
--                g_object_unref (port);
--                g_warning ("Treating add for previously added port %s as change", object_path);
--                port_changed_signal_handler (proxy, object_path, user_data);
--                goto out;
+-        if (_gdu_expander_changed (expander)) {
+-                g_signal_emit (pool, signals[EXPANDER_CHANGED], 0, expander);
+-                g_signal_emit_by_name (expander, "changed");
 +                if (c->update & GDU_DEVICE_UPDATE_CHANGED) {
 +                        need_recompute = TRUE;
 +                        if (emit) {
@@ -3868,7 +3895,42 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +                g_object_unref (c->device);
 +                g_free (c);
          }
+-        g_object_unref (expander);
  
+-        recompute_presentables (pool);
++        g_list_free (changed);
++        g_list_free_full (added, g_object_unref);
++        g_list_free_full (removed, g_object_unref);
+ 
+- out:
+-        ;
++        return need_recompute;
+ }
+ 
+-/* ---------------------------------------------------------------------------------------------------- */
+-
+-static void
+-port_changed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data);
+-
+-static void
+-port_added_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
++void
++_gdu_pool_resync (GduPool *pool)
+ {
+-        GduPool *pool;
+-        GduPort *port;
++        gboolean again;
+ 
+-        pool = GDU_POOL (user_data);
+-
+-        port = gdu_pool_get_port_by_object_path (pool, object_path);
+-        if (port != NULL) {
+-                g_object_unref (port);
+-                g_warning ("Treating add for previously added port %s as change", object_path);
+-                port_changed_signal_handler (proxy, object_path, user_data);
+-                goto out;
+-        }
+-
 -        port = _gdu_port_new_from_object_path (pool, object_path);
 -        if (port == NULL)
 -                goto out;
@@ -3880,26 +3942,19 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -        //g_debug ("Added port %s", object_path);
 -
 -        recompute_presentables (pool);
-+        g_list_free (changed);
-+        g_list_free_full (added, g_object_unref);
-+        g_list_free_full (removed, g_object_unref);
- 
+-
 - out:
 -        ;
-+        return need_recompute;
- }
- 
+-}
+-
 -static void
 -port_removed_signal_handler (DBusGProxy *proxy, const char *object_path, gpointer user_data)
-+void
-+_gdu_pool_resync (GduPool *pool)
- {
+-{
 -        GduPool *pool;
 -        GduPort *port;
 -
 -        pool = GDU_POOL (user_data);
-+        gboolean again;
- 
+-
 -        port = gdu_pool_get_port_by_object_path (pool, object_path);
 -        if (port == NULL) {
 -                g_warning ("No port to remove for remove %s", object_path);
@@ -4042,7 +4097,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
  /**
   * gdu_pool_new:
   *
-@@ -1939,261 +1690,57 @@ gdu_pool_new (void)
+@@ -1939,261 +1691,57 @@ gdu_pool_new (void)
          return pool;
  }
  
@@ -4153,7 +4208,9 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                g_warning ("Couldn't get daemon properties");
 -                goto error;
 -        }
--
++        UDisksManager *manager;
++        gboolean again;
+ 
 -        dbus_g_proxy_connect_signal (pool->priv->proxy, "DeviceAdded",
 -                                     G_CALLBACK (device_added_signal_handler), pool, NULL);
 -        dbus_g_proxy_connect_signal (pool->priv->proxy, "DeviceRemoved",
@@ -4200,23 +4257,6 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                             local_error->message);
 -                g_error_free (local_error);
 -                goto error;
--        }
--
--        /* to check that topological sorting works, enumerate backwards by commenting out the for statement below */
--        //for (n = devices->len - 1; n >= 0; n--) {
--        for (n = 0; n < (int) devices->len; n++) {
--                const char *object_path;
--                GduDevice *device;
--
--                object_path = devices->pdata[n];
-+        UDisksManager *manager;
-+        gboolean again;
- 
--                device = _gdu_device_new_from_object_path (pool, object_path);
--
--                g_hash_table_insert (pool->priv->object_path_to_device,
--                                     (gpointer) gdu_device_get_object_path (device),
--                                     device);
 +        if (ssh_address != NULL) {
 +                g_set_error_literal (error,
 +                                     GDU_ERROR,
@@ -4224,6 +4264,22 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +                                     _("Managing the disks of another computer is not supported"));
 +                return NULL;
          }
+ 
+-        /* to check that topological sorting works, enumerate backwards by commenting out the for statement below */
+-        //for (n = devices->len - 1; n >= 0; n--) {
+-        for (n = 0; n < (int) devices->len; n++) {
+-                const char *object_path;
+-                GduDevice *device;
+-
+-                object_path = devices->pdata[n];
+-
+-                device = _gdu_device_new_from_object_path (pool, object_path);
++        pool = GDU_POOL (g_object_new (GDU_TYPE_POOL, NULL));
+ 
+-                g_hash_table_insert (pool->priv->object_path_to_device,
+-                                     (gpointer) gdu_device_get_object_path (device),
+-                                     device);
+-        }
 -        g_ptr_array_foreach (devices, (GFunc) g_free, NULL);
 -        g_ptr_array_free (devices, TRUE);
 -
@@ -4233,16 +4289,17 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                             _("Error enumerating adapters: %s"),
 -                             local_error->message);
 -                g_error_free (local_error);
--                goto error;
++        pool->priv->client = udisks_client_new_sync (NULL, error);
++        if (pool->priv->client == NULL)
+                 goto error;
 -        }
 -        for (n = 0; n < (int) adapters->len; n++) {
 -                const char *object_path;
 -                GduAdapter *adapter;
 -
 -                object_path = adapters->pdata[n];
- 
+-
 -                adapter = _gdu_adapter_new_from_object_path (pool, object_path);
-+        pool = GDU_POOL (g_object_new (GDU_TYPE_POOL, NULL));
  
 -                g_hash_table_insert (pool->priv->object_path_to_adapter,
 -                                     (gpointer) gdu_adapter_get_object_path (adapter),
@@ -4257,17 +4314,24 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                             _("Error enumerating expanders: %s"),
 -                             local_error->message);
 -                g_error_free (local_error);
-+        pool->priv->client = udisks_client_new_sync (NULL, error);
-+        if (pool->priv->client == NULL)
++        /* this is NULL if the daemon could not be started */
++        manager = udisks_client_get_manager (pool->priv->client);
++        if (manager == NULL) {
++                g_set_error_literal (error,
++                                     GDU_ERROR,
++                                     GDU_ERROR_FAILED,
++                                     _("The udisks daemon is not running"));
                  goto error;
--        }
+         }
 -        for (n = 0; n < (int) expanders->len; n++) {
 -                const char *object_path;
 -                GduExpander *expander;
 -
 -                object_path = expanders->pdata[n];
--
+ 
 -                expander = _gdu_expander_new_from_object_path (pool, object_path);
++        /* The groups appear a little later.  Without the module LVM's volumes are shown as drives. */
++        udisks_manager_call_enable_module_sync (manager, "lvm2", TRUE, NULL, NULL);
  
 -                g_hash_table_insert (pool->priv->object_path_to_expander,
 -                                     (gpointer) gdu_expander_get_object_path (expander),
@@ -4282,23 +4346,14 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 -                             _("Error enumerating ports: %s"),
 -                             local_error->message);
 -                g_error_free (local_error);
-+        /* this is NULL if the daemon could not be started */
-+        manager = udisks_client_get_manager (pool->priv->client);
-+        if (manager == NULL) {
-+                g_set_error_literal (error,
-+                                     GDU_ERROR,
-+                                     GDU_ERROR_FAILED,
-+                                     _("The udisks daemon is not running"));
-                 goto error;
-         }
+-                goto error;
+-        }
 -        for (n = 0; n < (int) ports->len; n++) {
 -                const char *object_path;
 -                GduPort *port;
- 
+-
 -                object_path = ports->pdata[n];
-+        /* The groups appear a little later.  Without the module LVM's volumes are shown as drives. */
-+        udisks_manager_call_enable_module_sync (manager, "lvm2", TRUE, NULL, NULL);
- 
+-
 -                port = _gdu_port_new_from_object_path (pool, object_path);
 -
 -                g_hash_table_insert (pool->priv->object_path_to_port,
@@ -4332,7 +4387,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
          return NULL;
  }
  
-@@ -2410,6 +1957,25 @@ device_recurse (GduPool *pool, GduDevice *device, GList **ret, guint depth)
+@@ -2410,6 +1958,24 @@ device_recurse (GduPool *pool, GduDevice *device, GList **ret, guint depth)
                  }
          }
  
@@ -4343,7 +4398,7 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +                /* the objects of a volume group are made for its first physical volume, and must be there
 +                 * for what is unlocked from a logical volume
 +                 */
-+                devices = gdu_pool_get_devices (pool);
++                devices = g_hash_table_get_values (pool->priv->object_path_to_device);
 +                for (l = devices; l != NULL; l = l->next) {
 +                        if (l->data != device &&
 +                            gdu_device_is_linux_lvm2_pv (l->data) &&
@@ -4351,7 +4406,6 @@ diff --git a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
 +                                       gdu_device_linux_lvm2_lv_get_group_uuid (device)) == 0)
 +                                device_recurse (pool, l->data, ret, depth + 1);
 +                }
-+                g_list_foreach (devices, (GFunc) g_object_unref, NULL);
 +                g_list_free (devices);
 +        }
 +
@@ -5563,7 +5617,17 @@ diff --git a/src/palimpsest/gdu-section-linux-lvm2-volume-group.c b/src/palimpse
  typedef struct {
          GduShell *shell;
          GduLinuxLvm2VolumeGroup *vg;
-@@ -556,7 +606,9 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
+@@ -473,7 +523,8 @@ on_pvs_dialog_remove_button_clicked (GduEditLinuxMdDialog   *_dialog,
+         /* TODO: more details in this dialog - e.g. "The VG may degrade" etc etc */
+         dialog = gdu_confirmation_dialog_new (toplevel,
+                                               GDU_PRESENTABLE (vg),
+-                                              _("Are you sure you want the remove the Physical Volume?"),
++                                              _("Are you sure you want to remove the Physical Volume? Its data is moved to "
++                                                "the other ones first, which can take long."),
+                                               _("_Remove"));
+         gtk_widget_show_all (dialog);
+         response = gtk_dialog_run (GTK_DIALOG (dialog));
+@@ -556,7 +607,9 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
          gchar *state_str;
          gboolean show_vg_start_button;
          gboolean show_vg_stop_button;
@@ -5573,7 +5637,7 @@ diff --git a/src/palimpsest/gdu-section-linux-lvm2-volume-group.c b/src/palimpse
          show_vg_start_button = FALSE;
          show_vg_stop_button = FALSE;
  
-@@ -590,12 +642,15 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
+@@ -590,12 +643,15 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
          gdu_details_element_set_text (section->priv->num_pvs_element, s);
          g_free (s);
  
@@ -5590,7 +5654,7 @@ diff --git a/src/palimpsest/gdu-section-linux-lvm2-volume-group.c b/src/palimpse
                  break;
          case GDU_LINUX_LVM2_VOLUME_GROUP_STATE_PARTIALLY_RUNNING:
                  state_str = g_strdup (_("Partially Running"));
-@@ -618,6 +673,7 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
+@@ -618,6 +674,7 @@ gdu_section_linux_lvm2_volume_group_update (GduSection *_section)
   out:
          gdu_button_element_set_visible (section->priv->vg_start_button, show_vg_start_button);
          gdu_button_element_set_visible (section->priv->vg_stop_button, show_vg_stop_button);
@@ -5598,7 +5662,7 @@ diff --git a/src/palimpsest/gdu-section-linux-lvm2-volume-group.c b/src/palimpse
  
          if (pv_device != NULL)
                  g_object_unref (pv_device);
-@@ -743,6 +799,16 @@ gdu_section_linux_lvm2_volume_group_constructed (GObject *object)
+@@ -743,6 +800,16 @@ gdu_section_linux_lvm2_volume_group_constructed (GObject *object)
          g_ptr_array_add (elements, button_element);
          section->priv->vg_edit_pvs_button = button_element;
  
@@ -5626,6 +5690,15 @@ diff --git a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimpsest/gdu-se
  #include <stdlib.h>
  #include <math.h>
  
+@@ -526,7 +525,7 @@ on_components_dialog_remove_button_clicked (GduEditLinuxMdDialog *_dialog,
+         /* TODO: more details in this dialog - e.g. "The RAID array may degrade" etc etc */
+         dialog = gdu_confirmation_dialog_new_for_volume (toplevel,
+                                                          slave_device,
+-                                                         _("Are you sure you want the remove the component?"),
++                                                         _("Are you sure you want to remove the component?"),
+                                                          _("_Remove"));
+         gtk_widget_show_all (dialog);
+         response = gtk_dialog_run (GTK_DIALOG (dialog));
 diff --git a/src/palimpsest/gdu-section-volumes.c b/src/palimpsest/gdu-section-volumes.c
 --- a/src/palimpsest/gdu-section-volumes.c
 +++ b/src/palimpsest/gdu-section-volumes.c
