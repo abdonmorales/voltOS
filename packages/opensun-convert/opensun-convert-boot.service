@@ -1,0 +1,11 @@
+[Unit]
+Description=Switch this installation to the OpenSun desktop (once)
+After=local-fs.target dbus.service
+Before=display-manager.service opensun-convert.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/opensun/opensun-convert boot
+StandardOutput=journal+console
+# Never cut pacman off halfway.
+TimeoutStartSec=infinity

@@ -72,7 +72,7 @@ package() {
     fi
     rmdir -p "$pkgdir/etc/gconf/schemas" 2>/dev/null || :
     # GNOME 2's applications in the GNOME 2 session, MATE's in MATE's
-    # (voltos-gnome2 hides MATE's in GNOME 2).
+    # (opensun-gnome2 hides MATE's in GNOME 2).
     local _f
     for _f in "$pkgdir"/usr/share/applications/*.desktop; do
         if grep -q '^NotShowIn=' "$_f"; then

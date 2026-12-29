@@ -48,7 +48,7 @@ package() {
     # Its gnome-calculator link would clash with GNOME 3's calculator.
     rm "$pkgdir/usr/bin/gnome-calculator"
     # GNOME 2's applications in the GNOME 2 session, MATE's in MATE's
-    # (voltos-gnome2 hides MATE's in GNOME 2).
+    # (opensun-gnome2 hides MATE's in GNOME 2).
     local _f
     for _f in "$pkgdir"/usr/share/applications/*.desktop; do
         if grep -q '^NotShowIn=' "$_f"; then

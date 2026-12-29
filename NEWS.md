@@ -15,9 +15,8 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 - **VoltOS is now called OpenSun OS**, in the boot menus, installers, login
   prompt, ISO file names (`opensun-os-*.iso`) and `/etc/os-release`'s `NAME`.
   Installed systems take the new name with `doas pacman -Syu`. `ID=voltos`,
-  the `[voltos]` repository, its signing key, package names and the
-  `voltos-*` commands are unchanged. Firmware boot entries made by earlier
-  installers keep their old label.
+  the signing key and the `voltos-*` commands are unchanged; the packages,
+  the repository and the firmware boot entry are renamed too (below).
 - **Disk Utility is GNOME 2.32's own** on new installs (`gnome-disk-utility2`),
   adapted to today's disk service, udisks 2. It partitions, formats, encrypts,
   checks and benchmarks disks and shows their SMART data. It also manages
@@ -64,14 +63,25 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 - **The GNOME 2.32 desktop is now called OpenSun**, "based on GNOME 2.32",
   in the login screen and both installers, with its own logo in place of the
   GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
-  is not an official GNOME release. Package names and the `gnome2` session
-  are unchanged.
+  is not an official GNOME release. The `gnome2` session keeps its name.
+- **Installed VoltOS systems become OpenSun OS** with a normal
+  `doas pacman -Syu`. The `voltos-*` packages are now `opensun-*`. After the
+  update, a one-time converter (`opensun-convert`) finishes in the
+  background: it renames the `[voltos]` repository in `/etc/pacman.conf` to
+  `[opensun]` and the firmware's boot entry, removes the old package names
+  and downloads the OpenSun desktop. At the next start, before the login
+  screen, it replaces MATE, and then it removes itself. That one start takes
+  longer; do not switch the machine off (if it happens, the next start goes
+  on from there). Not renamed: the boot environment (`zroot/ROOT/voltos`),
+  the host name, the signing key and the `voltos-*` commands; `opensun-*`
+  names of the commands work too. A `[voltos]` repository with a server of
+  your own stays as it is.
 - **OpenSun replaces MATE.** The live medium starts OpenSun, and both
   installers install it, without a download. MATE and GNOME Flashback are
   off the ISO and are no longer supported; `voltos-install` refuses
-  `DESKTOP=mate`. Updating leaves the desktop of an existing installation as
-  it is; `/usr/lib/voltos/mate-to-opensun` moves it to OpenSun: it
-  installs OpenSun, makes it the login session and then removes MATE.
+  `DESKTOP=mate`. Existing installations move to OpenSun with the
+  conversion above: it installs OpenSun, makes it the login session and then
+  removes MATE. An installation with GNOME Shell keeps its desktops.
   GNOME 3 programs that OpenSun has its own version of (Evince, gedit, Eye
   of GNOME, File Roller, Nautilus and others) are replaced by those.
   Home directories are left alone, but MATE's panel layout and settings do
@@ -90,11 +100,11 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   added to them):
   `pkill -STOP gnome-panel; gconftool-2 --recursive-unset /apps/panel; pkill -KILL gnome-panel`
 - **System > About OpenSun is back in the panel's menu** (`gnome-desktop2`).
-- **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
+- **xnulinux, experimental** (`opensun-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
   (XNU) inside Linux: DKMS modules, the memory reservation and a separate
-  "VoltOS (xnulinux)" boot entry. The AArch64 kernel now has `ZONE_DEVICE`.
+  "OpenSun OS (xnulinux)" boot entry. The AArch64 kernel now has `ZONE_DEVICE`.
   Boot untested. See `docs/xnulinux.md`.
 
 ### Known issues

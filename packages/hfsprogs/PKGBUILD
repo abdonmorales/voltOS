@@ -1,7 +1,7 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 # From the AUR's hfsprogs (Muflone and contributors) and Fedora's
 # hfsplus-tools: Apple's diskdev_cmds 540.1 for Linux, mkfs.hfsplus and
-# fsck.hfsplus.  Part of voltos-applefs.
+# fsck.hfsplus.  Part of opensun-applefs.
 
 pkgname=hfsprogs
 pkgver=540.1.linux3

@@ -1,7 +1,7 @@
 # Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
 # APFS checker and formatter (apfsck, mkapfs) by Ernesto A. Fernández,
 # the author of the linux-apfs-rw driver; after the AUR's apfsprogs-git.
-# Experimental.  Part of voltos-applefs.
+# Experimental.  Part of opensun-applefs.
 
 pkgname=apfsprogs
 _commit=b9c4cb404f88ffab6c4f260bbab29a8fb4784907

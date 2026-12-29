@@ -1,12 +1,12 @@
 # --- OpenSun OS ---
-voltos-branding
-voltos-desktop
-voltos-installer
-voltos-keyring
-voltos-gui-install
-voltos-live
-voltos-zfs-snapshots
-voltos-secureboot
+opensun-branding
+opensun-desktop
+opensun-installer
+opensun-keyring
+opensun-gui-install
+opensun-live
+opensun-zfs-snapshots
+opensun-secureboot
 nimbus-gtk-theme
 zfsbootmenu-efi
 
@@ -30,7 +30,7 @@ zfs-dkms
 zfs-utils
 
 # --- OpenSun desktop (GNOME 2.32, built by OpenSun OS) ---
-voltos-gnome2
+opensun-gnome2
 lightdm
 lightdm-gtk-greeter
 xorg-server
@@ -59,7 +59,7 @@ networkmanager
 wpa_supplicant
 bluez
 
-# --- Printing and Bluetooth (voltos-desktop needs them too) ---
+# --- Printing and Bluetooth (opensun-desktop needs them too) ---
 cups
 cups-filters
 cups-pk-helper
@@ -85,7 +85,7 @@ rsync
 squashfs-tools
 pv
 dialog
-voltos-doas
+opensun-doas
 pico
 less
 man-db

@@ -5,7 +5,7 @@
 # with Apple's auto-buddy feature (mod_autobuddy, jabber_autobuddy) and PAM
 # sign-in through the pamauth helper in place of Open Directory.  This
 # package carries it from FreeBSD to VoltOS: systemd units in place of the
-# rc.d script, Linux-PAM, epoll, /var/lib/jabberd.  Part of voltos-server
+# rc.d script, Linux-PAM, epoll, /var/lib/jabberd.  Part of opensun-server
 # (experimental).
 #
 #   doas systemctl enable --now chatserver.target

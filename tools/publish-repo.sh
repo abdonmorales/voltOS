@@ -4,7 +4,7 @@
 # GitHub release, which is where installed systems' pacman downloads OpenSun OS
 # updates from:
 #
-#   [voltos]
+#   [opensun]
 #   Server = https://github.com/abdonmorales/voltOS/releases/download/repo-$arch
 #
 #   tools/publish-repo.sh all     DIR TAG    # every step below, in order
@@ -89,7 +89,7 @@ do_list()
 		echo "==> Creating release $tag"
 		gh release create "$tag" --repo "$gh_repo" --prerelease --latest=false \
 		    --title "OpenSun OS packages (${tag#repo-})" \
-		    --notes "The OpenSun OS package repository for ${tag#repo-}, published by CI. pacman reads it through the [voltos] section of /etc/pacman.conf; the files here are not meant to be downloaded by hand."
+		    --notes "The OpenSun OS package repository for ${tag#repo-}, published by CI. pacman reads it through the [opensun] section of /etc/pacman.conf; the files here are not meant to be downloaded by hand."
 	fi
 	if is_superseded; then
 		touch "$superseded"
@@ -101,7 +101,7 @@ do_list()
 
 do_prepare()
 {
-	local n
+	local n r
 	[ -f "$assets" ] || die "run 'list' first"
 	# shellcheck source=tools/repo-key.sh
 	. "$top/tools/repo-key.sh"
@@ -122,14 +122,19 @@ do_prepare()
 		fi
 	done
 
-	rm -f "$dir"/voltos.db* "$dir"/voltos.files*
-	repo-add -q -n --sign --key "$REPO_KEY" "$dir/voltos.db.tar.gz" "$dir"/*.pkg.tar.zst
-	# pacman asks for voltos.db and voltos.files, which repo-add makes as
-	# symbolic links; release files have to be real ones.
+	rm -f "$dir"/{opensun,voltos}.{db,files}*
+	repo-add -q -n --sign --key "$REPO_KEY" "$dir/opensun.db.tar.gz" "$dir"/*.pkg.tar.zst
+	# pacman asks for opensun.db and opensun.files, which repo-add makes as
+	# symbolic links; release files have to be real ones.  And the same as
+	# voltos.db and voltos.files: installations made before the system was
+	# renamed have a [voltos] section until they update (opensun-convert),
+	# and released installers always will.  Do not stop publishing those.
 	for n in db files; do
-		rm -f "$dir/voltos.$n" "$dir/voltos.$n.sig"
-		cp "$dir/voltos.$n.tar.gz" "$dir/voltos.$n"
-		cp "$dir/voltos.$n.tar.gz.sig" "$dir/voltos.$n.sig"
+		rm -f "$dir/opensun.$n" "$dir/opensun.$n.sig"
+		for r in opensun voltos; do
+			cp "$dir/opensun.$n.tar.gz" "$dir/$r.$n"
+			cp "$dir/opensun.$n.tar.gz.sig" "$dir/$r.$n.sig"
+		done
 	done
 	# The public key, for adding the repository to a system by hand.
 	gpg --batch --armor --export "$REPO_KEY" >"$dir/voltos-repo.asc"
@@ -139,7 +144,7 @@ do_upload()
 {
 	local n new=() keep a
 	[ -f "$assets" ] || die "run 'list' first"
-	[ -f "$dir/voltos.db.sig" ] || die "run 'prepare' first"
+	[ -f "$dir/opensun.db.sig" ] || die "run 'prepare' first"
 	for n in $(packages); do
 		if published "$n" && published "$n.sig"; then continue; fi
 		# Half of one, left by a publish that was cut off.
@@ -160,10 +165,10 @@ do_upload()
 		echo "==> No new packages"
 	fi
 	gh release upload "$tag" --repo "$gh_repo" --clobber "$dir/voltos-repo.asc" \
-	    "$dir/voltos.db" "$dir/voltos.db.sig" "$dir/voltos.files" "$dir/voltos.files.sig"
+	    "$dir"/{opensun,voltos}.{db,files}{,.sig}
 
 	keep=$(packages; packages | sed 's/$/.sig/'
-	    printf '%s\n' voltos.db voltos.db.sig voltos.files voltos.files.sig voltos-repo.asc)
+	    printf '%s\n' {opensun,voltos}.{db,files}{,.sig} voltos-repo.asc)
 	while IFS= read -r a; do
 		[ -n "$a" ] || continue
 		grep -qxF "$a" <<<"$keep" && continue

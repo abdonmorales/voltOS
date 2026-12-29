@@ -8,14 +8,14 @@
 #   voltos-repo.key   private key (armored, no passphrase)
 #                     -> GitHub secret VOLTOS_REPO_KEY (keep a copy offline)
 #   voltos-repo.asc   public key, for reference; CI derives the
-#                     voltos-keyring package from the secret
+#                     opensun-keyring package from the secret
 #
 # Then:
 #   gh secret set VOLTOS_REPO_KEY --repo abdonmorales/voltOS < repo-key/voltos-repo.key
 #
 # With the secret set, CI signs every package and the repository database,
-# builds voltos-keyring, and publishes the repository for installed systems
-# (tools/publish-repo.sh).  If the key is ever replaced, bump voltos-keyring's
+# builds opensun-keyring, and publishes the repository for installed systems
+# (tools/publish-repo.sh).  If the key is ever replaced, bump opensun-keyring's
 # pkgver so installed systems pick up the new key.
 #
 set -euo pipefail

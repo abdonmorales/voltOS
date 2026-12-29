@@ -72,7 +72,7 @@ CSS
         "${pkgdir}"/usr/share/icons/nimbus/index.theme
     # The main-menu logo (start-here, which GNOME 2's panel asks for, and
     # its aliases distributor-logo and the places gnome-main-menu) is
-    # OpenIndiana's: point them at VoltOS's logo, which voltos-branding
+    # OpenIndiana's: point them at VoltOS's logo, which opensun-branding
     # installs in hicolor (the logo is defined there only).
     local _s _n _d
     for _s in 16 24 32 48; do
