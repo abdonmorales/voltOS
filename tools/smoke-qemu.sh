@@ -1,18 +1,16 @@
 #!/bin/bash
 #
-# Boot the VoltOS ISO in QEMU and check that it reaches the graphical
+# Boot the OpenSun OS ISO in QEMU and check that it reaches the graphical
 # MATE live session.  Optionally run the unattended installer and boot
 # the installed system through ZFSBootMenu.
 #
-# The architecture follows the ISO's name (voltos-*-aarch64.iso: AArch64,
+# The architecture follows the ISO's name (opensun-os-*-aarch64.iso: AArch64,
 # QEMU's "virt" machine with AAVMF; otherwise x86_64) or SMOKE_ARCH.  On
-# AArch64 only the UEFI modes (live-uefi, live-secureboot, install-gui,
+# AArch64 only the UEFI modes (live-uefi, install-gui,
 # install) exist.
 #
 #   tools/smoke-qemu.sh live-bios  <iso>   SeaBIOS, live desktop
 #   tools/smoke-qemu.sh live-uefi  <iso>   OVMF, live desktop
-#   tools/smoke-qemu.sh live-secureboot <iso>  signed ISO, Secure Boot on
-#                                          (SMOKE_SB_CERT=VoltOS certificate)
 #   tools/smoke-qemu.sh install-gui <iso>  OVMF, install with the graphical
 #                                          installer (test mode), then boot it
 #   tools/smoke-qemu.sh install    <iso>   OVMF, install to a ZFS disk,
@@ -22,7 +20,8 @@
 #                                          again with Secure Boot enforced)
 #
 # Environment: SMOKE_TIMEOUT (seconds per boot, default 900 - QEMU without
-# KVM is slow), SMOKE_SCREENSHOT (save a PNG of the desktop here), KVM=0/1,
+# KVM is slow), SMOKE_STALL (seconds without console output after which a
+# boot counts as hung, default 2700), SMOKE_SCREENSHOT (save a PNG of the desktop here), KVM=0/1,
 # SMOKE_REPO=<dir> (install: the signed repository the ISO was built from;
 # the installed system must have [voltos] enabled and fetch and verify
 # updates from it, standing in for the published repository),
@@ -38,9 +37,11 @@
 # with VOLTOS_FLAVOR=hfsplus: install to HFS+ and boot through systemd-boot,
 # then check that / is a read-write HFS+ file system),
 # SMOKE_UPGRADE=1 (install, with SMOKE_REPO and an earlier release's ISO:
-# then update the installed system with pacman -Syu, VoltOS's packages from
+# then update the installed system with pacman -Syu, OpenSun OS's packages from
 # SMOKE_REPO, and check that it boots again; SMOKE_UPGRADE_WAIT: seconds the
-# update may take, default 2400).
+# update may take, default 2400),
+# SMOKE_ROLLBACK=1 (install, with SMOKE_REPO: then update the installed system,
+# boot it, and roll it back to the snapshot taken before the update).
 #
 set -euo pipefail
 
@@ -161,18 +162,40 @@ wait_qemu_exit()
 # wait_for <log> <regex> <seconds>
 wait_for()
 {
-	local i=0
+	local i=0 size=-1 now quiet=0 stalled=
 	while [ "$i" -lt "$3" ]; do
 		if grep -aqE "$2" "$1" 2>/dev/null; then
 			echo "smoke-qemu.sh: $(date -u +%T) saw /$2/"
 			return 0
 		fi
 		kill -0 "${pids[-1]}" 2>/dev/null || break
+		# A guest that hangs writes nothing more: stop early enough to
+		# report where it hung, before CI's own limit ends the step
+		# without a word.
+		now=$(stat -c %s "$1" 2>/dev/null || echo 0)
+		if [ "$now" = "$size" ]; then quiet=$((quiet + 1)); else size=$now quiet=0; fi
+		if [ "$quiet" -ge "${SMOKE_STALL:-2700}" ]; then
+			stalled=1
+			break
+		fi
 		sleep 1
 		i=$((i + 1))
 	done
 	if kill -0 "${pids[-1]}" 2>/dev/null; then
-		echo "smoke-qemu.sh: timed out waiting for /$2/" >&2
+		if [ -n "$stalled" ]; then
+			echo "smoke-qemu.sh: no console output for $quiet s while waiting for /$2/: the guest seems hung" >&2
+		else
+			echo "smoke-qemu.sh: timed out waiting for /$2/" >&2
+		fi
+		# Where the processors are, twice: the same place both times
+		# is a halted or stuck guest.
+		for i in 1 2; do
+			printf 'info status\ninfo cpus\ninfo registers -a\n' |
+			    timeout 10 socat - "UNIX-CONNECT:$tmp/mon" 2>/dev/null |
+			    grep -aE 'VM status|CPU ?#|PC=|RIP=|PSTATE' >&2 || true
+			sleep 3
+		done
+		screenshot hung || true
 	else
 		echo "smoke-qemu.sh: QEMU exited before /$2/ appeared:" >&2
 		cat "$tmp/qemu.out" >&2 || true
@@ -356,8 +379,88 @@ check_doas()
 	}
 }
 
+# check_pool: the pool has the portable format voltos-install gives it (its
+# features are all in the zol-0.8 set, and lz4), and is healthy.
+check_pool()
+{
+	local out
+	out=$(guest_sh '
+		p=$(findmnt -no SOURCE / | cut -d/ -f1)
+		echo "compatibility=$(zpool get -H -o value compatibility "$p")"
+		echo "compression=$(zfs get -H -o value compression "$(findmnt -no SOURCE /)")"
+		zpool get -H -o property,value all "$p" |
+		    sed -n "s/^feature@\([^[:space:]]*\)[[:space:]]*\(enabled\|active\)$/\1/p" | sort >/tmp/pool-features
+		sed "/^#/d" /usr/share/zfs/compatibility.d/zol-0.8 | sort >/tmp/set-features
+		echo "features=$(wc -l </tmp/pool-features)"
+		echo "extra=$(comm -23 /tmp/pool-features /tmp/set-features | tr "\n" " ")"
+		echo "health=$(zpool get -H -o value health "$p")"
+		echo "ratio=$(zfs get -H -o value compressratio "$(findmnt -no SOURCE /)") used=$(zfs get -H -o value used "$(findmnt -no SOURCE /)")"')
+	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: pool: /'
+	if printf '%s\n' "$out" | grep -qx 'compatibility=zol-0.8' &&
+	    printf '%s\n' "$out" | grep -qx 'compression=lz4' &&
+	    printf '%s\n' "$out" | grep -q '^features=[1-9]' &&
+	    printf '%s\n' "$out" | grep -q '^extra=$' &&
+	    printf '%s\n' "$out" | grep -qx 'health=ONLINE'; then
+		return 0
+	fi
+	echo "smoke-qemu.sh: the pool does not have the portable format, or is not healthy" >&2
+	exit 1
+}
+
+# check_rollback <repo dir>: update the installed system and boot it, then go
+# back to the snapshot pacman's hook took before the update: a clone of it,
+# promoted and made the default as ZFSBootMenu does it, is booted by
+# ZFSBootMenu.  The kernel and the ZFS module are reinstalled as part of the
+# update, as this build's own packages leave little else to update: so the
+# initramfs and the module are built again, and the hook has run.
+check_rollback()
+{
+	local out reinstall
+	guest_sh '
+		zfs list -H -t snapshot -o name | sort >/var/tmp/smoke-snapshots
+		echo before >/etc/smoke-rollback; sync' >/dev/null
+	# shellcheck disable=SC2016
+	reinstall='pacman -S --noconfirm linux-lts zfs-dkms >>/tmp/upgrade.log 2>&1 || echo "rc-reinstall=$?"'
+	check_upgrade "$1"
+	out=$(guest_sh '
+		set -e
+		grep -q "reinstalled linux-lts " /var/log/pacman.log && echo updated
+		ds=$(findmnt -no SOURCE /)
+		snap=$(zfs list -H -t snapshot -o name -s creation "$ds" | grep "@pacman-" |
+		    grep -vxFf /var/tmp/smoke-snapshots | head -n 1)
+		[ -n "$snap" ]
+		new=${ds%/*}/rolledback
+		zfs clone -o canmount=noauto -o mountpoint=/ "$snap" "$new"
+		zfs promote "$new"
+		zpool set bootfs="$new" "${ds%%/*}"
+		echo after >/etc/smoke-rollback
+		echo "ROLLBACK_SET $snap"' 2>&1)
+	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: rollback: /'
+	case $out in
+	updated*ROLLBACK_SET*@pacman-*) ;;
+	*) echo "smoke-qemu.sh: could not update and set up the rollback" >&2; exit 1 ;;
+	esac
+	guest_sh 'systemctl poweroff' >/dev/null
+	wait_qemu_exit 900
+	# shellcheck disable=SC2086
+	qemu_boot "$tmp/rollback.log" $uefi \
+	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2"
+	wait_for "$tmp/rollback.log" "$INSTALLED_RE" "$timeout"
+	wait_greeter "$timeout"
+	out=$(guest_sh '
+		findmnt -no SOURCE /
+		grep -q "reinstalled linux-lts " /var/log/pacman.log && echo still-updated
+		cat /etc/smoke-rollback')
+	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: rolled back: /'
+	case $out in
+	*still-updated*) echo "smoke-qemu.sh: the update is still there after the rollback" >&2; exit 1 ;;
+	*/ROOT/rolledback*before) echo "smoke-qemu.sh: the rolled-back system boots" ;;
+	*) echo "smoke-qemu.sh: the system was not rolled back" >&2; exit 1 ;;
+	esac
+}
+
 # check_updates <repo dir>: the installed system has the [voltos] repository
-# and the VoltOS key, and pacman downloads and verifies the signed database
+# and the OpenSun OS key, and pacman downloads and verifies the signed database
 # and a package from <repo dir> (served to the guest over QEMU's user
 # network, as the published repository would be).
 check_updates()
@@ -485,17 +588,17 @@ check_gnome2_installed()
 # check_gnome2: log volt in to the GNOME 2.32 desktop the installer installed
 # (LightDM's default session: autologin names no session), check its
 # defaults, and restart and power off from its shutdown dialog:
-# gnome-session asks systemd-logind (VoltOS's patch; GNOME 2 used
+# gnome-session asks systemd-logind (OpenSun OS's patch; GNOME 2 used
 # ConsoleKit).  The machine must restart, then power off.
 check_gnome2()
 {
 	local out log
 	check_gnome2_installed
 	out=$(SMOKE_GUEST_WAIT=600 guest_sh '
-		pacman -S --noconfirm --needed xdotool >/tmp/xdotool.log 2>&1
+		pacman -S --noconfirm --needed xdotool xorg-xprop >/tmp/xdotool.log 2>&1
 		echo "rc=$?"')
 	printf '%s\n' "$out" | grep -q '^rc=0$' || {
-		echo "smoke-qemu.sh: installing xdotool failed" >&2
+		echo "smoke-qemu.sh: installing xdotool and xprop failed" >&2
 		guest_sh 'tail -n 20 /tmp/xdotool.log' >&2
 		exit 1
 	}
@@ -548,6 +651,20 @@ check_gnome2()
 	screenshot gnome2-apps
 	guest_sh 'pkill -u volt -x gedit; pkill -u volt -x eog' >/dev/null
 	sleep 2
+	# Disks (GTK 3), which should have Metacity's title bar here: a
+	# screenshot, and the frame Metacity gave it (left, right, top, bottom;
+	# a title bar makes the top the largest).  Never fails the test.
+	guest_sh "runuser -u volt -- env $g2env gnome-disks --block-device /dev/vda >/tmp/smoke-gnome2-disks.log 2>&1 &" >/dev/null
+	sleep 15
+	screenshot gnome2-disks
+	guest_sh "runuser -u volt -- env $g2env sh -c 'xprop -id \$(xdotool search --onlyvisible --class gnome-disks | tail -n 1) _NET_WM_NAME _NET_FRAME_EXTENTS _MOTIF_WM_HINTS' 2>&1" |
+	    sed 's/^/smoke-qemu.sh: Disks in GNOME 2.32: /'
+	[ -n "$(guest_sh 'pgrep -u volt -x gnome-disks')" ] || {
+		echo "smoke-qemu.sh: Disks is not running in GNOME 2.32; its output:"
+		guest_sh 'cat /tmp/smoke-gnome2-disks.log'
+	}
+	guest_sh 'pkill -u volt -x gnome-disks' >/dev/null
+	sleep 2
 
 	# Restart: the dialog's Restart button.
 	gnome2_shutdown_dialog gnome2-shutdown-dialog
@@ -578,9 +695,9 @@ check_gnome2()
 }
 
 # check_upgrade <repo dir>: upgrade the installed system (installed from an
-# earlier release's ISO) with pacman -Syu, VoltOS's packages from <repo dir>
+# earlier release's ISO) with pacman -Syu, OpenSun OS's packages from <repo dir>
 # and Arch's from its mirrors, as a user would; then check that the ZFS
-# module was built for every kernel, that VoltOS's packages are the new
+# module was built for every kernel, that OpenSun OS's packages are the new
 # ones, and that the system boots to the login screen again.
 check_upgrade()
 {
@@ -594,6 +711,7 @@ check_upgrade()
 		sed -i "/^\[voltos\]/,/^Server/ s|^Server = .*|Server = http://10.0.2.2:8089|" /etc/pacman.conf
 		pacman -Syu --noconfirm >/tmp/upgrade.log 2>&1
 		echo "rc=$?"
+		'"${reinstall:-}"'
 		tail -n 5 /tmp/upgrade.log
 		for m in /usr/lib/modules/*/vmlinuz; do
 			d=${m%/vmlinuz}
@@ -604,7 +722,8 @@ check_upgrade()
 			fi
 		done
 		pacman -Q voltos-branding voltos-installer zfs-dkms linux-lts
-		echo "services $(systemctl is-enabled cups.socket bluetooth.service | tr "\n" " ")"')
+		echo "services $(systemctl is-enabled cups.socket bluetooth.service | tr "\n" " ")"
+		echo "upkeep $(systemctl is-enabled systemd-timesyncd.service zfs-scrub-monthly@zroot.timer | tr "\n" " ")"')
 	kill "$http" 2>/dev/null || true
 	printf '%s\n' "$out"
 	printf '%s\n' "$out" | grep -q '^rc=0$' || {
@@ -620,6 +739,10 @@ check_upgrade()
 	# Printing and Bluetooth come with the update (voltos-desktop).
 	printf '%s\n' "$out" | grep -q '^services enabled enabled $' || {
 		echo "smoke-qemu.sh: the update did not enable printing and Bluetooth" >&2
+		exit 1
+	}
+	printf '%s\n' "$out" | grep -q '^upkeep enabled enabled $' || {
+		echo "smoke-qemu.sh: the update did not enable time sync and the ZFS scrub" >&2
 		exit 1
 	}
 	for pkg in voltos-branding voltos-installer; do
@@ -644,6 +767,13 @@ check_upgrade()
 	screenshot upgraded
 	out=$(guest_sh '. /usr/lib/os-release; echo "$PRETTY_NAME"; uname -r')
 	printf '%s\n' "$out" | sed 's/^/smoke-qemu.sh: upgraded system: /'
+	# It reports this tree's OpenSun OS version, not the earlier release's.
+	want=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' \
+	    "$(dirname "$0")/../packages/voltos-branding/os-release")
+	printf '%s\n' "$out" | grep -qF "$want" || {
+		echo "smoke-qemu.sh: the upgraded system does not report $want, got: ${out:-nothing}" >&2
+		exit 1
+	}
 }
 
 uefi_args()
@@ -731,60 +861,6 @@ live-uefi)
 	screenshot
 	app_screenshots
 	;;
-live-secureboot)
-	# Secure Boot enforced, firmware trusting Microsoft's keys (for shim)
-	# and the VoltOS certificate (SMOKE_SB_CERT) - what a PC that enrolled
-	# the VoltOS key with MokManager amounts to.  Needs a signed ISO
-	# (tools/sign-iso.sh) and virt-fw-vars.
-	cert=${SMOKE_SB_CERT:?SMOKE_SB_CERT must name the VoltOS certificate}
-	[ -n "$ovmf_secboot" ] || { echo "secure boot OVMF not found" >&2; exit 1; }
-	virt-fw-vars -i "$ovmf_vars" -o "$tmp/sbvars.fd" --enroll-redhat \
-	    --add-db 3d8b2a7e-5b6c-4f2a-9c1e-6a1f0b9d7c45 "$cert" \
-	    --secure-boot >/dev/null
-	if [ "$arch" = aarch64 ]; then
-		# Both of virt's flash devices the same size (see below).
-		truncate -s "$(stat -L -c %s "$ovmf_secboot")" "$tmp/sbvars.fd"
-		# shellcheck disable=SC2046
-		qemu_boot "$tmp/serial.log" \
-		    -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_secboot" \
-		    -drive "if=pflash,format=raw,unit=1,file=$tmp/sbvars.fd" \
-		    $(cdrom_args)
-	else
-		qemu_boot "$tmp/serial.log" -machine smm=on \
-		    -global driver=cfi.pflash01,property=secure,value=on \
-		    -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_secboot" \
-		    -drive "if=pflash,format=raw,unit=1,file=$tmp/sbvars.fd" \
-		    -cdrom "$iso"
-	fi
-	wait_for "$tmp/serial.log" "$LIVE_RE" "$timeout"
-	# Secure Boot as the booted system sees it: the firmware's SecureBoot
-	# variable, and the kernel's own report (its log), through the guest
-	# agent, which can still be starting when the desktop reports ready.
-	info=
-	for _ in 1 2 3 4 5 6; do
-		info=$(guest_sh '
-			echo "efivar: $(od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>&1)"
-			ls -d /sys/firmware/efi /sys/firmware/efi/efivars 2>&1 | sed "s/^/sysfs: /"
-			findmnt -n -o FSTYPE,TARGET -t efivarfs | sed "s/^/mount: /"
-			dmesg | grep -i -E "secure ?boot|lockdown|efi: " | head -n 20 | sed "s/^/kernel: /"')
-		[ -n "$info" ] && break
-		sleep 10
-	done
-	printf '%s\n' "$info" | sed 's/^/smoke-qemu.sh: /'
-	if printf '%s\n' "$info" | grep -q '^efivar: .* 1$'; then
-		echo "smoke-qemu.sh: the firmware reports Secure Boot on"
-	elif printf '%s\n' "$info" | grep -qi '^kernel: .*secure boot enabled'; then
-		echo "smoke-qemu.sh: the kernel reports Secure Boot on"
-	elif grep -aq 'UEFI Secure Boot is enabled' "$tmp/serial.log"; then
-		# The kernel's EFI stub (AArch64) says so on the firmware console.
-		echo "smoke-qemu.sh: the kernel's EFI stub reports Secure Boot on"
-	else
-		echo "smoke-qemu.sh: live system did not boot with Secure Boot on" >&2
-		exit 1
-	fi
-	sleep 20
-	screenshot
-	;;
 install-gui)
 	# Install through the graphical installer: boot the live desktop with
 	# an empty disk, start gui-install (the OpenSolaris installer) in its
@@ -865,12 +941,18 @@ install)
 	fi
 	[ -z "${SMOKE_FILESYSTEM:-}" ] ||
 	    choices="$choices voltos.autoinstall.filesystem=$SMOKE_FILESYSTEM"
+	# The disk is given by its /dev/disk/by-id name, as a mass deployment
+	# would: the installer has to resolve it.  (Not to an earlier release's
+	# installer, which cannot.)
+	target=/dev/disk/by-id/virtio-voltos-smoke
+	[ "${SMOKE_UPGRADE:-0}" != 1 ] || target=/dev/vda
 	# shellcheck disable=SC2086
 	qemu_boot "$tmp/install.log" $uefi $(cdrom_args) \
-	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2" \
+	    -drive "if=none,id=target,file=$tmp/disk.qcow2,format=qcow2" \
+	    -device virtio-blk-pci,drive=target,serial=voltos-smoke \
 	    -kernel "$tmp/voltos/boot/$arch/vmlinuz-linux-lts" \
 	    -initrd "$tmp/voltos/boot/$arch/initramfs-linux-lts.img" \
-	    -append "archisobasedir=voltos archisolabel=$label console=$console voltos.autoinstall=/dev/vda voltos.autoinstall.reboot=poweroff voltos.autoinstall.serial=1 $choices"
+	    -append "archisobasedir=voltos archisolabel=$label console=$console voltos.autoinstall=$target voltos.autoinstall.reboot=poweroff voltos.autoinstall.serial=1 $choices"
 	wait_for "$tmp/install.log" 'VOLTOS_AUTOINSTALL_(OK|FAILED)' "$timeout"
 	stop_repo
 	# Software the installer could not download is not fatal to it, but
@@ -957,8 +1039,19 @@ install)
 		exit 1
 	}
 	[ "${SMOKE_UPGRADE:-0}" = 1 ] || check_printing
+	# Time sync and the monthly scrub (none without a pool: journaled HFS+).
+	if [ "${SMOKE_UPGRADE:-0}" != 1 ]; then
+		units=systemd-timesyncd.service
+		[ "${hfs_journaled:-0}" = 1 ] || units="$units zfs-scrub-monthly@zroot.timer"
+		# shellcheck disable=SC2086
+		[ "$(guest_sh "systemctl is-enabled $units" | grep -cx enabled)" = "$(set -- $units; echo $#)" ] || {
+			echo "smoke-qemu.sh: not enabled on the installed system: one of $units" >&2
+			exit 1
+		}
+	fi
 	[ -z "${SMOKE_REPO:-}" ] || [ -z "${SMOKE_EXTRAS:-}" ] || check_extras "$SMOKE_EXTRAS"
 	[ -z "${SMOKE_REPO:-}" ] || check_updates "$SMOKE_REPO"
+	[ "${SMOKE_UPGRADE:-0}" = 1 ] || [ "${SMOKE_FILESYSTEM:-}" = hfsplus ] || check_pool
 
 	if [ "${SMOKE_SECBOOT:-0}" = 1 ]; then
 		# Enrol the machine owner's keys and sign the boot chain from
@@ -1008,6 +1101,10 @@ install)
 	# update the installed system to SMOKE_REPO's packages and boot it.
 	if [ "${SMOKE_UPGRADE:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
 		check_upgrade "$SMOKE_REPO"
+	fi
+	if [ "${SMOKE_ROLLBACK:-0}" = 1 ] && [ -n "${SMOKE_REPO:-}" ]; then
+		check_rollback "$SMOKE_REPO"
+		check_pool
 	fi
 
 	# SMOKE_GNOME2=1 (needs SMOKE_REPO): the GNOME 2.32 desktop on the

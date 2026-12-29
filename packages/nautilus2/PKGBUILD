@@ -7,7 +7,7 @@
 
 pkgname=nautilus2
 pkgver=2.32.2.1
-pkgrel=3
+pkgrel=4
 pkgdesc="File manager and desktop of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/nautilus"
@@ -52,6 +52,9 @@ build() {
 package() {
     cd nautilus-$pkgver
     make GCONF_DISABLE_MAKEFILE_SCHEMA_INSTALL=1 DESTDIR="$pkgdir" install
+    # The desktop is OpenSun: without the two backgrounds of GNOME feet.
+    rm "$pkgdir"/usr/share/nautilus/patterns/{gnome,dark-gnome}.jpg
+    sed -i '/filename="\(dark-\)\?gnome"/d' "$pkgdir/usr/share/nautilus/browser.xml"
     if compgen -G "$pkgdir/etc/gconf/schemas/*.schemas" >/dev/null; then
         install -d "$pkgdir/usr/share/gconf/schemas"
         gconf-merge-schema "$pkgdir/usr/share/gconf/schemas/$pkgname.schemas" \

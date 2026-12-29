@@ -373,7 +373,7 @@
                         <child type="label">
                           <object class="GtkLabel" id="partitioningchoicelabel">
                             <property name="visible">True</property>
-                            <property name="label" translatable="yes">&lt;span font="Bold"&gt;VoltOS is installed on a whole disk.&lt;/span&gt;</property>
+                            <property name="label" translatable="yes">&lt;span font="Bold"&gt;OpenSun OS is installed on a whole disk.&lt;/span&gt;</property>
                             <property name="use_markup">True</property>
                           </object>
                         </child>

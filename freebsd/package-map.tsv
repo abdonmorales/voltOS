@@ -1,4 +1,4 @@
-# VoltOS package map: Arch Linux (packages/) to FreeBSD.
+# OpenSun OS package map: Arch Linux (packages/) to FreeBSD.
 #
 # One row for each directory in packages/. freebsd/tools/check-package-map.sh
 # fails CI when a package has no row or a field is malformed, so the map
@@ -10,10 +10,10 @@
 #   action     base     provided by the FreeBSD base system
 #              port     an existing FreeBSD port, used as it is
 #              port-old a FreeBSD port exists, but at a newer major version than
-#                       VoltOS ships (GNOME 2.32 lineage): VoltOS keeps its own
+#                       OpenSun OS ships (GNOME 2.32 lineage): OpenSun OS keeps its own
 #                       overlay port at the old version
-#              overlay  new port in VoltOS's overlay (freebsd/ports/)
-#              rewrite  VoltOS code that must be rewritten for FreeBSD
+#              overlay  new port in OpenSun OS's overlay (freebsd/ports/)
+#              rewrite  OpenSun OS code that must be rewritten for FreeBSD
 #              drop     not needed on FreeBSD
 #   freebsd    the FreeBSD port origin or base component, or - for none.
 #              voltos/<name> is an overlay port not written yet (its ports
@@ -36,6 +36,7 @@ gconf	port	devel/gconf2	3	gconf2 3.2.6 in ports; check the merge-schema helpers
 gedit2	port-old	voltos/gedit2	3	editors/gedit is current GNOME
 gnome-control-center2	port-old	voltos/gnome-control-center2	3	sysutils/gnome-control-center is current GNOME
 gnome-desktop2	port-old	voltos/gnome-desktop2	3	x11/gnome-desktop is current GNOME
+gnome-disk-utility	overlay	voltos/gnome-disk-utility	3	GTK 3 Disks with OpenSun OS's title bar patch; needs UDisks2 (sysutils/bsdisks), to be checked
 gnome-media2	overlay	voltos/gnome-media2	3	Not in ports; OSS/sndio instead of PulseAudio where needed
 gnome-menus2	port-old	voltos/gnome-menus2	3	x11/gnome-menus is current GNOME
 gnome-mime-data	port	misc/gnome-mime-data	3	2.18.0 in ports
@@ -48,8 +49,10 @@ gnome-system-monitor2	port-old	voltos/gnome-system-monitor2	3	Needs libgtop on F
 gnome-terminal2	port-old	voltos/gnome-terminal2	3	x11/gnome-terminal is current GNOME; needs vte 0.28 (x11-toolkits/vte)
 gnome-utils2	port-old	voltos/gnome-utils2	3	deskutils/gnome-utils is a metaport for current GNOME
 gnome-vfs	overlay	voltos/gnome-vfs	3	Removed from ports
+gtk-engine-murrine	port	x11-themes/gtk-murrine-engine	2	GTK 2 engine for the mate-themes GTK 2 themes
 gtk-engine-nimbus	overlay	voltos/gtk-engine-nimbus	2	Not in ports; plain autotools build against x11-toolkits/gtk20
-gtk2	port	x11-toolkits/gtk20	2	2.24.33 in ports, needed by the Nimbus engine; VoltOS's two patches go upstream or into the overlay with GNOME 2 (phase 3)
+gtk-engines	port	x11-themes/gtk-engines2	2	Clearlooks and the other GTK 2 engines
+gtk2	port	x11-toolkits/gtk20	2	2.24.33 in ports, needed by the Nimbus engine; OpenSun OS's two patches go upstream or into the overlay with GNOME 2 (phase 3)
 gtkmm2	port	x11-toolkits/gtkmm24	3	gtkmm 2.4 in ports
 gtksourceview2	port	x11-toolkits/gtksourceview2	3	2.10.5 in ports
 hfsprogs	port	filesystems/hfsfuse	4	Read-only HFS+ via hfsfuse; FreeBSD has no native HFS+ writer (see the 0.4 HFS+ variant)
@@ -75,7 +78,7 @@ metacity2	port-old	voltos/metacity2	3	x11-wm/metacity is 3.58
 nautilus2	port-old	voltos/nautilus2	3	x11-fm/nautilus is 47
 ncurses5-compat-libs	drop	-	4	Only for Vivado, which has no FreeBSD build
 nimbus-gtk-theme	overlay	voltos/nimbus-gtk-theme	2	Not in ports; theme files only
-openoffice	port	editors/openoffice-4	4	Apache OpenOffice 4 in ports (amd64); arm64 needs VoltOS's AArch64 bridge port
+openoffice	port	editors/openoffice-4	4	Apache OpenOffice 4 in ports (amd64); arm64 needs OpenSun OS's AArch64 bridge port
 orbit2	overlay	voltos/orbit2	3	Removed from ports
 perl-boolean	drop	-	1	Only for ZFSBootMenu's generate-zbm (devel/p5-boolean exists if needed)
 pico	port	editors/pico-alpine	2	pico from Alpine in ports

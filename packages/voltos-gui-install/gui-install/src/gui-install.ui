@@ -27,7 +27,7 @@
   <requires lib="gtk+" version="3.20" />
   <object class="GtkWindow" id="mainwindow">
     <property name="border_width">12</property>
-    <property name="title" translatable="yes">VoltOS Installer</property>
+    <property name="title" translatable="yes">OpenSun OS Installer</property>
     <child>
       <object class="GtkTable" id="mainwindowtable">
         <property name="visible">True</property>
@@ -96,7 +96,7 @@
                     <property name="visible">True</property>
                     <property name="xalign">0</property>
                     <property name="yalign">0</property>
-                    <property name="label" translatable="yes">&lt;span font="Bold"&gt;VoltOS&lt;/span&gt;</property>
+                    <property name="label" translatable="yes">&lt;span font="Bold"&gt;OpenSun OS&lt;/span&gt;</property>
                     <property name="use_markup">True</property>
                     <property name="ellipsize">end</property>
                     <accessibility>
@@ -701,7 +701,7 @@
           <object class="GtkLabel" id="welcomesummarylabel">
             <property name="visible">True</property>
             <property name="xalign">0</property>
-            <property name="label" translatable="yes">Thanks for choosing to install VoltOS! This installer copies the live system you are running onto a disk, on a ZFS pool with boot environments: before every software update a snapshot is taken, so you can always go back from the boot menu. Before you start, review the Release Notes for known problems.</property>
+            <property name="label" translatable="yes">Thanks for choosing to install OpenSun OS! This installer copies the live system you are running onto a disk, on a ZFS pool with boot environments: before every software update a snapshot is taken, so you can always go back from the boot menu. Before you start, review the Release Notes for known problems.</property>
             <property name="use_markup">True</property>
             <property name="wrap">True</property>
             <property name="selectable">True</property>
@@ -719,7 +719,7 @@
             <property name="visible">True</property>
             <property name="events">GDK_POINTER_MOTION_MASK | GDK_POINTER_MOTION_HINT_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK</property>
             <property name="xalign">0</property>
-            <property name="label" translatable="yes">This installer erases the disk you choose. To upgrade an existing VoltOS installation, use pacman (sudo pacman -Syu) on that system instead.</property>
+            <property name="label" translatable="yes">This installer erases the disk you choose. To upgrade an existing OpenSun OS installation, use pacman (sudo pacman -Syu) on that system instead.</property>
             <property name="wrap">True</property>
             <property name="selectable">True</property>
             <property name="width_chars">50</property>
@@ -817,7 +817,7 @@
                       <object class="GtkLabel" id="label12">
                         <property name="visible">True</property>
                         <property name="events">GDK_POINTER_MOTION_MASK | GDK_POINTER_MOTION_HINT_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK</property>
-                        <property name="label" translatable="yes">&lt;span font="Bold"&gt;Finding VoltOS Environments&lt;/span&gt;</property>
+                        <property name="label" translatable="yes">&lt;span font="Bold"&gt;Finding OpenSun OS Environments&lt;/span&gt;</property>
                         <property name="use_markup">True</property>
                       </object>
                       <packing>
@@ -1017,7 +1017,7 @@
     </action-widgets>
   </object>
   <object class="GtkDialog" id="helpdialog">
-    <property name="title" translatable="yes">VoltOS Help</property>
+    <property name="title" translatable="yes">OpenSun OS Help</property>
     <property name="window_position">center</property>
     <property name="default_width">750</property>
     <property name="default_height">450</property>
@@ -1099,7 +1099,7 @@
                 <property name="visible">True</property>
                 <property name="events">GDK_POINTER_MOTION_MASK | GDK_POINTER_MOTION_HINT_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK</property>
                 <property name="xalign">0</property>
-                <property name="label" translatable="yes">&lt;span font="Bold"&gt;VoltOS installation is complete. Review the VoltOS installation log for more information.&lt;/span&gt;</property>
+                <property name="label" translatable="yes">&lt;span font="Bold"&gt;OpenSun OS installation is complete. Review the OpenSun OS installation log for more information.&lt;/span&gt;</property>
                 <property name="use_markup">True</property>
                 <property name="wrap">True</property>
                 <property name="selectable">True</property>
@@ -1128,7 +1128,7 @@
                       <object class="GtkLabel" id="logbuttonlabel">
                         <property name="visible">True</property>
                         <property name="events">GDK_POINTER_MOTION_MASK | GDK_POINTER_MOTION_HINT_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK</property>
-                        <property name="label" translatable="yes">&lt;span foreground="#5582a3"&gt;VoltOS installation log&lt;/span&gt;</property>
+                        <property name="label" translatable="yes">&lt;span foreground="#5582a3"&gt;OpenSun OS installation log&lt;/span&gt;</property>
                         <property name="use_markup">True</property>
                       </object>
                     </child>
@@ -1228,7 +1228,7 @@
                 <property name="visible">True</property>
                 <property name="events">GDK_POINTER_MOTION_MASK | GDK_POINTER_MOTION_HINT_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK</property>
                 <property name="xalign">0</property>
-                <property name="label" translatable="yes">&lt;span font="Bold"&gt;Checking for sufficient free space on the VoltOS environment to perform VoltOS upgrade.&lt;/span&gt;</property>
+                <property name="label" translatable="yes">&lt;span font="Bold"&gt;Checking for sufficient free space on the OpenSun OS environment to perform OpenSun OS upgrade.&lt;/span&gt;</property>
                 <property name="use_markup">True</property>
                 <property name="wrap">True</property>
               </object>

@@ -2,8 +2,8 @@
 
 pkgname=voltos-desktop
 pkgver=2026.11
-pkgrel=5
-pkgdesc="VoltOS desktop: MATE (default) and GNOME Flashback with Nimbus, LightDM greeter"
+pkgrel=7
+pkgdesc="OpenSun OS desktop: MATE (default) and GNOME Flashback with Nimbus, LightDM greeter"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
@@ -14,7 +14,10 @@ depends=('voltos-branding' 'voltos-chime' 'mate-panel' 'marco' 'lightdm' 'lightd
          # Bluetooth (Blueman), on both desktops, also on systems installed
          # before VoltOS 0.2.0 (voltos-desktop.install starts them).
          'cups' 'cups-filters' 'cups-pk-helper' 'ghostscript' 'gutenprint'
-         'system-config-printer' 'avahi' 'bluez' 'bluez-utils' 'blueman')
+         'system-config-printer' 'avahi' 'bluez' 'bluez-utils' 'blueman'
+         # The GTK 2 engines that mate-themes' GTK 2 themes draw with; Arch
+         # no longer ships them, so VoltOS builds them.
+         'gtk-engine-murrine' 'gtk-engines')
 install=voltos-desktop.install
 source=('91_voltos-mate.gschema.override' '50-voltos.conf' '50-voltos-greeter.conf'
         'mate-mimeapps.list')

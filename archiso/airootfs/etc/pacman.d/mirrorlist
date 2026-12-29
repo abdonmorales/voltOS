@@ -1,8 +1,8 @@
 ##
-## Arch Linux repository mirrorlist (VoltOS)
+## Arch Linux repository mirrorlist (OpenSun OS)
 ##
 ## Arch's own pacman-mirrorlist ships every server commented out, for the
-## user to pick; VoltOS starts with Arch's geo-routed mirror, which serves
+## user to pick; OpenSun OS starts with Arch's geo-routed mirror, which serves
 ## from a nearby location, and two large mirrors after it.  For a list
 ## ranked from where you are:
 ##   doas pacman -S reflector

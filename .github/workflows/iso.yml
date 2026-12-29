@@ -1,10 +1,13 @@
-name: VoltOS ISO
+name: OpenSun OS ISO
 
 on:
   push:
     branches: [main, 'dev-*']
     tags: ['v*']
+    # The website has its own workflow (pages.yml).  Tag pushes ignore this.
+    paths-ignore: ['site/**', '.github/workflows/pages.yml']
   pull_request:
+    paths-ignore: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 # A push to a dev-* branch cancels that branch's run still in progress;
@@ -43,7 +46,7 @@ jobs:
       # Signs the packages and builds voltos-keyring when the repository has
       # the VOLTOS_REPO_KEY secret (tools/make-repo-key.sh).  Without it the
       # repository is unsigned and nothing is published.
-      - name: Build packages (Nimbus, OpenZFS, ZFSBootMenu, VoltOS)
+      - name: Build packages (Nimbus, OpenZFS, ZFSBootMenu, OpenSun OS)
         env:
           REPO_KEY: ${{ secrets.VOLTOS_REPO_KEY }}
         run: |
@@ -59,43 +62,11 @@ jobs:
         id: iso
         run: tools/build-iso.sh
 
-      # Signs the ISO for Secure Boot when the repository has the
-      # VOLTOS_SB_KEY / VOLTOS_SB_CERT secrets (tools/make-secureboot-key.sh).
-      # Forks and pull requests without them get an unsigned ISO.
-      - name: Sign for Secure Boot
-        env:
-          SB_KEY: ${{ secrets.VOLTOS_SB_KEY }}
-          SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
-        run: |
-          if [ -z "$SB_KEY" ] || [ -z "$SB_CERT" ]; then
-            echo "No Secure Boot secrets: the ISO stays unsigned."
-            exit 0
-          fi
-          umask 077
-          printf '%s\n' "$SB_KEY" > "$RUNNER_TEMP/sb.key"
-          printf '%s\n' "$SB_CERT" > "$RUNNER_TEMP/sb.crt"
-          iso=$(ls out/voltos-*-x86_64.iso)
-          VOLTOS_SB_KEY="$RUNNER_TEMP/sb.key" VOLTOS_SB_CERT="$RUNNER_TEMP/sb.crt" \
-            tools/sign-iso.sh "$iso" "$iso.signed"
-          mv "$iso.signed" "$iso"
-          rm -f "$RUNNER_TEMP/sb.key"
-          echo "SB_SIGNED=1" >> "$GITHUB_ENV"
-
-      - name: Boot the signed ISO with Secure Boot enforced
-        if: env.SB_SIGNED == '1'
-        env:
-          SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
-        run: |
-          printf '%s\n' "$SB_CERT" > "$RUNNER_TEMP/sb.crt"
-          iso=$(ls out/voltos-*-x86_64.iso)
-          SMOKE_SB_CERT="$RUNNER_TEMP/sb.crt" SMOKE_SCREENSHOT=out/live-secureboot.png \
-            tools/smoke-qemu.sh live-secureboot "$iso"
-
       - name: Boot the live desktop (UEFI and BIOS)
         # Each test reports on its own: also after another one failed.
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         run: |
-          iso=$(ls out/voltos-*-x86_64.iso)
+          iso=$(ls out/opensun-os-*-x86_64.iso)
           SMOKE_SCREENSHOT=out/live-uefi.png tools/smoke-qemu.sh live-uefi "$iso"
           tools/smoke-qemu.sh live-bios "$iso"
 
@@ -105,10 +76,10 @@ jobs:
         # Each test reports on its own: also after another one failed.
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         run: |
-          iso=$(ls out/voltos-*-x86_64.iso)
+          iso=$(ls out/opensun-os-*-x86_64.iso)
           [ "${REPO_SIGNED:-0}" = 1 ] && export SMOKE_REPO=out/repo
           # The installer also installs GNOME 2.32 in place of Flashback and
-          # the science and engineering tools (downloaded: VoltOS's packages
+          # the science and engineering tools (downloaded: OpenSun OS's packages
           # from this build, Arch's from its mirrors); then the tools must
           # work, and GNOME 2.32 restart and power off the machine from its
           # shutdown dialog (gnome-session through logind).
@@ -119,7 +90,7 @@ jobs:
         # Each test reports on its own: also after another one failed.
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         run: |
-          iso=$(ls out/voltos-*-x86_64.iso)
+          iso=$(ls out/opensun-os-*-x86_64.iso)
           # Choosing GNOME 2.32 on its account screen (downloaded from this
           # build's repository).
           [ "${REPO_SIGNED:-0}" = 1 ] && export SMOKE_REPO=out/repo SMOKE_GNOME2=1
@@ -129,12 +100,18 @@ jobs:
         # Each test reports on its own: also after another one failed.
         if: ${{ !cancelled() && steps.iso.outcome == 'success' }}
         run: |
-          iso=$(ls out/voltos-*-x86_64.iso)
+          iso=$(ls out/opensun-os-*-x86_64.iso)
           SMOKE_SECBOOT=1 SMOKE_SCREENSHOT=out/secureboot.png \
             tools/smoke-qemu.sh install "$iso"
 
+      - name: Update an installed system, then roll it back
+        if: ${{ !cancelled() && steps.iso.outcome == 'success' && env.REPO_SIGNED == '1' }}
+        run: |
+          SMOKE_TIMEOUT=1800 SMOKE_ROLLBACK=1 SMOKE_REPO=out/repo \
+            tools/smoke-qemu.sh install "$(ls out/opensun-os-*-x86_64.iso)"
+
       # Installed systems are not reinstalled between releases: install the
-      # previous release's ISO, update it with pacman -Syu (VoltOS's packages
+      # previous release's ISO, update it with pacman -Syu (OpenSun OS's packages
       # from this build, Arch's from its mirrors) and boot it again.
       - name: Upgrade an installation of the previous release
         if: ${{ !cancelled() && steps.iso.outcome == 'success' && env.REPO_SIGNED == '1' }}
@@ -151,9 +128,9 @@ jobs:
           fi
           echo "Upgrading an installation of $prev"
           mkdir -p prev
-          gh release download "$prev" --dir prev --pattern 'voltos-*-x86_64.iso'
+          gh release download "$prev" --dir prev --pattern '*-x86_64.iso'
           SMOKE_UPGRADE=1 SMOKE_REPO=out/repo SMOKE_SCREENSHOT=out/upgrade.png \
-            tools/smoke-qemu.sh install "$(ls prev/voltos-*-x86_64.iso)"
+            tools/smoke-qemu.sh install "$(ls prev/*-x86_64.iso)"
           rm -rf prev
 
       - name: Upload screenshots
@@ -167,7 +144,7 @@ jobs:
       - name: Checksums
         run: |
           cd out
-          sha256sum voltos-*-x86_64.iso > SHA256SUMS
+          sha256sum opensun-os-*-x86_64.iso > SHA256SUMS
 
       - name: Upload ISO and package repository
         uses: actions/upload-artifact@v4
@@ -175,12 +152,12 @@ jobs:
           name: voltos-x86_64
           if-no-files-found: error
           path: |
-            out/voltos-*-x86_64.iso
+            out/opensun-os-*-x86_64.iso
             out/SHA256SUMS
             out/*.png
             out/repo/
 
-      # Installed systems update VoltOS's packages from this release
+      # Installed systems update OpenSun OS's packages from this release
       # (tools/publish-repo.sh), only after every test above passed.
       - name: Publish the package repository
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.REPO_SIGNED == '1'
@@ -195,8 +172,8 @@ jobs:
             tools/publish-repo.sh all out/repo repo-x86_64
           rm -f "$RUNNER_TEMP/repo.key"
 
-  # AArch64: VoltOS for 64-bit ARM UEFI machines, built in an Arch Linux ARM
-  # root.  VoltOS builds its own linux-lts there (Arch Linux ARM only has a
+  # AArch64: OpenSun OS for 64-bit ARM UEFI machines, built in an Arch Linux ARM
+  # root.  OpenSun OS builds its own linux-lts there (Arch Linux ARM only has a
   # mainline kernel newer than OpenZFS supports) and ZFSBootMenu is built
   # locally with generate-zbm (there is no upstream AArch64 release EFI).
   # GitHub-hosted runners stop any job at 6 hours, and the packages, the ISO
@@ -242,7 +219,7 @@ jobs:
 
       # The key file sits in the checkout (bind-mounted at /voltos) only
       # while it is needed; out/ is not part of any artifact path.
-      - name: Build packages (linux-lts, Nimbus, OpenZFS, ZFSBootMenu, VoltOS)
+      - name: Build packages (linux-lts, Nimbus, OpenZFS, ZFSBootMenu, OpenSun OS)
         env:
           REPO_KEY: ${{ secrets.VOLTOS_REPO_KEY }}
         run: |
@@ -275,7 +252,7 @@ jobs:
             ls -l /boot/efi/EFI/zbm /boot/efi/EFI/BOOT
             # xnulinux (experimental): fki.ko and xnu.ko must build against
             # linux-lts with DKMS, and the second ZFSBootMenu image must
-            # carry the VoltOS boot hook.  Booting XNU needs real hardware.
+            # carry the OpenSun OS boot hook.  Booting XNU needs real hardware.
             pacman -U --noconfirm xnulinux-dkms-*.pkg.tar.zst voltos-xnulinux-*.pkg.tar.zst
             kver=$(basename "$(dirname "$(grep -lx linux-lts /usr/lib/modules/*/pkgbase)")")
             ver=$(ls -d /usr/src/xnulinux-* | sed s,/usr/src/xnulinux-,,)
@@ -310,9 +287,6 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-    # Whether the ISO was signed for Secure Boot, for aarch64-boot-tests.
-    outputs:
-      sb_signed: ${{ steps.sign.outputs.sb_signed }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -332,34 +306,11 @@ jobs:
         id: iso
         run: sudo tools/alarm-chroot.sh /var/tmp/alarm 'cd /voltos && tools/build-iso.sh'
 
-      # As on x86_64, with Fedora's AArch64 shim (Microsoft UEFI CA 2023).
-      - name: Sign for Secure Boot
-        id: sign
-        env:
-          SB_KEY: ${{ secrets.VOLTOS_SB_KEY }}
-          SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
-        run: |
-          if [ -z "$SB_KEY" ] || [ -z "$SB_CERT" ]; then
-            echo "No Secure Boot secrets: the ISO stays unsigned."
-            exit 0
-          fi
-          sudo apt-get install -yq xorriso mtools dosfstools sbsigntool
-          umask 077
-          printf '%s\n' "$SB_KEY" > "$RUNNER_TEMP/sb.key"
-          printf '%s\n' "$SB_CERT" > "$RUNNER_TEMP/sb.crt"
-          iso=$(ls out/voltos-*-aarch64.iso)
-          sudo VOLTOS_SB_KEY="$RUNNER_TEMP/sb.key" VOLTOS_SB_CERT="$RUNNER_TEMP/sb.crt" \
-            tools/sign-iso.sh "$iso" "$iso.signed"
-          sudo mv "$iso.signed" "$iso"
-          rm -f "$RUNNER_TEMP/sb.key"
-          echo "SB_SIGNED=1" >> "$GITHUB_ENV"
-          echo "sb_signed=1" >> "$GITHUB_OUTPUT"
-
       - name: Checksums
         run: |
           # out/ was written as root inside the build root.
           cd out
-          sha256sum voltos-*-aarch64.iso | sudo tee SHA256SUMS-aarch64
+          sha256sum opensun-os-*-aarch64.iso | sudo tee SHA256SUMS-aarch64
 
       - name: Upload ISO and package repository
         uses: actions/upload-artifact@v4
@@ -367,7 +318,7 @@ jobs:
           name: voltos-aarch64
           if-no-files-found: error
           path: |
-            out/voltos-*-aarch64.iso
+            out/opensun-os-*-aarch64.iso
             out/SHA256SUMS-aarch64
             out/repo-aarch64/
 
@@ -384,10 +335,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # live-secureboot: the signed ISO with Secure Boot enforced.
         # live-uefi: the live desktop.
         # install: install to ZFS and boot through ZFSBootMenu.
-        test: [live-secureboot, live-uefi, install]
+        test: [live-uefi, install]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -408,35 +358,22 @@ jobs:
             echo "REPO_SIGNED=1" >> "$GITHUB_ENV"
           fi
 
-      - name: Boot the signed ISO with Secure Boot enforced
-        timeout-minutes: 90
-        if: matrix.test == 'live-secureboot' && needs.aarch64.outputs.sb_signed == '1'
-        env:
-          SB_CERT: ${{ secrets.VOLTOS_SB_CERT }}
-        run: |
-          sudo apt-get install -yq python3-pip
-          sudo pip3 install --break-system-packages virt-firmware
-          printf '%s\n' "$SB_CERT" > "$RUNNER_TEMP/sb.crt"
-          iso=$(ls out/voltos-*-aarch64.iso)
-          sudo -E SMOKE_TIMEOUT=3600 SMOKE_GUEST_WAIT=300 SMOKE_SB_CERT="$RUNNER_TEMP/sb.crt" \
-            SMOKE_SCREENSHOT=out/aarch64-live-secureboot.png tools/smoke-qemu.sh live-secureboot "$iso"
-
       - name: Boot the live desktop (UEFI)
         timeout-minutes: 90
         if: matrix.test == 'live-uefi'
         run: |
-          iso=$(ls out/voltos-*-aarch64.iso)
+          iso=$(ls out/opensun-os-*-aarch64.iso)
           sudo -E SMOKE_TIMEOUT=3600 SMOKE_GUEST_WAIT=300 SMOKE_APP_WAIT=60 \
             SMOKE_SCREENSHOT=out/aarch64-live.png tools/smoke-qemu.sh live-uefi "$iso"
 
       # The installed system boots with only a firmware framebuffer (ramfb),
-      # the case that needs VoltOS's kernel to pass the framebuffer through
+      # the case that needs OpenSun OS's kernel to pass the framebuffer through
       # ZFSBootMenu's kexec; the live test above uses virtio-gpu.
       - name: Install to ZFS and boot through ZFSBootMenu
         timeout-minutes: 150
         if: matrix.test == 'install'
         run: |
-          iso=$(ls out/voltos-*-aarch64.iso)
+          iso=$(ls out/opensun-os-*-aarch64.iso)
           repo=
           [ "${REPO_SIGNED:-0}" = 1 ] && repo=out/repo-aarch64
           sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 SMOKE_GPU=ramfb SMOKE_REPO=$repo \
@@ -450,7 +387,7 @@ jobs:
           if-no-files-found: ignore
           path: out/aarch64-*.png
 
-  # Installed systems update VoltOS's packages from this release
+  # Installed systems update OpenSun OS's packages from this release
   # (tools/publish-repo.sh), as on x86_64 only after the boot tests passed
   # (hence needs: aarch64-boot-tests; a failed test skips this job).  gh runs
   # on the runner; repo-add (in "prepare") runs in the Arch Linux ARM root.
@@ -546,7 +483,7 @@ jobs:
         timeout-minutes: 150
         if: matrix.test == 'secureboot'
         run: |
-          iso=$(ls out/voltos-*-aarch64.iso)
+          iso=$(ls out/opensun-os-*-aarch64.iso)
           sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 SMOKE_GPU=ramfb SMOKE_SECBOOT=1 \
             SMOKE_SCREENSHOT=out/aarch64-secureboot.png tools/smoke-qemu.sh install "$iso"
 
@@ -554,7 +491,7 @@ jobs:
         timeout-minutes: 150
         if: matrix.test == 'install-gui'
         run: |
-          iso=$(ls out/voltos-*-aarch64.iso)
+          iso=$(ls out/opensun-os-*-aarch64.iso)
           sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 \
             SMOKE_SCREENSHOT=out/aarch64-install-gui.png tools/smoke-qemu.sh install-gui "$iso"
 
@@ -573,11 +510,11 @@ jobs:
           fi
           echo "Upgrading an installation of $prev"
           mkdir -p prev
-          gh release download "$prev" --dir prev --pattern 'voltos-*-aarch64.iso'
+          gh release download "$prev" --dir prev --pattern '*-aarch64.iso'
           sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 SMOKE_UPGRADE_WAIT=10800 \
             SMOKE_GPU=ramfb SMOKE_UPGRADE=1 SMOKE_REPO=out/repo-aarch64 \
             SMOKE_SCREENSHOT=out/aarch64-upgrade.png \
-            tools/smoke-qemu.sh install "$(ls prev/voltos-*-aarch64.iso)"
+            tools/smoke-qemu.sh install "$(ls prev/*-aarch64.iso)"
           rm -rf prev
 
       - name: Upload screenshots
@@ -607,11 +544,38 @@ jobs:
           [ "$rc" = 0 ] || echo "::warning::zfs-kernel-check inconclusive (exit $rc); not blocking the release."
           exit 0
 
+  # A release is not cut while installed systems would report another
+  # version than the tag's.
+  version-check:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/check-release-version.sh "$GITHUB_REF_NAME"
+      # Installed systems get os-release from the published repository, which
+      # keeps a file it already has: a changed os-release needs a new pkgrel.
+      - name: Check the published package repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for repo in repo-x86_64 repo-aarch64; do
+            gh release download "$repo" --dir "$repo" --pattern 'voltos-branding-*-any.pkg.tar.zst'
+            pkg=$(ls "$repo"/voltos-branding-*.pkg.tar.zst | sort -V | tail -n 1)
+            echo "$pkg"
+            tar --zstd -xOf "$pkg" usr/share/voltos/os-release >"$repo/os-release"
+            OS_RELEASE="$repo/os-release" tools/check-release-version.sh "$GITHUB_REF_NAME" || {
+              echo "::error::$repo is behind the tag: tag only after main's run has published (then re-run this job), or bump voltos-branding's pkgrel."
+              exit 1
+            }
+          done
+
   # Releases carry both ISOs.  0.x tags, and tags with a suffix such as
   # v1.0.0-rc1, are published as pre-releases.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, aarch64, aarch64-boot-tests, aarch64-tests, zfs-kernel-check]
+    needs: [build, aarch64, aarch64-boot-tests, aarch64-tests, zfs-kernel-check, version-check]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -628,7 +592,7 @@ jobs:
         with:
           name: voltos-aarch64
           path: artifacts
-      # The checksum files are signed with the VoltOS package key (the one
+      # The checksum files are signed with the OpenSun OS package key (the one
       # installed systems trust for updates), so a download can be checked
       # against a key that does not come from the same place as the ISO.
       - name: Sign the checksums
@@ -667,7 +631,7 @@ jobs:
           ver=${GITHUB_REF_NAME#v}
           awk -v v="$ver" '$1 == "##" { f = ($2 == v) ; next } f' source/NEWS.md >notes.md
           [ -s notes.md ] || echo "No section for $ver in NEWS.md." >notes.md
-          gh release create "$GITHUB_REF_NAME" $pre --title "VoltOS $GITHUB_REF_NAME" \
-            --notes "$(cat notes.md; echo; echo '---'; echo)VoltOS for x86_64 (UEFI and BIOS) and AArch64 (64-bit ARM with UEFI). Both ISOs are signed for Secure Boot when the signing secrets are set; otherwise turn Secure Boot off to boot them, and turn it on after installing with voltos-secureboot enable. AArch64 is newer and less tested. Check downloads against SHA256SUMS and SHA256SUMS-aarch64, whose signatures (.asc) are by the VoltOS signing key, fingerprint 5580 7487 EFAB 5F26 D4A3 2EFF 48A0 A16B EDE3 47A7." \
-            --generate-notes artifacts/voltos-*.iso artifacts/SHA256SUMS artifacts/SHA256SUMS-aarch64 \
+          gh release create "$GITHUB_REF_NAME" $pre --title "OpenSun OS $GITHUB_REF_NAME" \
+            --notes "$(cat notes.md)"$'\n\n---\n\n'"OpenSun OS for x86_64 (UEFI and BIOS) and AArch64 (64-bit ARM with UEFI). Turn Secure Boot off to boot them; after installing you can turn it on with voltos-secureboot enable. AArch64 is newer and less tested. Check downloads against SHA256SUMS and SHA256SUMS-aarch64, whose signatures (.asc) are by the OpenSun OS signing key, fingerprint 5580 7487 EFAB 5F26 D4A3 2EFF 48A0 A16B EDE3 47A7." \
+            --generate-notes artifacts/opensun-os-*.iso artifacts/SHA256SUMS artifacts/SHA256SUMS-aarch64 \
             $(ls artifacts/SHA256SUMS*.asc artifacts/voltos-signing-key.asc 2>/dev/null)

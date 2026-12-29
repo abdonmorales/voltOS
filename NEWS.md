@@ -1,26 +1,52 @@
-# VoltOS release notes
+# OpenSun OS release notes
 
 Each release is a snapshot of the rolling system: the ISOs of that day, with
-VoltOS's own packages at that release's versions.  Installed systems keep
+OpenSun OS's own packages at that release's versions.  Installed systems keep
 updating with `doas pacman -Syu` and need no reinstall between releases.
 The release workflow takes the notes for a `vX.Y.Z` tag from the section
 for `X.Y.Z` below.
 
 ## 1.0.0
 
-Not released yet.  Planned for December 31, 2026.
+Not released yet.  Planned for early January 2027, after a beta.
 
-The first release VoltOS does not call a pre-release.  Since 0.3.0:
+The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 
-- **Secure Boot on the live medium is documented.** The first boot with
-  Secure Boot on still needs one manual step in shim's MokManager; the steps
-  are in the README and in `VOLTOS-SECUREBOOT-README.txt` on the medium.
+- **VoltOS is now called OpenSun OS**, in the boot menus, installers, login
+  prompt, ISO file names (`opensun-os-*.iso`) and `/etc/os-release`'s `NAME`.
+  Installed systems take the new name with `doas pacman -Syu`. `ID=voltos`,
+  the `[voltos]` repository, its signing key, package names and the
+  `voltos-*` commands are unchanged. Firmware boot entries made by earlier
+  installers keep their old label.
+- **Disks looks like the rest of the desktop.** It has the window manager's
+  title bar and a toolbar instead of the GNOME 3 header bars
+  (`gnome-disk-utility`, OpenSun OS's build of 46.1).
+- **The reported version is right again.** 0.3.0 still called itself
+  "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
+- **The live medium needs Secure Boot off.** The ISOs are no longer signed,
+  so there is no blue MokManager key-enrolment menu. Secure Boot on an
+  installed system still works: `doas voltos-secureboot enable`.
+- **New installs use a more portable disk format.** The ZFS pool is limited to
+  the `zol-0.8` feature set and lz4 compression, which illumos's ZFS also
+  lists. System files take more space than with zstd, and files are copied
+  in full instead of sharing blocks (no reflinks). Existing installs keep
+  their format.
 - **HFS+ work, experimental.** The separate HFS+ flavor gained a journaling
   driver; the release ISOs still install to ZFS.
+- **Current terminal programs display properly in GNOME Terminal**
+  (`vte-legacy`), Claude Code among them: escape sequences VTE does not know
+  are no longer printed as text, 24-bit colour shows as the nearest of 256
+  colours, cursor shapes and synchronized output work, and emoji written with
+  a variation selector take two columns.
 - **HFS+ tools fixed** (`hfsprogs`). `fsck.hfsplus` no longer reports a false
   "Volume header needs minor repair" on clean volumes. An HFSX volume made
   with the earlier `mkfs.hfsplus -s` lacks the root folder count:
   `doas fsck.hfsplus -fy` on the unmounted volume adds it.
+- **The GNOME 2.32 desktop is now called OpenSun**, "based on GNOME 2.32",
+  in the login screen and both installers, with its own logo in place of the
+  GNOME foot (the screensaver "Floating Feet" is now "Floating Suns"). It
+  is not an official GNOME release. Package names, the `gnome2` session and
+  `DESKTOP=gnome2` are unchanged.
 - **xnulinux, experimental** (`voltos-xnulinux` and `xnulinux-dkms`, AArch64
   only, opt-in, not on the ISO). Prepares a machine for
   [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
@@ -37,11 +63,22 @@ The first release VoltOS does not call a pre-release.  Since 0.3.0:
   installed systems do not rely on ZFSBootMenu refusing an unsigned kernel.
   (On x86_64, ZFSBootMenu is upstream's prebuilt image with its own kernel;
   whether it locks down is untested.)
-- With Secure Boot on, the live medium needs the one-time MokManager step
-  above.
+- The live medium does not boot with Secure Boot on.
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
-- xnulinux has not been booted on VoltOS.
+- xnulinux has not been booted on OpenSun OS.
+
+### Fixes to the installed system
+
+- `voltos-install` accepts a `/dev/disk/by-id` or `by-path` name in an
+  unattended configuration. Before, it erased the disk and then failed, and
+  such a name got past the check that protects the live medium.
+- The clock is now synchronized (`systemd-timesyncd`), and ZFS systems
+  scrub their pool monthly. The update to 1.0 turns both on for existing
+  installations.
+- The startup chime can no longer wait for ever on a stalled sound server.
+- The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are
+  included (`gtk-engine-murrine`, `gtk-engines`).
 
 ## 0.4.0
 

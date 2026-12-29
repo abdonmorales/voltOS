@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Install VoltOS
+Name=Install OpenSun OS
 GenericName=System Installer
-Comment=Install VoltOS on this computer (ZFS root, boot environments)
+Comment=Install OpenSun OS on this computer (ZFS root, boot environments)
 Icon=voltos-logo
 Exec=gui-install
 Terminal=false

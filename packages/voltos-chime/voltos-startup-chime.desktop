@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Startup Chime
-Comment=Play the VoltOS startup chime when the desktop starts
+Comment=Play the OpenSun OS startup chime when the desktop starts
 Exec=voltos-startup-chime
 NoDisplay=true
 X-MATE-Autostart-Phase=Application

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Build every VoltOS package and assemble the local pacman repository
+# Build every OpenSun OS package and assemble the local pacman repository
 # out/repo/voltos.db.  Run on Arch Linux (or in an archlinux container),
 # as root or as a user with sudo.
 #
@@ -9,12 +9,12 @@
 # The repository is for the host's architecture: out/repo on x86_64,
 # out/repo-<arch> elsewhere (aarch64: build inside tools/alarm-buildroot.sh's
 # root).  Packages whose arch=() excludes the host are skipped, so the same
-# list serves both (zfsbootmenu-efi is x86_64-only; VoltOS's own linux-lts
+# list serves both (zfsbootmenu-efi is x86_64-only; OpenSun OS's own linux-lts
 # build is AArch64-only, x86_64 uses Arch's).
 #
 # Packages are built in dependency order with makepkg.  Build-time
 # dependencies (makedepends) come from the Arch repositories or, for the
-# VoltOS packages built before them (GTK 2 and the GNOME 2 stack build on
+# OpenSun OS packages built before them (GTK 2 and the GNOME 2 stack build on
 # each other), from this run's repository, which is listed first in a
 # private pacman configuration while building.
 #
@@ -35,7 +35,8 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 carch=$(uname -m)
 repo=$top/out/repo
 [ "$carch" = x86_64 ] || repo=$top/out/repo-$carch
-order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus orbit2 gconf libbonobo
+order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
+       gtk-engine-murrine gtk-engines orbit2 gconf libbonobo
        gnome-mime-data gnome-vfs libart-lgpl libglade libgnomecanvas libgnome
        libgnome-keyring libbonoboui libgnomeui libwnck
        libunique vte-legacy gnome-menus2 gnome-desktop2 libgnomekbd2 libcanberra-gtk2
@@ -44,7 +45,7 @@ order=(voltos-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus 
        gtksourceview2 gedit2 eog2 evince2 file-roller2 gcalctool2 gtkmm2
        gnome-system-monitor2 gnome-utils2 gnome-media2 gnome-screensaver2
        gnome-power-manager2
-       pico ncurses5-compat-libs lc3tools lc3tools-gui voltos-matlab voltos-vivado
+       gnome-disk-utility pico ncurses5-compat-libs lc3tools lc3tools-gui voltos-matlab voltos-vivado
        voltos-science voltos-engineering apache-mod-bw chatserver voltos-server
        hfsprogs hfsplus-journal-dkms apfsprogs linux-apfs-rw-dkms voltos-applefs
        xnulinux-dkms voltos-xnulinux
@@ -101,7 +102,7 @@ awk -v repo="$repo" '
 	{ print }' /etc/pacman.conf >"$buildconf"
 rm -f "$repo"/voltos-build.*
 # Seeded with what earlier runs left in the repository, so a partial build
-# (build-packages.sh <package>) finds the VoltOS packages it builds on.
+# (build-packages.sh <package>) finds the OpenSun OS packages it builds on.
 existing=("$repo"/*.pkg.tar.zst)
 [ -e "${existing[0]}" ] || existing=()
 repo-add -q -R "$repo/voltos-build.db.tar.gz" "${existing[@]}"
@@ -137,7 +138,7 @@ for pkg in "${order[@]}"; do
 	# is the only place dependencies are installed: makedepends and
 	# checkdepends always, and for packages that compile something
 	# (a build() function) their depends too, which are the libraries
-	# they compile and link against.  VoltOS's own system packages
+	# they compile and link against.  OpenSun OS's own system packages
 	# (voltos-*) are left out: nothing compiles against them, and
 	# installing them would change the build host (voltos-doas replaces
 	# the sudo this script uses).
@@ -151,6 +152,13 @@ for pkg in "${order[@]}"; do
 	if [ "${#mk[@]}" -gt 0 ]; then
 		$SUDO pacman --config "$buildconf" -Sy --needed --noconfirm "${mk[@]}"
 	fi
+	# Fetch the sources first, trying again when a server drops the
+	# connection; if all tries fail, the build below reports it.
+	for wait in 20 60 0; do
+		(cd "$dir" && as_builder makepkg --nodeps --verifysource --force \
+		    --noconfirm $pgp) && break
+		sleep "$wait"
+	done
 	(cd "$dir" && as_builder makepkg --nodeps --clean --cleanbuild --force \
 	    --noconfirm $pgp)
 	# Only the files this build made (makepkg --packagelist), not ones an

@@ -491,7 +491,7 @@ confirmation_screen_set_contents(void)
 			/* VoltOS: the desktop and optional software */
 			tmpStr = g_strdup_printf(_("Software: %s%s%s"),
 			    InstallationProfile.gnome2 ?
-			    _("GNOME 2.32 desktop") : _("MATE desktop"),
+			    _("OpenSun desktop") : _("MATE desktop"),
 			    InstallationProfile.science ?
 			    _(", science tools") : "",
 			    InstallationProfile.engineering ?

@@ -2,8 +2,8 @@
 
 pkgname=voltos-branding
 pkgver=2026.11
-pkgrel=6
-pkgdesc="VoltOS identity: os-release, logo and shared defaults (Nimbus, pico as editor)"
+pkgrel=8
+pkgdesc="OpenSun OS identity: os-release, logo and shared defaults (Nimbus, pico as editor)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
 license=('MIT')
