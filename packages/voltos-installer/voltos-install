@@ -914,36 +914,44 @@ install_software()
 	log "Installed ${installed[*]}"
 }
 
+live_service()
+{
+	[ "$1" = 1 ] || grep -qs '/system\.slice/' "/proc/$1/cgroup"
+}
+
 # Processes that keep the target busy:
 #   root     run inside it: what a chroot left behind (gpg-agent, for one)
-#   open     also those that have a file or directory of it open
+#   open     also those that have a file or directory of it in use
 #   mounted  those that still see it mounted, at whatever path, in a mount
 #            namespace that release_target could not reach (a sandbox or a
-#            container); never the live system's services
+#            container)
+# The last two leave out the live system's services.
 target_processes()
 {
-	local d pid ns sid stat
+	local d pid ns own=" $BASHPID "
 	ns=$(readlink /proc/$$/ns/mnt)
-	stat=$(cat /proc/$$/stat)
-	read -r _ _ _ sid _ <<<"${stat##*) }"
+	# The installer and what it was started from.
+	pid=$$
+	while [ "${pid:-0}" -gt 0 ]; do
+		own="$own$pid "
+		pid=$(awk '$1 == "PPid:" { print $2 }' "/proc/$pid/status" 2>/dev/null) || break
+	done
 	for d in /proc/[0-9]*; do
 		pid=${d#/proc/}
 		if [ "$1" = mounted ]; then
 			[ "$(readlink "$d/ns/mnt" 2>/dev/null)" != "$ns" ] &&
 			    grep -qsE " [^ ]*${TARGET}[ /]| - zfs ${POOL}[ /]" "$d/mountinfo" &&
-			    ! grep -qs '/system\.slice/' "$d/cgroup" || continue
+			    ! live_service "$pid" || continue
 			echo "$pid"
 			continue
 		fi
 		case $(readlink "$d/root" 2>/dev/null) in
 		"$TARGET" | "$TARGET"/*) echo "$pid"; continue ;;
 		esac
-		# Not the installer, nor the shell it was started from.
-		[ "$1" = open ] && [ "$pid" != 1 ] || continue
-		stat=$(cat "$d/stat" 2>/dev/null) || continue
-		read -r _ _ _ stat _ <<<"${stat##*) }"
-		[ "$stat" != "$sid" ] || continue
-		if { readlink "$d/cwd" "$d/exe" "$d"/fd/* 2>/dev/null || :; } |
+		[ "$1" = open ] && ! live_service "$pid" || continue
+		case $own in *" $pid "*) continue ;; esac
+		if { readlink "$d/cwd" "$d/exe" "$d"/fd/* 2>/dev/null
+		    awk '{ print $6 }' "$d/maps" 2>/dev/null || :; } |
 		    awk -v t="$TARGET" '$0 == t || index($0, t "/") == 1 { f = 1 } END { exit !f }'; then
 			echo "$pid"
 		fi
@@ -1006,13 +1014,18 @@ free_target()
 # Export the pool.
 export_pool()
 {
-	local try
+	local try pid
 	for try in {1..15}; do
 		log "+ zpool export $POOL"
 		zpool export "$POOL" >>"$LOG" 2>&1 && return 0
 		zfs umount -a >>"$LOG" 2>&1 || true
 		free_target
 	done
+	# For the log: who still sees it.
+	grep -lsE " [^ ]*${TARGET}[ /]| - zfs ${POOL}[ /]" /proc/[0-9]*/mountinfo |
+	    while IFS=/ read -r _ _ pid _; do
+		log "Still mounted for $pid $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"
+	    done || true
 	die "command failed: zpool export $POOL"
 }
 
