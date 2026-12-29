@@ -1,0 +1,93 @@
+# Maintainer: Abdon Morales <abdonm@cs.utexas.edu>
+#
+# Help for the GNOME 2.32 desktop: what Help > Contents opens.  GNOME 2's
+# applications hand their manuals' addresses (ghelp:gedit) to the program
+# registered for them.  That was Yelp 2, on a Mozilla engine that is long
+# gone; gnome-help2 is a small window of our own in its place, in GTK 2.
+#
+# The manuals are GNOME 2's, with their translations, from the releases the
+# applications are built from.  They are collected here, not in each
+# application's package, because those cannot build them: gnome-doc-utils
+# needs Python 2.  Keep the versions the same as the applications'.
+
+pkgname=gnome-help2
+pkgver=1.0
+pkgrel=1
+pkgdesc="Help window and manuals of the OpenSun desktop (GNOME 2.32)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/abdonmorales/voltOS"
+license=('GPL-2.0-or-later' 'GFDL-1.1-or-later')
+depends=('gtk2' 'glib2' 'libxml2')
+makedepends=('docbook-xml' 'libxslt')
+_gnome=https://download.gnome.org/sources
+source=('gnome-help2.c'
+        'gnome-help2.desktop'
+        'install-manual'
+        'mallard-to-docbook.xsl'
+        "$_gnome/eog/2.32/eog-2.32.1.tar.bz2"
+        "$_gnome/evince/2.32/evince-2.32.0.tar.bz2"
+        "$_gnome/file-roller/2.32/file-roller-2.32.2.tar.bz2"
+        "$_gnome/gcalctool/5.32/gcalctool-5.32.2.tar.bz2"
+        "$_gnome/gedit/2.30/gedit-2.30.4.tar.bz2"
+        "$_gnome/gnome-desktop/2.32/gnome-desktop-2.32.1.tar.bz2"
+        "$_gnome/gnome-panel/2.32/gnome-panel-2.32.1.tar.bz2"
+        "$_gnome/gnome-power-manager/2.32/gnome-power-manager-2.32.0.tar.bz2"
+        "$_gnome/gnome-system-monitor/2.28/gnome-system-monitor-2.28.2.tar.bz2"
+        "$_gnome/gnome-terminal/2.32/gnome-terminal-2.32.1.tar.bz2"
+        "$_gnome/gnome-utils/2.32/gnome-utils-2.32.0.tar.bz2"
+        "$_gnome/gnome-user-docs/2.32/gnome-user-docs-2.32.0.tar.bz2")
+# The releases' sums: the applications' PKGBUILDs' and, for the user guide,
+# GNOME's gnome-user-docs-2.32.0.sha256sum.
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP'
+            '543672fb8e8e300bf2cf4c7eef43b5b1624e2e48e6aa0801a083ae7beb2d7078'
+            '2a4c91ae38f8b5028cebb91b9da9ddc50ea8ae3f3d429df89ba351da2d787ff7'
+            '3ddbe4e4134eab4ff8e97789a1626aec6cbc588190f2f520850d0697037e5755'
+            'b281cc545f27b37a0fd120366b1be517574d9f505b59dfc34f9860007df0b788'
+            'a561fe3dd1d199baede1bd07c4ee65f06fc7c494dd4d3327117f04149a608e3c'
+            '55cbecf67efe1fa1e57ac966520a7c46d799c8ba3c652a1219f60cafccb3739d'
+            '8f7828eb7a21c817a73b697844a4e20256059b32386414a10f97d51e7d9fca5f'
+            '17fa301bf7e133285c0e054ae3be2b0f690c48f59b09f67e04d6ed339b330476'
+            'b628edfd39e3a6b374ce133f367d3568475eb4e981a367f4f9d62a9784e5ae59'
+            '7f41e4b185a2cf65ff417b89e429fc3b625c5e3f042ee1763bda6490fa4676fb'
+            '033a55cf442096b28ea6292043354feafe000d1e5f4ebb962a9b6d72eb9a93fa'
+            'd42c4435590e5b79c8fcf1d917aee485096c02cdc84338bc31f769219ccc87f7')
+
+# Where each manual is in the sources, and its name.
+_manuals=(
+    'eog-2.32.1/help eog'
+    'evince-2.32.0/help evince'
+    'file-roller-2.32.2/help file-roller'
+    'gcalctool-5.32.2/help gcalctool'
+    'gedit-2.30.4/help gedit'
+    'gnome-desktop-2.32.1/desktop-docs/gpl gpl'
+    'gnome-desktop-2.32.1/desktop-docs/lgpl lgpl'
+    'gnome-desktop-2.32.1/desktop-docs/fdl fdl'
+    'gnome-panel-2.32.1/help/clock clock'
+    'gnome-panel-2.32.1/help/fish fish'
+    'gnome-power-manager-2.32.0/help gnome-power-manager'
+    'gnome-system-monitor-2.28.2/help gnome-system-monitor'
+    'gnome-terminal-2.32.1/help gnome-terminal'
+    'gnome-utils-2.32.0/baobab/help baobab'
+    'gnome-utils-2.32.0/gsearchtool/help gnome-search-tool'
+    'gnome-utils-2.32.0/logview/help gnome-system-log'
+    'gnome-utils-2.32.0/gnome-dictionary/help gnome-dictionary'
+    'gnome-user-docs-2.32.0/gnome2-user-guide user-guide'
+    'gnome-user-docs-2.32.0/gnome2-accessibility-guide gnome-access-guide'
+)
+
+build() {
+    # Unquoted flags: makepkg's are lists of words.
+    gcc $CPPFLAGS $CFLAGS -Wall -DVERSION="\"$pkgver\"" -o gnome-help2 gnome-help2.c \
+        $LDFLAGS $(pkg-config --cflags --libs gtk+-2.0 libxml-2.0)
+    local _m
+    for _m in "${_manuals[@]}"; do
+        ./install-manual "${_m% *}" "${_m#* }" manuals
+    done
+}
+
+package() {
+    install -Dm755 gnome-help2 "$pkgdir/usr/bin/gnome-help2"
+    install -Dm644 gnome-help2.desktop "$pkgdir/usr/share/applications/gnome-help2.desktop"
+    install -d "$pkgdir/usr/share/gnome"
+    cp -r manuals "$pkgdir/usr/share/gnome/help"
+}

@@ -29,6 +29,10 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   the GNOME 3 header bars. Installed systems that have it keep it. To change
   from one to the other, `doas pacman -S gnome-disk-utility2` or
   `doas pacman -S gnome-disk-utility`; each replaces the other.
+- **Help > Contents works in the OpenSun desktop.** It answered "Operation
+  not supported": the manuals were not built and nothing could show them. The
+  original manuals are back, with their translations, in a GTK 2 help window
+  of our own (`gnome-help2`). System > Help opens it too.
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **The live medium needs Secure Boot off.** The ISOs are no longer signed,
