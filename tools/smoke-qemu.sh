@@ -572,7 +572,7 @@ check_live_desktop()
 	}
 }
 
-# app_screenshots: open the graphical installer, a GTK 3 utility (Disks)
+# app_screenshots: open the graphical installer, Disk Utility (GTK 2)
 # and the file manager (Nautilus) in the live session, one after another,
 # and photograph each to check the Nimbus styling.  Nautilus goes last because
 # its window belongs to the desktop's Nautilus process and is not easily closed.
@@ -583,7 +583,7 @@ app_screenshots()
 	local env='runuser -u liveuser -- env DISPLAY=:0 XAUTHORITY=/home/liveuser/.Xauthority XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus'
 	local app shot
 	[ -n "${SMOKE_SCREENSHOT:-}" ] || return 0
-	for app in gui-install:installer gnome-disks:disks \
+	for app in gui-install:installer palimpsest:disks \
 	    "nautilus --no-desktop /home/liveuser":files; do
 		shot=${app##*:}
 		app=${app%:*}
@@ -740,19 +740,19 @@ check_gnome2()
 	}
 	guest_sh 'pkill -u volt -x gnome-help2' >/dev/null
 	sleep 2
-	# Disks (GTK 3), which should have Metacity's title bar here: a
+	# Disk Utility (GTK 2), which should have Metacity's title bar here: a
 	# screenshot, and the frame Metacity gave it (left, right, top, bottom;
 	# a title bar makes the top the largest).  Never fails the test.
-	guest_sh "runuser -u volt -- env $g2env gnome-disks --block-device /dev/vda >/tmp/smoke-gnome2-disks.log 2>&1 &" >/dev/null
+	guest_sh "runuser -u volt -- env $g2env palimpsest --show-drive=/dev/vda >/tmp/smoke-gnome2-disks.log 2>&1 &" >/dev/null
 	sleep 15
 	screenshot gnome2-disks
-	guest_sh "runuser -u volt -- env $g2env sh -c 'xprop -id \$(xdotool search --onlyvisible --class gnome-disks | tail -n 1) _NET_WM_NAME _NET_FRAME_EXTENTS _MOTIF_WM_HINTS' 2>&1" |
-	    sed 's/^/smoke-qemu.sh: Disks in GNOME 2.32: /'
-	[ -n "$(guest_sh 'pgrep -u volt -x gnome-disks')" ] || {
-		echo "smoke-qemu.sh: Disks is not running in GNOME 2.32; its output:"
+	guest_sh "runuser -u volt -- env $g2env sh -c 'xprop -id \$(xdotool search --onlyvisible --class palimpsest | tail -n 1) _NET_WM_NAME _NET_FRAME_EXTENTS _MOTIF_WM_HINTS' 2>&1" |
+	    sed 's/^/smoke-qemu.sh: Disk Utility in GNOME 2.32: /'
+	[ -n "$(guest_sh 'pgrep -u volt -x palimpsest')" ] || {
+		echo "smoke-qemu.sh: Disk Utility is not running in GNOME 2.32; its output:"
 		guest_sh 'cat /tmp/smoke-gnome2-disks.log'
 	}
-	guest_sh 'pkill -u volt -x gnome-disks' >/dev/null
+	guest_sh 'pkill -u volt -x palimpsest' >/dev/null
 	sleep 2
 
 	# Restart: the dialog's Restart button.

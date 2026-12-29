@@ -37,6 +37,7 @@ gedit2	port-old	voltos/gedit2	3	editors/gedit is current GNOME
 gnome-control-center2	port-old	voltos/gnome-control-center2	3	sysutils/gnome-control-center is current GNOME
 gnome-desktop2	port-old	voltos/gnome-desktop2	3	x11/gnome-desktop is current GNOME
 gnome-disk-utility	overlay	voltos/gnome-disk-utility	3	GTK 3 Disks with OpenSun OS's title bar patch; needs UDisks2 (sysutils/bsdisks), to be checked
+gnome-disk-utility2	drop	-	-	GNOME 2.32 Disk Utility on udisks 2, with mdadm RAID and LVM: Linux only
 gnome-help2	overlay	voltos/gnome-help2	3	OpenSun OS's own GTK 2 help window and the GNOME 2 manuals; no Linux dependence
 gnome-media2	overlay	voltos/gnome-media2	3	Not in ports; OSS/sndio instead of PulseAudio where needed
 gnome-menus2	port-old	voltos/gnome-menus2	3	x11/gnome-menus is current GNOME

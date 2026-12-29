@@ -18,9 +18,17 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   the `[voltos]` repository, its signing key, package names and the
   `voltos-*` commands are unchanged. Firmware boot entries made by earlier
   installers keep their old label.
-- **Disks looks like the rest of the desktop.** It has the window manager's
-  title bar and a toolbar instead of the GNOME 3 header bars
-  (`gnome-disk-utility`, OpenSun OS's build of 46.1).
+- **Disk Utility is GNOME 2.32's own** on new installs (`gnome-disk-utility2`),
+  adapted to today's disk service, udisks 2. It partitions, formats, encrypts,
+  checks and benchmarks disks and shows their SMART data. It also manages
+  RAID arrays, including expanding RAID 4, 5 and 6 with more disks, and LVM
+  volume groups. It has been tested on virtual disks only, not on real
+  ones yet, so back up before you change a disk with it.
+- **The GTK 3 Disks stays available** (`gnome-disk-utility`, OpenSun OS's build
+  of 46.1), now with the window manager's title bar and a toolbar instead of
+  the GNOME 3 header bars. Installed systems that have it keep it. To change
+  from one to the other, `doas pacman -S gnome-disk-utility2` or
+  `doas pacman -S gnome-disk-utility`; each replaces the other.
 - **Help > Contents works in the OpenSun desktop.** It answered "Operation
   not supported": the manuals were not built and nothing could show them. The
   original manuals are back, with their translations, in a GTK 2 help window
