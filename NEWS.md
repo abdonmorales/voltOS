@@ -17,10 +17,6 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   Installed systems take the new name with `doas pacman -Syu`. `ID=voltos`,
   the signing key and the `voltos-*` commands are unchanged; the packages,
   the repository and the firmware boot entry are renamed too (below).
-- **Help > Contents works in the OpenSun desktop.** It answered "Operation
-  not supported": the manuals were not built and nothing could show them. The
-  original manuals are back, with their translations, in a GTK 2 help window
-  of our own (`gnome-help2`). System > Help opens it too.
 - **Disk Utility is GNOME 2.32's own** on new installs (`gnome-disk-utility2`),
   adapted to today's disk service, udisks 2. It partitions, formats, encrypts,
   checks and benchmarks disks and shows their SMART data. It also manages
@@ -32,6 +28,10 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
   the GNOME 3 header bars. Installed systems that have it keep it. To change
   from one to the other, `doas pacman -S gnome-disk-utility2` or
   `doas pacman -S gnome-disk-utility`; each replaces the other.
+- **Help > Contents works in the OpenSun desktop.** It answered "Operation
+  not supported": the manuals were not built and nothing could show them. The
+  original manuals are back, with their translations, in a GTK 2 help window
+  of our own (`gnome-help2`). System > Help opens it too.
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **The live medium needs Secure Boot off.** The ISOs are no longer signed,
