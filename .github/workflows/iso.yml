@@ -10,10 +10,11 @@ on:
     paths-ignore: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
-# A push to a dev-* branch cancels that branch's run still in progress;
-# runs for main and tags are never cancelled (each has a group of its own).
+# A push to a pull request or a dev-* branch cancels its run still in
+# progress; runs for main and tags are never cancelled (each has a group of
+# its own).
 concurrency:
-  group: iso-${{ startsWith(github.ref, 'refs/heads/dev-') && github.ref || github.run_id }}
+  group: iso-${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/dev-')) && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -181,7 +182,7 @@ jobs:
   # builds the package repository, aarch64 builds the ISO from it,
   # aarch64-boot-tests boots the ISO (one job per test), and aarch64-publish
   # publishes the repository once those tests have passed.  aarch64-tests
-  # holds the longer tests.
+  # and aarch64-upgrade-test hold the longer tests.
   aarch64-packages:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 340
@@ -190,6 +191,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          # A pull request's merge commit and its parents, to see whether the
+          # pull request changes the kernel (below).
+          fetch-depth: 2
 
       - name: voltos-xnulinux tests (memory plan and boot hook)
         run: tools/test-voltos-xnulinux.sh
@@ -216,6 +221,36 @@ jobs:
             echo "OpenOffice $v for aarch64 has not been built yet (run the OpenOffice for AArch64 workflow); the repository goes without it"
           fi
 
+      # Compiling linux-lts takes 30 to 50 minutes, over half of this job.  A
+      # pull request that leaves its recipe alone takes the kernel main has
+      # published, which is the one installed systems get (publish-repo.sh
+      # never replaces a published file).  Main, tags and pull requests that
+      # change the recipe compile it, and so does any run that cannot get
+      # both packages.
+      - name: Fetch the published kernel (pull requests that do not change it)
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # HEAD is the merge commit, HEAD^1 the main it merges into.
+          if ! git diff --quiet HEAD^1 HEAD -- packages/linux-lts-aarch64; then
+            echo "This pull request changes linux-lts: compiling it"
+            exit 0
+          fi
+          v=$(bash -c '. packages/linux-lts-aarch64/PKGBUILD; echo "$pkgver-$pkgrel"')
+          mkdir -p out/repo-aarch64 "$RUNNER_TEMP/kernel"
+          for p in linux-lts linux-lts-headers; do
+            f=$p-$v-aarch64.pkg.tar.zst
+            gh release download repo-aarch64 --pattern "$f" --dir "$RUNNER_TEMP/kernel" --clobber &&
+              zstd -tq "$RUNNER_TEMP/kernel/$f" || {
+              echo "$f is not published: compiling linux-lts"
+              exit 0
+            }
+          done
+          mv "$RUNNER_TEMP"/kernel/*.pkg.tar.zst out/repo-aarch64/
+          echo "linux-lts $v: using the published packages"
+          echo "SKIP_KERNEL=linux-lts-aarch64" >> "$GITHUB_ENV"
+
       # The key file sits in the checkout (bind-mounted at /voltos) only
       # while it is needed; out/ is not part of any artifact path.
       - name: Build packages (linux-lts, Nimbus, OpenZFS, ZFSBootMenu, OpenSun OS)
@@ -229,7 +264,7 @@ jobs:
             key=VOLTOS_REPO_KEY_FILE=/voltos/out/.key/repo.key
             echo "REPO_SIGNED=1" >> "$GITHUB_ENV"
           fi
-          sudo tools/alarm-chroot.sh /var/tmp/alarm "cd /voltos && $key VOLTOS_SKIP=openoffice tools/build-packages.sh"
+          sudo tools/alarm-chroot.sh /var/tmp/alarm "cd /voltos && $key VOLTOS_SKIP='openoffice ${SKIP_KERNEL:-}' tools/build-packages.sh"
           sudo rm -rf out/.key
 
       - name: Build the ZFS module with DKMS and ZFSBootMenu with generate-zbm
@@ -455,10 +490,7 @@ jobs:
         # install-gui: the OpenSolaris graphical installer in its test mode,
         #   as on x86_64: from the live desktop to the installed system's
         #   login screen.
-        # upgrade: as on x86_64, install the previous release's ISO and
-        #   update it (which rebuilds the ZFS module with DKMS, long under
-        #   TCG).
-        test: [secureboot, install-gui, upgrade]
+        test: [secureboot, install-gui]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -494,9 +526,44 @@ jobs:
           sudo -E SMOKE_TIMEOUT=7200 SMOKE_GUEST_WAIT=300 \
             SMOKE_SCREENSHOT=out/aarch64-install-gui.png tools/smoke-qemu.sh install-gui "$iso"
 
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-aarch64-${{ matrix.test }}
+          if-no-files-found: ignore
+          path: out/aarch64-*.png
+
+  # As on x86_64, install the previous release's ISO and update it (which
+  # rebuilds the ZFS module with DKMS, long under TCG).  The longest test, so
+  # it starts as soon as the packages exist: it does not use the new ISO.
+  aarch64-upgrade-test:
+    needs: aarch64-packages
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 340
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voltos-aarch64-repo
+          path: out/repo-aarch64
+
+      - name: Install QEMU and AAVMF
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq qemu-system-arm qemu-efi-aarch64 qemu-utils socat imagemagick libarchive-tools
+          ls -l /dev/kvm 2>/dev/null || echo "no /dev/kvm: QEMU uses TCG"
+          # The repository is signed when the aarch64-packages job had the
+          # key.
+          if ls out/repo-aarch64/*.pkg.tar.zst.sig >/dev/null 2>&1; then
+            echo "REPO_SIGNED=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Upgrade an installation of the previous release
         timeout-minutes: 300
-        if: matrix.test == 'upgrade' && env.REPO_SIGNED == '1'
+        if: env.REPO_SIGNED == '1'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -520,7 +587,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots-aarch64-${{ matrix.test }}
+          name: screenshots-aarch64-upgrade
           if-no-files-found: ignore
           path: out/aarch64-*.png
 
@@ -574,7 +641,7 @@ jobs:
   # v1.0.0-rc1, are published as pre-releases.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, aarch64, aarch64-boot-tests, aarch64-tests, zfs-kernel-check, version-check]
+    needs: [build, aarch64, aarch64-boot-tests, aarch64-tests, aarch64-upgrade-test, zfs-kernel-check, version-check]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
