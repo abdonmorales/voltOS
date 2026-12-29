@@ -10,7 +10,7 @@
 
 pkgname=gnome-panel2
 pkgver=2.32.1
-pkgrel=2
+pkgrel=3
 pkgdesc="The GNOME 2 panel and its applets"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-panel"
@@ -27,9 +27,11 @@ conflicts=('gnome-panel')
 options=('!emptydirs')
 install=gnome-panel2.install
 source=("https://download.gnome.org/sources/gnome-panel/${pkgver%.*}/gnome-panel-$pkgver.tar.bz2"
-        'opensun-panel.svg')
+        'opensun-panel.svg'
+        '0001-keep-applets-in-place-when-the-panel-is-resized.patch')
 # From GNOME's gnome-panel-2.32.1.sha256sum.
 sha256sums=('8f7828eb7a21c817a73b697844a4e20256059b32386414a10f97d51e7d9fca5f'
+            'SKIP'
             'SKIP')
 
 prepare() {
@@ -40,6 +42,7 @@ prepare() {
         find "$srcdir" -name $_f -exec cp -f "$(automake --print-libdir)/$_f" {} \;
     done
     cd gnome-panel-$pkgver
+    patch -Np1 -i ../0001-keep-applets-in-place-when-the-panel-is-resized.patch
     sed -i -e 's/^\(SUBDIRS.*\) help/\1/' -e 's/^\(SUBDIRS.*\) doc/\1/' Makefile.in
 }
 
