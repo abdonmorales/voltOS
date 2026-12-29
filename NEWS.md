@@ -113,6 +113,9 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 - `voltos-install` accepts a `/dev/disk/by-id` or `by-path` name in an
   unattended configuration. Before, it erased the disk and then failed, and
   such a name got past the check that protects the live medium.
+- `voltos-install` no longer stops services of the live system (D-Bus and
+  logind among them) when the new pool is still busy at the end. That could
+  leave the graphical installer hanging although the installation was done.
 - The clock is now synchronized (`systemd-timesyncd`), and ZFS systems
   scrub their pool monthly. The update to 1.0 turns both on for existing
   installations.
