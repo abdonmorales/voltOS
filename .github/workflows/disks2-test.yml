@@ -5,8 +5,7 @@ name: GNOME 2 Disks
 # published from here; the ISO workflow builds the package that ships.
 
 on:
-  push:
-    branches: [claude/project-thread-0cmvy5]
+  pull_request:
     paths:
       - 'packages/gnome-disk-utility2/**'
       - 'tools/test-disks2.sh'

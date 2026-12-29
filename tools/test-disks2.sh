@@ -389,7 +389,7 @@ group() {       # vgs-field value [group]
 volume() {      # lvs-field value volume
     [ "$(lvs --noheadings -o "$1" "$vg/$3" | tr -d ' ')" = "$2" ]
 }
-blank() { [ -z "$(wipefs "$1")" ]; }   # blkid tells of the partition table too
+blank() { local found; found=$(wipefs "$1") && [ -z "$found" ]; }   # blkid tells of the partition table too
 check "group with a bad name is refused" refused name "${f}p1" vg-create -ff "${f}p1"
 check "disk with partitions is not used for LVM" refused partitions "$f" vg-create "$vg" "$f"
 check "create a volume group" op "${f}p1" vg-create "$vg" "${f}p1" "${g}p1"
