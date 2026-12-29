@@ -222,10 +222,10 @@ jobs:
           fi
 
       # Compiling linux-lts takes 30 to 50 minutes, over half of this job.  A
-      # pull request that leaves its recipe alone takes the kernel main has
+      # pull request that leaves its recipe and build root alone takes the kernel main has
       # published, which is the one installed systems get (publish-repo.sh
       # never replaces a published file).  Main, tags and pull requests that
-      # change the recipe compile it, and so does any run that cannot get
+      # change either compile it, and so does any run that cannot get
       # both packages.
       - name: Fetch the published kernel (pull requests that do not change it)
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
@@ -233,8 +233,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # HEAD is the merge commit, HEAD^1 the main it merges into.
-          if ! git diff --quiet HEAD^1 HEAD -- packages/linux-lts-aarch64; then
-            echo "This pull request changes linux-lts: compiling it"
+          if ! git diff --quiet HEAD^1 HEAD -- packages/linux-lts-aarch64 tools/alarm-buildroot.sh; then
+            echo "This pull request changes linux-lts or its build root: compiling it"
             exit 0
           fi
           v=$(bash -c '. packages/linux-lts-aarch64/PKGBUILD; echo "$pkgver-$pkgrel"')
