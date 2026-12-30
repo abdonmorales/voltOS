@@ -1042,16 +1042,27 @@ live-uefi)
 	app_screenshots
 	;;
 install-gui)
-	# Install through the graphical installer: boot the live desktop with
-	# an empty disk, start gui-install (the OpenSolaris installer) in its
-	# test mode (it fills in its own screens and presses Install), then
-	# boot the installed disk and wait for the login screen.
+	# Mount a volume on the test disk, let gui-install drive its screens
+	# through installation, then boot the result and wait for the login screen.
 	qemu-img create -f qcow2 "$tmp/disk.qcow2" 20G >/dev/null
 	uefi=$(uefi_args)
 	# shellcheck disable=SC2086
 	qemu_boot "$tmp/serial.log" $uefi $(cdrom_args) \
 	    -drive "file=$tmp/disk.qcow2,if=virtio,format=qcow2"
 	wait_for "$tmp/serial.log" "$LIVE_RE" "$timeout"
+	# Simulate a volume the live desktop mounted before the installer started.
+	# Partition 3 must disappear when the installer creates its two-partition GPT.
+	out=$(guest_sh 'set -e
+	    sgdisk -n3:1M:+64M /dev/vda
+	    udevadm settle
+	    mkfs.ext4 -q /dev/vda3
+	    mkdir -p "/mnt/previous volume"
+	    mount /dev/vda3 "/mnt/previous volume"
+	    mountpoint -q "/mnt/previous volume" && echo TARGET_VOLUME_MOUNTED')
+	grep -qx TARGET_VOLUME_MOUNTED <<<"$out" || {
+		echo "smoke-qemu.sh: could not mount the test volume on the install disk" >&2
+		exit 1
+	}
 	env='runuser -u liveuser -- env DISPLAY=:0 XAUTHORITY=/home/liveuser/.Xauthority XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus'
 	# The account screen waits 20 s (VOLTOS_INSTALLER_TEST_HOLD) for its
 	# screenshot.
@@ -1081,6 +1092,12 @@ install-gui)
 		exit 1
 		;;
 	esac
+	out=$(guest_sh 'test ! -b /dev/vda3 && ! mountpoint -q "/mnt/previous volume" &&
+	    mountpoint -q /run/archiso/bootmnt && echo TARGET_VOLUME_RELEASED')
+	grep -qx TARGET_VOLUME_RELEASED <<<"$out" || {
+		echo "smoke-qemu.sh: unexpected mount or partition state after installation" >&2
+		exit 1
+	}
 	guest_sh 'systemctl poweroff' >/dev/null
 	wait_qemu_exit 900
 
