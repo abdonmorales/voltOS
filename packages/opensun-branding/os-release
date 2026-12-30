@@ -1,7 +1,7 @@
 NAME="OpenSun OS"
-PRETTY_NAME="OpenSun OS 0.3.0"
-VERSION="0.3.0"
-VERSION_ID=0.3.0
+PRETTY_NAME="OpenSun OS 1.0 Beta"
+VERSION="1.0 Beta"
+VERSION_ID=1.0.0
 ID=voltos
 ID_LIKE=arch
 BUILD_ID=rolling

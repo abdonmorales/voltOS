@@ -112,6 +112,7 @@ jobs:
       # previous release's ISO, update it with pacman -Syu (OpenSun OS's packages
       # from this build, Arch's from its mirrors) and boot it again.  From a
       # release of VoltOS (before 1.0), that also converts it to OpenSun OS.
+      # Betas (v1.0.0-beta1) do not count: sort -V puts them after v1.0.0.
       - name: Upgrade an installation of the previous release
         if: ${{ !cancelled() && steps.iso.outcome == 'success' && env.REPO_SIGNED == '1' }}
         env:
@@ -120,7 +121,7 @@ jobs:
         run: |
           pacman -S --needed --noconfirm github-cli
           prev=$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.draft | not) | .tag_name' |
-                 grep -E '^v[0-9]' | grep -vx "$GITHUB_REF_NAME" | sort -V | tail -n 1)
+                 grep -Ex 'v[0-9.]+' | grep -vxF "$GITHUB_REF_NAME" | sort -V | tail -n 1)
           if [ -z "$prev" ]; then
             echo "No earlier release to upgrade from."
             exit 0
@@ -579,7 +580,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           prev=$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.draft | not) | .tag_name' |
-                 grep -E '^v[0-9]' | grep -vx "$GITHUB_REF_NAME" | sort -V | tail -n 1)
+                 grep -Ex 'v[0-9.]+' | grep -vxF "$GITHUB_REF_NAME" | sort -V | tail -n 1)
           if [ -z "$prev" ]; then
             echo "No earlier release to upgrade from."
             exit 0
@@ -704,8 +705,10 @@ jobs:
           fi
           pre=
           case "$GITHUB_REF_NAME" in v0.*|*-*) pre=--prerelease ;; esac
-          # The release's own section of NEWS.md ("## 0.2.0 ..." for v0.2.0).
+          # The release's own section of NEWS.md ("## 0.2.0 ..." for v0.2.0);
+          # v1.0.0-beta1 gets that of 1.0.0.
           ver=${GITHUB_REF_NAME#v}
+          ver=${ver%%-*}
           awk -v v="$ver" '$1 == "##" { f = ($2 == v) ; next } f' source/NEWS.md >notes.md
           [ -s notes.md ] || echo "No section for $ver in NEWS.md." >notes.md
           gh release create "$GITHUB_REF_NAME" $pre --title "OpenSun OS $GITHUB_REF_NAME" \

@@ -8,9 +8,11 @@ for `X.Y.Z` below.
 
 ## 1.0.0
 
-Not released yet.  Planned for early January 2027, after a beta.
+In beta.  The final release is planned for January 2027, once the beta has
+been tested.  Please report problems:
+<https://github.com/abdonmorales/voltOS/issues>.
 
-The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
+Since 0.3.0:
 
 - **VoltOS is now called OpenSun OS**, in the boot menus, installers, login
   prompt, ISO file names (`opensun-os-*.iso`) and `/etc/os-release`'s `NAME`.
@@ -122,6 +124,10 @@ The first release OpenSun OS does not call a pre-release.  Since 0.3.0:
 - The live medium does not boot with Secure Boot on.
 - Not yet verified on a matrix of real machines; AArch64 has been tested in
   emulation (QEMU) only.
+- If the power fails twice in the last seconds of the conversion from VoltOS,
+  pacman's lock file can be left behind, and `pacman` says it is "unable to
+  lock database". With no other `pacman` running, remove it:
+  `doas rm /var/lib/pacman/db.lck`.
 - xnulinux has not been booted on OpenSun OS.
 - OpenSun does not scale itself for high-resolution (HiDPI) screens: make
   its text larger in System > Preferences > Appearance > Fonts > Details

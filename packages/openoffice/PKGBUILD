@@ -6,7 +6,7 @@
 # the Nimbus theme in MATE and GNOME 2.
 #
 # x86_64: repackaged from Apache's own Linux build (the RPM set, pinned by
-# sha256; fetched from archive.apache.org, which keeps every release).
+# sha256; fetched from OpenOffice's SourceForge mirror, which keeps every release).
 #
 # aarch64: Apache publishes no build, and OpenOffice 4.1 does not support
 # the CPU, so it is built from Apache's source release with VoltOS's port
@@ -44,7 +44,9 @@ optdepends=('java-runtime: Base databases, some wizards and filters'
 options=('!strip' '!debug' '!emptydirs')
 _tarball=Apache_OpenOffice_${pkgver}_Linux_x86-64_install-rpm_en-US.tar.gz
 source=('openoffice4')
-source_x86_64=("https://archive.apache.org/dist/openoffice/$pkgver/binaries/en-US/$_tarball")
+# OpenOffice's own download mirror, which keeps old versions too;
+# archive.apache.org is slow and drops the connection.  The checksum is Apache's.
+source_x86_64=("https://downloads.sourceforge.net/project/openofficeorg.mirror/$pkgver/binaries/en-US/$_tarball")
 source_aarch64=("https://archive.apache.org/dist/openoffice/$pkgver/source/apache-openoffice-$pkgver-$_srcrev-src.tar.bz2"
                 'git+https://github.com/jimjag/dmake.git#tag=v4.13.1'
                 '0001-Linux-AArch64-port.patch'
