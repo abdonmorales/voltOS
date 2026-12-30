@@ -37,6 +37,11 @@ Since 0.3.0:
   not supported": the manuals were not built and nothing could show them. The
   original manuals are back, with their translations, in a GTK 2 help window
   of our own (`gnome-help2`). System > Help opens it too.
+- **Change your picture and password in System > Preferences > About Me**
+  (`gnome-control-center2`). GNOME 2.32 had it, but it was left out because
+  its address card needs Evolution. It is back without the card. The picture
+  shows on the login screen, and a new password also becomes the login
+  keyring's.
 - **The reported version is right again.** 0.3.0 still called itself
   "VoltOS 0.2.0"; `doas pacman -Syu` corrects it on installed systems.
 - **The live medium needs Secure Boot off.** The ISOs are no longer signed,
