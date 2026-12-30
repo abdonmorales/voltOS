@@ -331,12 +331,74 @@ preflight()
 	return 0
 }
 
-partition()
+# Release only the confirmed disk and its direct partitions. Stacked devices
+# (dm-crypt, LVM, RAID) may have other members; leave their teardown to the user.
+unmount_target_disk()
 {
-	local esp zpart
-	log "Partitioning $DISK"
-	swapoff -a 2>/dev/null || true
-	run wipefs -af "$DISK"
+	local devices dev type number mounts id src path swaps swap member fs
+	local -A target=()
+	local -a members
+	devices=$(lsblk -nrpo PATH,TYPE,MAJ:MIN "$DISK") || die "cannot inspect $DISK"
+	while read -r dev type number; do
+		case "$type" in
+		disk|part) target[$dev]=1; target[$number]=1 ;;
+		*) die "$DISK is in use by $dev ($type). Release it before installing." ;;
+		esac
+	done <<< "$devices"
+
+	# A mounted Btrfs filesystem can span disks while reporting just one source.
+	for fs in /sys/fs/btrfs/*/devices; do
+		members=("$fs"/*/dev)
+		(( ${#members[@]} > 1 )) || continue
+		for member in "${members[@]}"; do
+			number=$(<"$member")
+			[[ ! ${target[$number]+yes} ]] || die "$DISK belongs to a mounted multi-device Btrfs filesystem."
+		done
+	done
+
+	swaps=$(swapon --show=NAME --raw --noheadings) || die "cannot inspect active swap"
+	while IFS= read -r swap; do
+		[[ -n $swap ]] || continue
+		printf -v swap '%b' "$swap"
+		if [[ -b $swap ]]; then
+			src=$(readlink -f -- "$swap") || die "cannot identify swap device $swap"
+		elif [[ -f $swap ]]; then
+			src=$(findmnt -fnrvo SOURCE -T "$swap") || die "cannot identify swap file $swap"
+		else
+			continue
+		fi
+		[[ ${target[$src]+yes} ]] || continue
+		run swapoff -- "$swap"
+	done <<< "$swaps"
+
+	# Reverse mount order releases children and bind mounts first. FUSE and
+	# Btrfs may have an anonymous device number but still report the source path.
+	mounts=$(findmnt -rnvo ID,MAJ:MIN,SOURCE,TARGET --direction backward) || die "cannot inspect mounted filesystems"
+	while read -r id number src path; do
+		[[ ${target[$number]+yes} || ${target[$src]+yes} ]] || continue
+		printf -v path '%b' "$path"
+		case "$path" in
+		/|/run/archiso|/run/archiso/*) die "$DISK is in use by the live system at $path" ;;
+		esac
+		[[ $(findmnt -fnro ID -T "$path") == "$id" ]] || die "another mount hides $path on $DISK"
+		log "Unmounting $path on $DISK"
+		umount -- "$path" >>"$LOG" 2>&1 ||
+		    die "Cannot unmount $path on $DISK. Close files and windows using it, then retry."
+	done <<< "$mounts"
+}
+
+# Serialize partition changes with udev so a desktop automounter does not
+# rediscover the old filesystems between unmounting them and writing the GPT.
+write_partition_table()
+(
+	exec {diskfd}<"$DISK"
+	flock -x -w 10 "$diskfd" || die "$DISK is busy; close applications using it and retry"
+	unmount_target_disk
+	# Even an open partition in another mount namespace can prevent a reread.
+	# Ask the kernel before changing any signatures or partition entries.
+	blockdev --rereadpt "$DISK" >>"$LOG" 2>&1 ||
+	    die "The kernel cannot reread the partition table on $DISK. Release any users of the disk and retry."
+	run wipefs --lock=no -a "$DISK"
 	run sgdisk --zap-all "$DISK"
 	if [ "$HFS_DIRECT" = 1 ]; then
 		run sgdisk -n1:1M:+1G -t1:EF00 -c1:VOLTOS_EFI \
@@ -346,6 +408,13 @@ partition()
 		    -n2:0:0 -t2:BF00 -c2:"$POOL" "$DISK"
 	fi
 	run partprobe "$DISK"
+)
+
+partition()
+{
+	local esp zpart
+	log "Partitioning $DISK"
+	write_partition_table
 	udevadm settle
 	esp=$(part "$DISK" 1)
 	zpart=$(part "$DISK" 2)
@@ -1019,14 +1088,13 @@ free_target()
 	sleep 2
 }
 
-# Export the pool.
+# Exporting the install pool unmounts its datasets, including child mounts.
 export_pool()
 {
 	local try pid
 	for try in {1..15}; do
 		log "+ zpool export $POOL"
 		zpool export "$POOL" >>"$LOG" 2>&1 && return 0
-		zfs umount -a >>"$LOG" 2>&1 || true
 		free_target
 	done
 	# For the log: who still sees it.
@@ -1075,7 +1143,6 @@ finish()
 		return 0
 	fi
 	run zfs snapshot "$POOL/ROOT/voltos@install"
-	run zfs umount -a
 	export_pool
 	log "OpenSun OS is installed on $DISK."
 }
