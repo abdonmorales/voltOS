@@ -7,10 +7,15 @@ set -euo pipefail
 tag=${1:?usage: check-release-version.sh vX.Y.Z}
 want=${tag#v}
 want=${want%%-*}
+display=$want
+# v1.0.0-beta1 is displayed as "1.0 Beta". Keep a nonzero patch number.
+if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta[0-9]*$ ]]; then
+	display="${want%.0} Beta"
+fi
 file=${OS_RELEASE:-$(dirname "$0")/../packages/opensun-branding/os-release}
 
 rc=0
-for line in "PRETTY_NAME=\"OpenSun OS $want\"" "VERSION=\"$want\"" "VERSION_ID=$want"; do
+for line in "PRETTY_NAME=\"OpenSun OS $display\"" "VERSION=\"$display\"" "VERSION_ID=$want"; do
 	grep -qxF "$line" "$file" || {
 		echo "check-release-version: $file lacks the line $line" >&2
 		rc=1
