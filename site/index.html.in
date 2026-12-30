@@ -59,12 +59,12 @@ footer { margin-top:64px; border-top:1px solid var(--line); padding:24px 0 40px;
     <h1>{{name}}</h1>
     <p>A desktop with the classic Sun look, on Arch Linux, with a ZFS root you can roll back.</p>
     <div class="buttons">
-      <a class="button" href="https://github.com/{{repo}}/releases/download/v{{version}}/{{iso_x86_64}}">Download for PC
+      <a class="button" href="https://github.com/{{repo}}/releases/download/{{release_tag}}/{{iso_x86_64}}">Download for PC
         <span>x86_64, {{size_x86_64}}</span></a>
-      <a class="button" href="https://github.com/{{repo}}/releases/download/v{{version}}/{{iso_aarch64}}">Download for ARM
+      <a class="button" href="https://github.com/{{repo}}/releases/download/{{release_tag}}/{{iso_aarch64}}">Download for ARM
         <span>AArch64 with UEFI, {{size_aarch64}}</span></a>
     </div>
-    <p class="fine">Version {{version}} ({{status}}), released {{released}}. {{next}}<br>
+    <p class="fine">{{name}} {{version}}, released {{released}}. <a href="https://github.com/{{repo}}/releases/tag/{{release_tag}}" style="color:#fff">Release notes</a><br>
       <a href="#before" style="color:#fff">The installer erases the whole disk. Read this first.</a></p>
   </div>
 </header>
@@ -101,22 +101,22 @@ footer { margin-top:64px; border-top:1px solid var(--line); padding:24px 0 40px;
   <table>
     <thead><tr><th>Image</th><th>Size</th><th>Checksums</th></tr></thead>
     <tbody>
-      <tr><td><a href="https://github.com/{{repo}}/releases/download/v{{version}}/{{iso_x86_64}}">{{iso_x86_64}}</a></td>
+      <tr><td><a href="https://github.com/{{repo}}/releases/download/{{release_tag}}/{{iso_x86_64}}">{{iso_x86_64}}</a></td>
         <td>{{size_x86_64}}</td>
-        <td><a href="https://github.com/{{repo}}/releases/download/v{{version}}/SHA256SUMS">SHA256SUMS</a>,
-            <a href="https://github.com/{{repo}}/releases/download/v{{version}}/SHA256SUMS.asc">signature</a></td></tr>
-      <tr><td><a href="https://github.com/{{repo}}/releases/download/v{{version}}/{{iso_aarch64}}">{{iso_aarch64}}</a></td>
+        <td><a href="https://github.com/{{repo}}/releases/download/{{release_tag}}/SHA256SUMS">SHA256SUMS</a>,
+            <a href="https://github.com/{{repo}}/releases/download/{{release_tag}}/SHA256SUMS.asc">signature</a></td></tr>
+      <tr><td><a href="https://github.com/{{repo}}/releases/download/{{release_tag}}/{{iso_aarch64}}">{{iso_aarch64}}</a></td>
         <td>{{size_aarch64}}</td>
-        <td><a href="https://github.com/{{repo}}/releases/download/v{{version}}/SHA256SUMS-aarch64">SHA256SUMS-aarch64</a>,
-            <a href="https://github.com/{{repo}}/releases/download/v{{version}}/SHA256SUMS-aarch64.asc">signature</a></td></tr>
+        <td><a href="https://github.com/{{repo}}/releases/download/{{release_tag}}/SHA256SUMS-aarch64">SHA256SUMS-aarch64</a>,
+            <a href="https://github.com/{{repo}}/releases/download/{{release_tag}}/SHA256SUMS-aarch64.asc">signature</a></td></tr>
     </tbody>
   </table>
   <p>{{release_note}}</p>
-  <p>{{name}} was called {{old_name}}, and version {{version}} still uses that name in its files and on screen.
+  <p>Upgrading from {{old_name}}? Read the <a href="https://github.com/{{repo}}/blob/{{release_tag}}/ROADMAP.md#upgrade-guide">upgrade guide</a>.
      Older versions are on the <a href="https://github.com/{{repo}}/releases">releases page</a>.</p>
 
   <h3>Check your download</h3>
-  <p>Get the <a href="https://github.com/{{repo}}/releases/download/v{{version}}/voltos-signing-key.asc">signing key</a> and check that its fingerprint is
+  <p>Get the <a href="https://github.com/{{repo}}/releases/download/{{release_tag}}/voltos-signing-key.asc">signing key</a> and check that its fingerprint is
      <code>5580 7487 EFAB 5F26 D4A3 2EFF 48A0 A16B EDE3 47A7</code>. For the ARM image, use the <code>-aarch64</code> files.</p>
 <pre>gpg --import voltos-signing-key.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
