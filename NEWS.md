@@ -22,6 +22,16 @@ Since 0.3.0:
 - **OpenSun has a new logo**, the words OPEN and SUN in a tilted square. It
   replaces the orange sun and, on the panel menu and in the installer, Tux.
   `fastfetch` shows it too, and now comes with the desktop.
+- **Online Accounts, mail, calendars and cloud files.** System > Preferences >
+  Online Accounts connects Google, Microsoft 365, Nextcloud, WebDAV and mail
+  accounts. Evolution is the new mail and calendar program, Google Keep and
+  OneNote open in the browser from the Office menu, and Applications >
+  Internet > Cloud Drives opens Google Drive and other storage in the file
+  manager. Signing in to real Google and Microsoft accounts has not been
+  tested yet; please report how it goes. See the README for the setup.
+- **Firefox follows the desktop**: Metacity's title bar, and the theme's
+  accent and scrollbar colours with square, always visible scrollbars. You
+  can change these settings in Firefox.
 - **Disk Utility is GNOME 2.32's own** on new installs (`gnome-disk-utility2`),
   adapted to today's disk service, udisks 2. It partitions, formats, encrypts,
   checks and benchmarks disks and shows their SMART data. It also manages

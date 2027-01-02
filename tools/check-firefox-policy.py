@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Start Firefox with a new profile and check that telemetry is off in it.
+"""Check OpenSun's privacy and desktop defaults in a running Firefox.
 
-Asks the running browser, over Marionette, for the settings that
-packages/opensun-branding/firefox-policies.json turns off.  This also catches
-a policy file that Firefox does not read, or a policy that a newer Firefox
-has renamed.  Sponsored shortcuts and address-bar suggestions are not checked:
-they read as off here without the policy too.  Usage: check-firefox-policy.py [firefox]; smoke-qemu.sh runs it
-on the installed system.
+Usage: check-firefox-policy.py [firefox]. smoke-qemu.sh runs this on the
+installed system. A fresh profile should take the desktop settings from the
+default branch and leave the user free to change them.
 """
 import json
 import os
@@ -27,12 +24,25 @@ WANT_OFF = {
     "browser.urlbar.quicksuggest.online.enabled": False,
     "browser.tabs.crashReporting.sendReport": False,
 }
+DESKTOP_DEFAULTS = {
+    "browser.tabs.inTitlebar": 0,
+    "widget.gtk.overlay-scrollbars.enabled": False,
+    "widget.gtk.theme-scrollbar-colors.enabled": True,
+    "widget.non-native-theme.gtk.scrollbar.round-thumb": False,
+    "widget.non-native-theme.gtk.scrollbar.allow-buttons": True,
+    "widget.non-native-theme.use-theme-accent": True,
+}
 SCRIPT = """
-const out = {prefs: {}, status: Services.policies.status,
+const out = {prefs: {}, desktop: {}, status: Services.policies.status,
              studies: Services.policies.isAllowed("Shield"),
              rollouts: Services.policies.isAllowed("NimbusRollouts")};
 for (const p of arguments[0]) {
   out.prefs[p] = [Services.prefs.getBoolPref(p, null), Services.prefs.prefIsLocked(p)];
+}
+const defaults = Services.prefs.getDefaultBranch("");
+for (const [name, expected] of Object.entries(arguments[1])) {
+  const value = typeof expected === "boolean" ? defaults.getBoolPref(name) : defaults.getIntPref(name);
+  out.desktop[name] = [value, Services.prefs.prefIsLocked(name)];
 }
 return out;
 """
@@ -90,7 +100,7 @@ def main():
             call(1, "WebDriver:NewSession", {})
             call(2, "Marionette:SetContext", {"value": "chrome"})
             got = call(3, "WebDriver:ExecuteScript",
-                       {"script": SCRIPT, "args": [list(WANT_OFF)]})["value"]
+                       {"script": SCRIPT, "args": [list(WANT_OFF), DESKTOP_DEFAULTS]})["value"]
         finally:
             process.terminate()
             try:
@@ -101,12 +111,15 @@ def main():
     bad = [f"{p}: value {got['prefs'][p][0]}, locked {got['prefs'][p][1]}"
            for p, locked in WANT_OFF.items()
            if got["prefs"][p][0] is not False or (locked and not got["prefs"][p][1])]
+    for name, expected in DESKTOP_DEFAULTS.items():
+        if got["desktop"][name] != [expected, False]:
+            bad.append(f"{name}: expected an unlocked default of {expected}, got {got['desktop'][name]}")
     if got["studies"]:
         bad.append("studies are allowed")
     if got["rollouts"]:
         bad.append("Mozilla can change settings remotely (rollouts)")
     if bad:
-        sys.exit("Firefox telemetry is not off (policy status %s):\n  %s"
+        sys.exit("Firefox policy check failed (policy status %s):\n  %s"
                  % (got["status"], "\n  ".join(bad)))
     print("FIREFOX_TELEMETRY_OFF")
 

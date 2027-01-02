@@ -17,7 +17,7 @@
 
 pkgname=opensun-gnome2
 pkgver=2026.11
-pkgrel=9
+pkgrel=10
 pkgdesc="OpenSun desktop, based on GNOME 2.32, with OpenSun OS's defaults (Nimbus)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
@@ -26,6 +26,8 @@ depends=('gnome-session2' 'gnome-settings-daemon2' 'metacity2' 'gnome-panel2'
          'nautilus2' 'gnome-terminal2' 'gnome-control-center2'
          'gtk-engine-nimbus' 'nimbus-gtk-theme' 'opensun-branding' 'gconf'
          'gnome-keyring' 'polkit-gnome' 'xdg-desktop-portal-gtk'
+         'gnome-online-accounts-gtk' 'evolution' 'evolution-ews'
+         'gvfs-goa' 'gvfs-onedrive' 'gvfs-dnssd' 'rclone' 'fuse3' 'zenity' 'xdg-utils'
          'gedit2' 'eog2' 'evince2' 'file-roller2' 'gcalctool2' 'gnome-system-monitor2'
          'gnome-utils2' 'gnome-media2' 'gnome-screensaver2' 'gnome-power-manager2'
          'network-manager-applet' 'hunspell-en_us' 'gnome-help2'
@@ -45,6 +47,11 @@ source=('voltos-gnome2.entries'
         'gnome2-session'
         'gnome2-mimeapps.list'
         'gnome2-portals.conf'
+        'opensun-cloud-drive@.service'
+        'opensun-cloud-drives'
+        'opensun-cloud-drives.desktop'
+        'google-keep.desktop'
+        'microsoft-onenote.desktop'
         'nm-applet.desktop'
         'print-applet.desktop'
         'yelp.desktop'
@@ -63,7 +70,7 @@ source=('voltos-gnome2.entries'
         'hide-mate-disk-usage-analyzer.desktop'
         'hide-mate-search-tool.desktop'
         'hide-mate-system-log.desktop')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
     install -Dm644 voltos-gnome2.entries "$pkgdir/usr/share/voltos-gnome2/voltos-gnome2.entries"
@@ -81,6 +88,11 @@ package() {
     done
     # The Help entry of the panel's System menu (it asks for Yelp's).
     install -Dm644 yelp.desktop "$apps/yelp.desktop"
+    install -Dm755 opensun-cloud-drives "$pkgdir/usr/bin/opensun-cloud-drives"
+    install -Dm644 opensun-cloud-drive@.service "$pkgdir/usr/lib/systemd/user/opensun-cloud-drive@.service"
+    for f in opensun-cloud-drives.desktop google-keep.desktop microsoft-onenote.desktop; do
+        install -Dm644 "$f" "$apps/$f"
+    done
     local auto=$pkgdir/etc/xdg/voltos-gnome2/autostart
     install -Dm644 nm-applet.desktop "$auto/nm-applet.desktop"
     install -Dm644 print-applet.desktop "$auto/print-applet.desktop"

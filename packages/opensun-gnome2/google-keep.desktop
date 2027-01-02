@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Google Keep
+Comment=Open your Google notes in the browser
+Exec=xdg-open https://keep.google.com/
+Icon=accessories-text-editor
+Categories=Office;

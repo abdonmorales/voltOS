@@ -246,6 +246,35 @@ screens are kept; what is Solaris-specific underneath was replaced:
   installation still completes and says what is missing and why; `doas voltos-finish-install`
   installs it later from the installed system. Failed downloads are retried.
 
+## Firefox and online accounts
+
+Update an installed OpenSun desktop with `doas pacman -Syu` and restart Firefox.
+Metacity draws the title bar. Firefox uses the GTK theme's scrollbar colors
+and accent, with visible tracks, square thumbs and arrow buttons where the
+theme supplies them. You can still change Firefox's appearance. If you maintain
+your own `/etc/firefox/policies/policies.json`, merge the desktop defaults from
+pacman's `policies.json.pacnew`.
+
+Open **System → Preferences → Online Accounts**, choose a provider, and sign in.
+Enable the services you want for that account. Open **Applications → Office →
+Evolution** for mail and calendars. An organization's Microsoft 365 tenant may
+require its administrator's consent.
+
+| Account | Mail and calendars | Notes | Cloud files |
+| --- | --- | --- | --- |
+| Google | Gmail and Google Calendar in Evolution | Google Keep in the Office menu opens your synced notes in the browser | Google Drive in Cloud Drives |
+| Microsoft 365 | Outlook mail and calendars in Evolution | Microsoft OneNote in the Office menu opens your notebooks in the browser | Enable Files and open OneDrive in the file manager |
+| Nextcloud or WebDAV | CalDAV calendars in Evolution. Add IMAP/SMTP separately for mail | In Evolution, choose **File → New → Memo List → WebDAV Notes** and enter your notes folder's WebDAV URL | Enable Files and open the account in the file manager |
+
+For Google Drive or another rclone provider, open **Applications → Internet →
+Cloud Drives**, select **Configure cloud drives…**, and create a named remote.
+Choose `drive` for Google Drive or `onedrive` for OneDrive, and authorize it
+in your browser. Reopen **Cloud Drives** and select its name. Files open in
+Nautilus. You can save plain-text or Markdown notes there from gedit. Changes
+upload after you close the file, so allow uploads to finish before logging out.
+Cloud Drives and the Keep and OneNote web apps each use their provider's own
+sign-in. Only accounts you connect are used.
+
 ## Telemetry
 
 OpenSun OS collects nothing, and `opensun-branding` turns off what the software
