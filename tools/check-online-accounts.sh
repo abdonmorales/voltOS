@@ -34,4 +34,12 @@ for ((i=0; i<60; i++)); do
     sleep 1
 done
 grep -qx 'From OpenSun' "$work/note.md"
+# The drive opens again after rclone was killed.
+systemctl --user kill --signal=KILL "$unit"
+for ((i=0; i<30; i++)); do
+    systemctl --user --quiet is-failed "$unit" && break
+    sleep 1
+done
+systemctl --user start "$unit"
+grep -qx 'From the provider' "$drive/incoming.txt"
 echo ONLINE_ACCOUNTS_OK

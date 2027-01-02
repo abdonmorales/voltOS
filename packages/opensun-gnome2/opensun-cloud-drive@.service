@@ -6,3 +6,5 @@ Type=notify
 UMask=0077
 ExecStartPre=/usr/bin/mkdir -p "%h/Cloud/%i"
 ExecStart=/usr/bin/rclone mount --vfs-cache-mode writes -- "%I:" "%h/Cloud/%i"
+# A killed rclone leaves a dead mount, which would stop the next start.
+ExecStopPost=-/usr/bin/fusermount3 -uqz "%h/Cloud/%i"
