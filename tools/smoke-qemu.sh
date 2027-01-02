@@ -674,6 +674,17 @@ check_gnome2()
 	sleep 20
 	screenshot gnome2
 
+	# Exercise the account service and a writable cloud drive in the user's
+	# actual session, including systemd notification, FUSE and writeback.
+	local accounts_check
+	accounts_check=$(base64 -w0 "$(dirname "$0")/check-online-accounts.sh")
+	out=$(SMOKE_GUEST_WAIT=240 guest_sh "echo $accounts_check | base64 -d |
+	    runuser -u volt -- env $g2env XDG_RUNTIME_DIR=/run/user/\$(id -u volt) bash 2>&1")
+	grep -qx ONLINE_ACCOUNTS_OK <<<"$out" || {
+		echo "smoke-qemu.sh: online accounts or cloud drive failed: $out" >&2
+		exit 1
+	}
+
 	# GNOME 2's applications are the session's defaults (gnome2-session):
 	# Nautilus, gedit, Evince, Eye of GNOME and File Roller open their
 	# files, MATE's Pluma and terminal are not in the menus,

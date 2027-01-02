@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Microsoft OneNote
+Comment=Open your Microsoft notebooks in the browser
+Exec=xdg-open https://www.onenote.com/notebooks
+Icon=accessories-text-editor
+Categories=Office;

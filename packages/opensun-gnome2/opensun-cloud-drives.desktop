@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Cloud Drives
+Comment=Connect cloud storage and open its files
+Exec=opensun-cloud-drives
+Icon=folder-remote
+Categories=Network;FileTransfer;

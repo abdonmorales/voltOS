@@ -19,6 +19,30 @@
       "browser.tabs.crashReporting.sendReport": {
         "Value": false,
         "Status": "default"
+      },
+      "browser.tabs.inTitlebar": {
+        "Value": 0,
+        "Status": "default"
+      },
+      "widget.gtk.overlay-scrollbars.enabled": {
+        "Value": false,
+        "Status": "default"
+      },
+      "widget.gtk.theme-scrollbar-colors.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "widget.non-native-theme.gtk.scrollbar.round-thumb": {
+        "Value": false,
+        "Status": "default"
+      },
+      "widget.non-native-theme.gtk.scrollbar.allow-buttons": {
+        "Value": true,
+        "Status": "default"
+      },
+      "widget.non-native-theme.use-theme-accent": {
+        "Value": true,
+        "Status": "default"
       }
     }
   }

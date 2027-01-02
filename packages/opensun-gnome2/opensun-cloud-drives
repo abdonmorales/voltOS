@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# Mount only the remote chosen in this login session.
+set -eu
+remotes=$(rclone listremotes) || {
+    zenity --error --text="Could not read your rclone accounts. Run rclone config in a terminal to check them."
+    exit 1
+}
+rows=()
+while IFS= read -r remote; do
+    [[ -n $remote ]] && rows+=("$remote" "${remote%:}")
+done <<<"$remotes"
+choice=$(zenity --list --title="Cloud Drives" --text="Choose a drive to open in the file manager." \
+    --column=ID --column=Drive --hide-column=1 --print-column=1 -- \
+    "${rows[@]}" configure "Configure cloud drives…") || exit 0
+if [[ $choice == configure ]]; then
+    exec gnome-terminal --title="Configure Cloud Drives" -x rclone config
+fi
+[[ $choice == *: ]] || exit 1
+instance=$(systemd-escape -- "${choice%:}")
+unit="opensun-cloud-drive@$instance.service"
+if ! systemctl --user start "$unit"; then
+    zenity --error --no-markup --text="Could not mount ${choice%:}. Check your connection and account settings. Details are in the user journal for $unit."
+    exit 1
+fi
+exec gio open "$HOME/Cloud/$instance"
