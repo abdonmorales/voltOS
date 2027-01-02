@@ -2,7 +2,7 @@
 
 pkgname=opensun-desktop
 pkgver=2026.11
-pkgrel=8
+pkgrel=9
 pkgdesc="OpenSun OS desktop: LightDM greeter with Nimbus, printing and Bluetooth, and settings for MATE (deprecated)"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"
@@ -17,7 +17,9 @@ depends=('opensun-branding' 'opensun-chime' 'lightdm' 'lightdm-gtk-greeter'
          # Bluetooth (Blueman; bluez-obex: sending files), also on systems installed
          # before VoltOS 0.2.0 (voltos-desktop.install starts them).
          'cups' 'cups-filters' 'cups-pk-helper' 'ghostscript' 'gutenprint'
-         'system-config-printer' 'avahi' 'bluez' 'bluez-utils' 'bluez-obex' 'blueman')
+         'system-config-printer' 'avahi' 'bluez' 'bluez-utils' 'bluez-obex' 'blueman'
+         # PipeWire asks it for real-time priority, against crackling sound.
+         'rtkit')
 # The GTK 2 engines that mate-themes' GTK 2 themes draw with; Arch no longer
 # ships them, so VoltOS builds them.
 optdepends=('gtk-engine-murrine: GTK 2 themes of mate-themes'

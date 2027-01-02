@@ -155,6 +155,10 @@ Since 0.3.0:
 - The clock is now synchronized (`systemd-timesyncd`), and ZFS systems
   scrub their pool monthly. The update to 1.0 turns both on for existing
   installations.
+- Laptops no longer go back to sleep a second after the lid is opened. The
+  lid follows System > Preferences > Power Management, also when that says
+  not to suspend, and the screen is locked before the laptop sleeps, not
+  after it wakes up (`gnome-power-manager2`).
 - The startup chime can no longer wait for ever on a stalled sound server.
 - The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are in
   the repository (`gtk-engine-murrine`, `gtk-engines`), for installations
