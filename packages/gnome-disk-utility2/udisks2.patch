@@ -717,15 +717,17 @@ diff --git a/src/gdu-gtk/gdu-ata-smart-dialog.c b/src/gdu-gtk/gdu-ata-smart-dial
 diff --git a/src/gdu-gtk/gdu-disk-selection-widget.c b/src/gdu-gtk/gdu-disk-selection-widget.c
 --- a/src/gdu-gtk/gdu-disk-selection-widget.c
 +++ b/src/gdu-gtk/gdu-disk-selection-widget.c
-@@ -27,7 +27,6 @@
+@@ -27,8 +27,8 @@
  
  #include <math.h>
  
 -#include <gdu/gdu-marshal.h>
  
++#include "gdu-gtk.h"
  #include "gdu-disk-selection-widget.h"
  #include "gdu-size-widget.h"
-@@ -342,7 +341,7 @@ gdu_disk_selection_widget_class_init (GduDiskSelectionWidgetClass *klass)
+ 
+@@ -342,7 +342,7 @@ gdu_disk_selection_widget_class_init (GduDiskSelectionWidgetClass *klass)
                                                           G_STRUCT_OFFSET (GduDiskSelectionWidgetClass, is_drive_ignored),
                                                           NULL, /* accumulator function */
                                                           NULL, /* user_data for accumulator function */
@@ -734,6 +736,16 @@ diff --git a/src/gdu-gtk/gdu-disk-selection-widget.c b/src/gdu-gtk/gdu-disk-sele
                                                           G_TYPE_STRING,
                                                           1,
                                                           GDU_TYPE_DRIVE);
+@@ -634,8 +634,8 @@ icon_data_func (GtkCellLayout   *cell_layout,
+         if (p != NULL && GDU_IS_DRIVE (p))
+                 sensitive = is_drive_selectable (widget, GDU_DRIVE (p), NULL);
+ 
++        gdu_util_set_cell_icon (renderer, icon, GTK_ICON_SIZE_MENU);
+         g_object_set (renderer,
+-                      "gicon", icon,
+                       "sensitive", sensitive,
+                       NULL);
+ 
 diff --git a/src/gdu-gtk/gdu-drive-benchmark-dialog.c b/src/gdu-gtk/gdu-drive-benchmark-dialog.c
 --- a/src/gdu-gtk/gdu-drive-benchmark-dialog.c
 +++ b/src/gdu-gtk/gdu-drive-benchmark-dialog.c
@@ -866,6 +878,206 @@ diff --git a/src/gdu-gtk/gdu-gtk.c b/src/gdu-gtk/gdu-gtk.c
  
          return store;
  }
+@@ -1743,6 +1741,126 @@ gdu_util_get_pixbuf_for_presentable_at_pixel_size (GduPresentable *presentable,
+ 
+ /* ---------------------------------------------------------------------------------------------------- */
+ 
++typedef struct
++{
++        GIcon *icon;
++        gint pixel_size;
++} CachedIcon;
++
++static guint
++cached_icon_hash (gconstpointer key)
++{
++        const CachedIcon *c = key;
++        return g_icon_hash (c->icon) + c->pixel_size;
++}
++
++static gboolean
++cached_icon_equal (gconstpointer a,
++                   gconstpointer b)
++{
++        const CachedIcon *ca = a;
++        const CachedIcon *cb = b;
++        return ca->pixel_size == cb->pixel_size && g_icon_equal (ca->icon, cb->icon);
++}
++
++static void
++cached_icon_free (gpointer key)
++{
++        CachedIcon *c = key;
++        g_object_unref (c->icon);
++        g_free (c);
++}
++
++static void
++on_icon_theme_changed (GtkIconTheme *theme,
++                       gpointer      user_data)
++{
++        g_hash_table_remove_all ((GHashTable *) user_data);
++}
++
++/**
++ * gdu_util_get_cached_icon:
++ * @icon: A #GIcon.
++ * @pixel_size: The size to load it at.
++ *
++ * Loads @icon from the default icon theme, and remembers it until the theme changes. For code
++ * that paints icons: GtkIconTheme reads and decodes the file again each time it is asked, which
++ * takes several milliseconds.
++ *
++ * Returns: A #GdkPixbuf to free with g_object_unref() or %NULL if there is no such icon.
++ */
++GdkPixbuf *
++gdu_util_get_cached_icon (GIcon *icon,
++                          gint   pixel_size)
++{
++        static GHashTable *cache = NULL;
++        GtkIconTheme *theme;
++        GtkIconInfo *info;
++        CachedIcon key;
++        GdkPixbuf *pixbuf;
++
++        theme = gtk_icon_theme_get_default ();
++
++        if (cache == NULL) {
++                cache = g_hash_table_new_full (cached_icon_hash,
++                                               cached_icon_equal,
++                                               cached_icon_free,
++                                               g_object_unref);
++                g_signal_connect (theme, "changed", G_CALLBACK (on_icon_theme_changed), cache);
++        }
++
++        key.icon = icon;
++        key.pixel_size = pixel_size;
++        pixbuf = g_hash_table_lookup (cache, &key);
++        if (pixbuf != NULL)
++                return g_object_ref (pixbuf);
++
++        /* this may emit "changed" and so empty the cache */
++        info = gtk_icon_theme_lookup_by_gicon (theme,
++                                               icon,
++                                               pixel_size,
++                                               GTK_ICON_LOOKUP_USE_BUILTIN);
++        if (info != NULL) {
++                pixbuf = gtk_icon_info_load_icon (info, NULL);
++                gtk_icon_info_free (info);
++        }
++        if (pixbuf != NULL) {
++                CachedIcon *new_key;
++
++                new_key = g_new0 (CachedIcon, 1);
++                new_key->icon = g_object_ref (icon);
++                new_key->pixel_size = pixel_size;
++                g_hash_table_insert (cache, new_key, g_object_ref (pixbuf));
++        }
++
++        return pixbuf;
++}
++
++/* like setting the "gicon" and "stock-size" properties, but doesn't load the icon at each redraw */
++void
++gdu_util_set_cell_icon (GtkCellRenderer *renderer,
++                        GIcon           *icon,
++                        GtkIconSize      size)
++{
++        GdkPixbuf *pixbuf;
++        gint width;
++        gint height;
++
++        pixbuf = NULL;
++        if (icon != NULL && gtk_icon_size_lookup (size, &width, &height))
++                pixbuf = gdu_util_get_cached_icon (icon, MIN (width, height));
++
++        /* setting one of these to something else than NULL clears the other */
++        if (pixbuf != NULL) {
++                g_object_set (renderer, "pixbuf", pixbuf, NULL);
++                g_object_unref (pixbuf);
++        } else {
++                g_object_set (renderer, "pixbuf", NULL, "gicon", icon, "stock-size", size, NULL);
++        }
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
+ void
+ gdu_util_get_mix_color (GtkWidget    *widget,
+                         GtkStateType  state,
+diff --git a/src/gdu-gtk/gdu-gtk.h b/src/gdu-gtk/gdu-gtk.h
+--- a/src/gdu-gtk/gdu-gtk.h
++++ b/src/gdu-gtk/gdu-gtk.h
+@@ -129,6 +129,12 @@ void       gdu_util_get_mix_color (GtkWidget    *widget,
+                                    gchar        *color_buf,
+                                    gsize         color_buf_size);
+ 
++GdkPixbuf *gdu_util_get_cached_icon (GIcon *icon,
++                                     gint   pixel_size);
++
++void       gdu_util_set_cell_icon   (GtkCellRenderer *renderer,
++                                     GIcon           *icon,
++                                     GtkIconSize      size);
+ 
+ G_END_DECLS
+ 
+diff --git a/src/gdu-gtk/gdu-pool-tree-view.c b/src/gdu-gtk/gdu-pool-tree-view.c
+--- a/src/gdu-gtk/gdu-pool-tree-view.c
++++ b/src/gdu-gtk/gdu-pool-tree-view.c
+@@ -225,10 +225,7 @@ pixbuf_data_func (GtkCellLayout   *cell_layout,
+                             GDU_POOL_TREE_MODEL_COLUMN_ICON, &icon,
+                             -1);
+ 
+-        g_object_set (renderer,
+-                      "gicon", icon,
+-                      "stock-size", GTK_ICON_SIZE_LARGE_TOOLBAR,
+-                      NULL);
++        gdu_util_set_cell_icon (renderer, icon, GTK_ICON_SIZE_LARGE_TOOLBAR);
+ 
+         g_object_unref (p);
+         g_object_unref (icon);
+diff --git a/src/gdu-gtk/gdu-volume-grid.c b/src/gdu-gtk/gdu-volume-grid.c
+--- a/src/gdu-gtk/gdu-volume-grid.c
++++ b/src/gdu-gtk/gdu-volume-grid.c
+@@ -971,6 +971,20 @@ round_rect (cairo_t *cr,
+         }
+ }
+ 
++static void
++add_icon (GPtrArray   *pixbufs,
++          const gchar *name)
++{
++        GIcon *icon;
++        GdkPixbuf *pixbuf;
++
++        icon = g_themed_icon_new (name);
++        pixbuf = gdu_util_get_cached_icon (icon, 16);
++        if (pixbuf != NULL)
++                g_ptr_array_add (pixbufs, pixbuf);
++        g_object_unref (icon);
++}
++
+ /* returns true if an animation timeout is needed */
+ static gboolean
+ render_element (GduVolumeGrid *grid,
+@@ -1366,15 +1380,9 @@ render_element (GduVolumeGrid *grid,
+                 /* icons */
+                 pixbufs_to_render = g_ptr_array_new_with_free_func (g_object_unref);
+                 if (render_padlock_open)
+-                        g_ptr_array_add (pixbufs_to_render,
+-                                         gtk_icon_theme_load_icon (gtk_icon_theme_get_default (),
+-                                                                   "gdu-encrypted-unlock",
+-                                                                   16, 0, NULL));
++                        add_icon (pixbufs_to_render, "gdu-encrypted-unlock");
+                 if (render_padlock_closed)
+-                        g_ptr_array_add (pixbufs_to_render,
+-                                         gtk_icon_theme_load_icon (gtk_icon_theme_get_default (),
+-                                                                   "gdu-encrypted-lock",
+-                                                                   16, 0, NULL));
++                        add_icon (pixbufs_to_render, "gdu-encrypted-lock");
+                 for (n = 0; n < pixbufs_to_render->len; n++) {
+                         GdkPixbuf *pixbuf = GDK_PIXBUF (pixbufs_to_render->pdata[n]);
+                         guint icon_width;
 diff --git a/src/gdu/Makefile.am b/src/gdu/Makefile.am
 --- a/src/gdu/Makefile.am
 +++ b/src/gdu/Makefile.am
@@ -5856,7 +6068,212 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  
  #include <config.h>
  #include <glib-object.h>
-@@ -633,10 +632,14 @@ new_linux_md_create_array_cb (GduPool    *pool,
+@@ -58,12 +57,19 @@ struct _GduShellPrivate
+ 
+         /* -------------------------------------------------------------------------------- */
+ 
++        GtkWidget *sections_scrolled_window;
+         GtkWidget *sections_vbox;
+ 
+         /* -------------------------------------------------------------------------------- */
+ 
+         GduPresentable *presentable_now_showing;
+ 
++        /* the id of the presentable that sections_vbox was built for */
++        gchar *sections_id;
++
++        /* pending gdu_shell_update(), 0 if none */
++        guint update_idle_id;
++
+         GtkActionGroup *action_group;
+         GtkUIManager *ui_manager;
+ };
+@@ -77,6 +83,9 @@ G_DEFINE_TYPE (GduShell, gdu_shell, G_TYPE_OBJECT);
+ static void
+ gdu_shell_finalize (GduShell *shell)
+ {
++        if (shell->priv->update_idle_id > 0)
++                g_source_remove (shell->priv->update_idle_id);
++        g_free (shell->priv->sections_id);
+         g_free (shell->priv->ssh_address);
+         if (G_OBJECT_CLASS (parent_class)->finalize)
+                 (* G_OBJECT_CLASS (parent_class)->finalize) (G_OBJECT (shell));
+@@ -205,12 +214,6 @@ gdu_shell_select_presentable (GduShell *shell, GduPresentable *presentable)
+ 
+ /* ---------------------------------------------------------------------------------------------------- */
+ 
+-static void
+-remove_section (GtkWidget *widget, gpointer callback_data)
+-{
+-        gtk_container_remove (GTK_CONTAINER (callback_data), widget);
+-}
+-
+ static void
+ update_section (GtkWidget *section, gpointer callback_data)
+ {
+@@ -347,10 +350,22 @@ update_title (GduShell *shell)
+         g_free (device_file);
+ 
+  out:
+-        gtk_window_set_title (GTK_WINDOW (shell->priv->app_window), s);
++        /* the window manager redraws the title bar even for the same title */
++        if (g_strcmp0 (gtk_window_get_title (GTK_WINDOW (shell->priv->app_window)), s) != 0)
++                gtk_window_set_title (GTK_WINDOW (shell->priv->app_window), s);
+         g_free (s);
+ }
+ 
++static GtkWidget *
++create_sections_vbox (void)
++{
++        GtkWidget *vbox;
++
++        vbox = gtk_vbox_new (FALSE, 12);
++        gtk_container_set_border_width (GTK_CONTAINER (vbox), 6);
++        return vbox;
++}
++
+ /* called when a new presentable is selected
+  *  - or a presentable changes
+  *  - or the job state of a presentable changes
+@@ -360,22 +375,22 @@ update_title (GduShell *shell)
+ void
+ gdu_shell_update (GduShell *shell)
+ {
+-        static GduPresentable *last_presentable = NULL;
++        GtkWidget *old_sections_vbox;
+         gboolean reset_sections;
+         GList *sections_to_show;
++        const gchar *id;
+ 
+-        update_title (shell);
+-
+-        reset_sections = FALSE;
+-        if (shell->priv->presentable_now_showing == NULL) {
+-                reset_sections = TRUE;
+-        } else if (last_presentable == NULL) {
+-                reset_sections = TRUE;
+-        } else if (g_strcmp0 (gdu_presentable_get_id (shell->priv->presentable_now_showing),
+-                              gdu_presentable_get_id (last_presentable)) != 0) {
+-                reset_sections = TRUE;
++        if (shell->priv->update_idle_id > 0) {
++                g_source_remove (shell->priv->update_idle_id);
++                shell->priv->update_idle_id = 0;
+         }
+-        last_presentable = shell->priv->presentable_now_showing;
++
++        old_sections_vbox = NULL;
++
++        id = NULL;
++        if (shell->priv->presentable_now_showing != NULL)
++                id = gdu_presentable_get_id (shell->priv->presentable_now_showing);
++        reset_sections = (id == NULL || g_strcmp0 (id, shell->priv->sections_id) != 0);
+ 
+         sections_to_show = compute_sections_to_show (shell);
+ 
+@@ -390,7 +405,8 @@ gdu_shell_update (GduShell *shell)
+                         reset_sections = TRUE;
+                 } else {
+                         for (l = sections_to_show, ll = children; l != NULL; l = l->next, ll = ll->next) {
+-                                if (G_OBJECT_TYPE (ll->data) != (GType) l->data) {
++                                if (G_OBJECT_TYPE (ll->data) != (GType) l->data ||
++                                    gdu_section_get_presentable (GDU_SECTION (ll->data)) != shell->priv->presentable_now_showing) {
+                                         reset_sections = TRUE;
+                                         break;
+                                 }
+@@ -402,12 +418,18 @@ gdu_shell_update (GduShell *shell)
+         if (reset_sections) {
+                 GList *l;
+ 
+-                /* out with the old... */
+-                gtk_container_foreach (GTK_CONTAINER (shell->priv->sections_vbox),
+-                                       remove_section,
+-                                       shell->priv->sections_vbox);
++                g_free (shell->priv->sections_id);
++                shell->priv->sections_id = g_strdup (id);
++
++                /* Build the new sections in a hidden box next to the old one, so the old
++                 * contents stay on the screen until the new ones are complete.
++                 */
++                old_sections_vbox = shell->priv->sections_vbox;
++                shell->priv->sections_vbox = create_sections_vbox ();
++                gtk_box_pack_start (GTK_BOX (gtk_widget_get_parent (old_sections_vbox)),
++                                    shell->priv->sections_vbox,
++                                    TRUE, TRUE, 0);
+ 
+-                /* ... and in with the new */
+                 for (l = sections_to_show; l != NULL; l = l->next) {
+                         GType type = (GType) l->data;
+                         GtkWidget *section;
+@@ -431,6 +453,33 @@ gdu_shell_update (GduShell *shell)
+         gtk_container_foreach (GTK_CONTAINER (shell->priv->sections_vbox),
+                                update_section,
+                                shell);
++
++        if (old_sections_vbox != NULL) {
++                gtk_widget_destroy (old_sections_vbox);
++                gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (shell->priv->sections_scrolled_window)), 0);
++                gtk_adjustment_set_value (gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (shell->priv->sections_scrolled_window)), 0);
++                gtk_widget_show (shell->priv->sections_vbox);
++        }
++
++        update_title (shell);
++}
++
++static gboolean
++update_idle_cb (gpointer user_data)
++{
++        GduShell *shell = GDU_SHELL (user_data);
++
++        shell->priv->update_idle_id = 0;
++        gdu_shell_update (shell);
++        return FALSE;
++}
++
++/* A single change to a disk arrives as many signals: update the window once for all of them */
++static void
++queue_update (GduShell *shell)
++{
++        if (shell->priv->update_idle_id == 0)
++                shell->priv->update_idle_id = g_idle_add (update_idle_cb, shell);
+ }
+ 
+ static GduSection *
+@@ -459,14 +508,14 @@ static void
+ presentable_changed (GduPresentable *presentable, gpointer user_data)
+ {
+         GduShell *shell = GDU_SHELL (user_data);
+-        gdu_shell_update (shell);
++        queue_update (shell);
+ }
+ 
+ static void
+ presentable_job_changed (GduPresentable *presentable, gpointer user_data)
+ {
+         GduShell *shell = GDU_SHELL (user_data);
+-        gdu_shell_update (shell);
++        queue_update (shell);
+ }
+ 
+ static void
+@@ -509,7 +558,7 @@ static void
+ presentable_added (GduPool *pool, GduPresentable *presentable, gpointer user_data)
+ {
+         GduShell *shell = GDU_SHELL (user_data);
+-        gdu_shell_update (shell);
++        queue_update (shell);
+ }
+ 
+ static void
+@@ -535,7 +584,7 @@ presentable_removed (GduPool *pool, GduPresentable *presentable, gpointer user_d
+                         gtk_widget_grab_focus (shell->priv->tree_view);
+                 }
+         }
+-        gdu_shell_update (shell);
++        queue_update (shell);
+ }
+ 
+ static void
+@@ -633,10 +682,14 @@ new_linux_md_create_array_cb (GduPool    *pool,
  
                  /* YAY - array has been created - switch the shell to it */
                  d = gdu_pool_get_by_object_path (pool, array_object_path);
@@ -5875,7 +6292,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  
                  //g_debug ("Done creating array");
          }
-@@ -657,6 +660,21 @@ create_linux_md_do (CreateLinuxMdData *data)
+@@ -657,6 +710,21 @@ create_linux_md_do (CreateLinuxMdData *data)
                  objpaths = g_ptr_array_new ();
                  for (n = 0; n < data->components->len; n++) {
                          GduDevice *d = GDU_DEVICE (data->components->pdata[n]);
@@ -5897,7 +6314,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
                          g_ptr_array_add (objpaths, (gpointer) gdu_device_get_object_path (d));
                  }
  
-@@ -725,6 +743,216 @@ new_linux_md_array_callback (GtkAction *action, gpointer user_data)
+@@ -725,6 +793,216 @@ new_linux_md_array_callback (GtkAction *action, gpointer user_data)
  
  /* ---------------------------------------------------------------------------------------------------- */
  
@@ -6114,7 +6531,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  static void
  on_file_connect_action (GtkAction *action,
                          gpointer   user_data)
-@@ -821,6 +1049,7 @@ static const gchar *ui =
+@@ -821,6 +1099,7 @@ static const gchar *ui =
  #endif
          "      <menu action='file-create'>"
          "        <menuitem action='file-create-linux-md-array'/>"
@@ -6122,7 +6539,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          "      </menu>"
          "      <menuitem action='quit'/>"
          "    </menu>"
-@@ -838,6 +1067,7 @@ static GtkActionEntry entries[] = {
+@@ -838,6 +1117,7 @@ static GtkActionEntry entries[] = {
          {"file-connect", "gtk-connect", N_("Connect to _Server..."), NULL, N_("Manage storage devices on another machine"), G_CALLBACK (on_file_connect_action)},
          {"file-create", NULL, N_("_Create"), NULL, NULL, NULL },
          {"file-create-linux-md-array", "gdu-raid-array", N_("_RAID Array..."), NULL, N_("Create a RAID array"), G_CALLBACK (new_linux_md_array_callback)},
@@ -6130,3 +6547,59 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          {"edit", NULL, N_("_Edit"), NULL, NULL, NULL },
          {"help", NULL, N_("_Help"), NULL, NULL, NULL },
  
+@@ -1099,6 +1379,7 @@ create_window (GduShell *shell)
+         GtkTreeSelection *select;
+         GtkWidget *label;
+         GtkTreeViewColumn *column;
++        GdkScreen *screen;
+         GError *error;
+ 
+         error = NULL;
+@@ -1110,7 +1391,13 @@ create_window (GduShell *shell)
+ 
+         shell->priv->app_window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+         gtk_window_set_resizable (GTK_WINDOW (shell->priv->app_window), TRUE);
+-        gtk_window_set_default_size (GTK_WINDOW (shell->priv->app_window), 800, 600);
++        /* The details scroll, so that the window keeps its size whatever is selected. This
++         * is enough for nearly all of them; leave room for the panels on small screens.
++         */
++        screen = gtk_widget_get_screen (shell->priv->app_window);
++        gtk_window_set_default_size (GTK_WINDOW (shell->priv->app_window),
++                                     MIN (1040, gdk_screen_get_width (screen) - 20),
++                                     MIN (720, gdk_screen_get_height (screen) - 100));
+         gtk_window_set_title (GTK_WINDOW (shell->priv->app_window), _("Disk Utility"));
+ 
+         vbox = gtk_vbox_new (FALSE, 0);
+@@ -1141,18 +1428,27 @@ create_window (GduShell *shell)
+ 
+         /* --- */
+ 
+-        vbox1 = gtk_vbox_new (FALSE, 0);
++        vbox1 = gtk_scrolled_window_new (NULL, NULL);
++        gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (vbox1),
++                                        GTK_POLICY_AUTOMATIC,
++                                        GTK_POLICY_AUTOMATIC);
++        shell->priv->sections_scrolled_window = vbox1;
+ 
+         /* --- */
+ 
+         vbox2 = gtk_vbox_new (FALSE, 0);
+-        //gtk_container_set_border_width (GTK_CONTAINER (vbox2), 12);
+-        gtk_box_pack_start (GTK_BOX (vbox1), vbox2, TRUE, TRUE, 0);
++        gtk_scrolled_window_add_with_viewport (GTK_SCROLLED_WINDOW (vbox1), vbox2);
++        gtk_viewport_set_shadow_type (GTK_VIEWPORT (gtk_bin_get_child (GTK_BIN (vbox1))),
++                                      GTK_SHADOW_NONE);
++        /* scroll to what gets the keyboard focus */
++        gtk_container_set_focus_vadjustment (GTK_CONTAINER (vbox2),
++                                             gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (vbox1)));
++        gtk_container_set_focus_hadjustment (GTK_CONTAINER (vbox2),
++                                             gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (vbox1)));
+ 
+         /* --- */
+ 
+-        shell->priv->sections_vbox = gtk_vbox_new (FALSE, 12);
+-        gtk_container_set_border_width (GTK_CONTAINER (shell->priv->sections_vbox), 6);
++        shell->priv->sections_vbox = create_sections_vbox ();
+         gtk_box_pack_start (GTK_BOX (vbox2), shell->priv->sections_vbox, TRUE, TRUE, 0);
+ 
+         /* setup and add horizontal pane */
