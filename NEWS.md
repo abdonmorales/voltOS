@@ -127,8 +127,8 @@ Since 0.3.0:
   (On x86_64, ZFSBootMenu is upstream's prebuilt image with its own kernel;
   whether it locks down is untested.)
 - The live medium does not boot with Secure Boot on.
-- Tested on few real machines: the beta was installed on one x86_64 PC with
-  UEFI (a Dell OptiPlex 9010). Starting with legacy BIOS has been tested in
+- Tested on few real machines: the beta was installed on two x86_64 PCs
+  with UEFI, a Dell OptiPlex 9010 and a Dell Latitude 7420 laptop. Starting with legacy BIOS has been tested in
   QEMU only, and so has AArch64.
 - If the power fails twice in the last seconds of the conversion from VoltOS,
   pacman's lock file can be left behind, and `pacman` says it is "unable to
