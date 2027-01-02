@@ -37,7 +37,9 @@ Since 0.3.0:
   checks and benchmarks disks and shows their SMART data. It also manages
   RAID arrays, including expanding RAID 4, 5 and 6 with more disks, and LVM
   volume groups. It has been tested on virtual disks only, not on real
-  ones yet, so back up before you change a disk with it.
+  ones yet, so back up before you change a disk with it. Since the beta, its
+  list no longer flickers, and the window keeps its size when you select
+  another disk.
 - **The GTK 3 Disks stays available** (`gnome-disk-utility`, OpenSun OS's build
   of 46.1), now with the window manager's title bar and a toolbar instead of
   the GNOME 3 header bars. Installed systems that have it keep it. To change
