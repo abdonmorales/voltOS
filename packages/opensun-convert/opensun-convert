@@ -54,6 +54,8 @@ SINCE=2027
 OLD='applefs branding chime desktop doas engineering gnome2 gui-install
      installer keyring live matlab science secureboot server vivado
      zfs-snapshots'
+# No longer in the repository, so it cannot be restored from there.
+GONE=opensun-xnulinux
 
 log() { echo "opensun-convert: $*"; }
 
@@ -134,8 +136,9 @@ restore_packages()
 	for dir in "$LOCAL"/opensun-*; do
 		[ -d "$dir" ] || continue
 		! recorded "$dir" || continue
-		pkg=${dir##*/}
-		bad+=("${pkg%-*-*}")
+		pkg=${dir##*/} pkg=${pkg%-*-*}
+		[ "$pkg" != "$GONE" ] || continue
+		bad+=("$pkg")
 	done
 	while read -r name ver; do
 		pkg=opensun-${name#voltos-}
@@ -165,7 +168,7 @@ restore_packages()
 restore_files()
 {
 	local pkg file ver bad pkgs=()
-	mapfile -t pkgs < <(pacman -Qq | grep '^opensun-')
+	mapfile -t pkgs < <(pacman -Qq | grep '^opensun-' | grep -vx "$GONE")
 	bad=$(pacman -Qkq "${pkgs[@]}" 2>/dev/null) || :
 	[ -n "$bad" ] || return 0
 	for pkg in $(cut -d' ' -f1 <<<"$bad" | sort -u); do
