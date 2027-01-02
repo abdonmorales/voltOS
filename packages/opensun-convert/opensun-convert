@@ -48,10 +48,14 @@ UNLOCK=$R/etc/tmpfiles.d/opensun-convert.conf
 # Seconds between attempts to download the desktop.
 RETRIES=${OPENSUN_RETRIES-20 40 60 120 300}
 # The empty packages' version; older ones are VoltOS's real packages.
+# (voltos-xnulinux is not in the list: that experiment ended before 1.0.  Where
+# it is installed it stays as it is, under its old name, until it is removed.)
 SINCE=2027
 OLD='applefs branding chime desktop doas engineering gnome2 gui-install
-     installer keyring live matlab science secureboot server vivado xnulinux
+     installer keyring live matlab science secureboot server vivado
      zfs-snapshots'
+# No longer in the repository, so it cannot be restored from there.
+GONE=opensun-xnulinux
 
 log() { echo "opensun-convert: $*"; }
 
@@ -132,8 +136,9 @@ restore_packages()
 	for dir in "$LOCAL"/opensun-*; do
 		[ -d "$dir" ] || continue
 		! recorded "$dir" || continue
-		pkg=${dir##*/}
-		bad+=("${pkg%-*-*}")
+		pkg=${dir##*/} pkg=${pkg%-*-*}
+		[ "$pkg" != "$GONE" ] || continue
+		bad+=("$pkg")
 	done
 	while read -r name ver; do
 		pkg=opensun-${name#voltos-}
@@ -163,7 +168,7 @@ restore_packages()
 restore_files()
 {
 	local pkg file ver bad pkgs=()
-	mapfile -t pkgs < <(pacman -Qq | grep '^opensun-')
+	mapfile -t pkgs < <(pacman -Qq | grep '^opensun-' | grep -vx "$GONE")
 	bad=$(pacman -Qkq "${pkgs[@]}" 2>/dev/null) || :
 	[ -n "$bad" ] || return 0
 	for pkg in $(cut -d' ' -f1 <<<"$bad" | sort -u); do
@@ -253,7 +258,7 @@ rename_boot_entries()
 	local var kind f
 	for var in "$EFIVARS"/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-8be4df61-93ca-11d2-aa0d-00e098032b8c; do
 		[ -f "$var" ] || continue
-		for kind in ZFSBootMenu HFS+ xnulinux; do
+		for kind in ZFSBootMenu HFS+; do
 			rename_entry "$var" "VoltOS ($kind)" "OpenSun OS ($kind)" || :
 		done
 	done

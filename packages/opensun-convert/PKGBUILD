@@ -6,7 +6,7 @@
 
 pkgname=opensun-convert
 pkgver=1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="One-time conversion of a VoltOS installation to OpenSun OS"
 arch=('any')
 url="https://github.com/abdonmorales/voltOS"

@@ -8,9 +8,8 @@
 #
 # Upgrading to an empty package is deliberate, instead of replaces=():
 # pacman removes a replaced package before it installs anything, running its
-# pre_remove (voltos-xnulinux would take its boot entry away) and moving a
-# changed /etc/doas.conf aside.  In an upgrade the files pass from the old
-# package to the new one and stay in place throughout.
+# pre_remove and moving a changed /etc/doas.conf aside.  In an upgrade the
+# files pass from the old package to the new one and stay in place throughout.
 #
 # A package that old installations may have, and whose files the new package
 # takes over, has to be upgraded in the same transaction as its new
@@ -29,7 +28,6 @@ pkgname=(voltos-applefs voltos-branding voltos-chime voltos-desktop voltos-doas
          voltos-server voltos-zfs-snapshots)
 case $CARCH in
 x86_64) pkgname+=(voltos-matlab voltos-vivado) ;;
-aarch64) pkgname+=(voltos-xnulinux) ;;
 esac
 pkgver=2027.1
 pkgrel=1
@@ -77,5 +75,4 @@ package_voltos-science() {
 package_voltos-secureboot() { _moved secureboot; }
 package_voltos-server() { _moved server; }
 package_voltos-vivado() { _moved vivado; }
-package_voltos-xnulinux() { _moved xnulinux; }
 package_voltos-zfs-snapshots() { _moved zfs-snapshots; }
