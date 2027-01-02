@@ -5,7 +5,9 @@
 #   gdu-udisks2.c, .h   everything that talks to udisks 2 (new)
 #   udisks2.patch       makes the rest of libgdu and the windows use it, and
 #                       adds creating and deleting LVM volume groups and the
-#                       program that expands a RAID array (gdu-grow-array)
+#                       program that expands a RAID array (gdu-grow-array),
+#                       and shows network drives and the cloud drives of
+#                       opensun-gnome2's Cloud Drives (gdu-network.c)
 # Left out: creating an Apple partition map and managing another computer's
 # disks, which udisks 2 can't do, the help manual and the Nautilus extension.
 #
@@ -13,7 +15,7 @@
 
 pkgname=gnome-disk-utility2
 pkgver=2.32.1
-pkgrel=2
+pkgrel=3
 pkgdesc="GNOME 2.32 Disk Utility (Palimpsest)"
 arch=('x86_64' 'aarch64')
 url="https://wiki.gnome.org/Apps/Disks"
@@ -26,7 +28,8 @@ optdepends=('dosfstools: FAT file systems'
             'exfatprogs: exFAT file systems'
             'ntfsprogs: NTFS file systems'
             'btrfs-progs: Btrfs file systems'
-            'xfsprogs: XFS file systems')
+            'xfsprogs: XFS file systems'
+            'rclone: list and disconnect cloud drives')
 conflicts=('gnome-disk-utility')
 options=('!lto' '!libtool')
 _ubuntu=https://old-releases.ubuntu.com/ubuntu/pool/main/g/gnome-disk-utility
@@ -37,7 +40,7 @@ source=("$_ubuntu/gnome-disk-utility_$pkgver.orig.tar.gz"
         gdu-connect-to-server-stub.c)
 # The first from gnome-disk-utility_2.32.1-0ubuntu4.dsc.
 sha256sums=('f04c9e5fb960e05924289ef79da44ec39852714a9a0329e05e352dfd1b7dda55'
-            '3df68303707cf29faff9bb7313b56892c3dab3523924012d1bb3adfd8cc108ef'
+            'c2f100b8a860efade2942dc644973b6c81d898092e6b967e95d254394c493dd9'
             '9349c6c41c22dc031bab5e6bf410578b2098f13d2bffb1844d00dfc3626d3a51'
             'cbe83363fe80c087462112dc3a0bfbd4e909e2ddff7ea2d6838f261dd9ad7ad5'
             '58142103dc9a8e46d7ccb99576fcfcf7ec1e982c27e7ba483d9b57c01695f1f7')
