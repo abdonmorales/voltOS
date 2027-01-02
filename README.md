@@ -145,15 +145,63 @@ sudo tools/alarm-chroot.sh /var/tmp/alarm 'cd /voltos && tools/build-packages.sh
 Building and testing in QEMU without KVM works, but the desktop is slow
 there; use a host with `/dev/kvm` for interactive testing.
 
-On a Mac with Apple silicon, the AArch64 ISO runs at full speed in a window,
-with sound (Homebrew's QEMU, `brew install qemu`):
+### QEMU on Apple Silicon
+
+Install QEMU with `brew install qemu`. The AArch64 image uses Apple's
+Hypervisor.framework (HVF). The x86_64 image runs under slower emulation.
+
+Use your ISO filename in the first command. Install to the virtual disk,
+shut down, then run the second command. Keep `aarch64` in the disk name
+so the launcher selects the right architecture on the next boot.
 
 ```sh
-tools/mac-qemu.sh opensun-os-<date>-aarch64.iso voltos.qcow2   # live desktop; install to voltos.qcow2
-tools/mac-qemu.sh voltos.qcow2                              # boot what was installed
+tools/mac-qemu.sh opensun-os-2026.12.30-aarch64.iso opensun-aarch64.qcow2
+tools/mac-qemu.sh opensun-aarch64.qcow2
 ```
 
-The x86_64 ISO works the same way, emulated and much slower.
+For an existing ARM disk named `voltos.qcow2`, run
+`MAC_QEMU_ARCH=aarch64 tools/mac-qemu.sh voltos.qcow2`.
+
+If the launcher cannot find `edk2-arm-vars.fd` when creating a VM, check
+`$(brew --prefix qemu)/share/qemu/`. Homebrew QEMU 11.2.0 supplies
+`edk2-aarch64-vars.fd`. Use that filename for the AArch64 `vars_template`
+in `tools/mac-qemu.sh`. Keep any existing `.vars.fd` file for your disk.
+
+#### Installed system hangs after ZFSBootMenu
+
+If the live desktop works but the installed system hangs or reboots with
+multiple CPUs, the serial log may show `CPU1: failed to come online`
+followed by a kernel panic. This happened with OpenSun OS 1.0.0 Beta 1
+and Homebrew QEMU 11.2.0 on Apple Silicon.
+
+**Keep four virtual CPUs and limit only ZFSBootMenu to one.** Shut down
+the VM and add this option to your existing `qemu-system-aarch64` command,
+keeping `-accel hvf -cpu host -smp 4`.
+
+```sh
+-smbios type=11,value=io.systemd.stub.kernel-cmdline-extra=maxcpus=1
+```
+
+If you use [tools/mac-qemu.sh](tools/mac-qemu.sh), insert this block just
+before the final `exec` in your local copy, then start the disk without
+the ISO.
+
+```bash
+if [ "$arch" = aarch64 ] && [ "$accel" = hvf ] && [ -z "$iso" ]; then
+    args+=(-smbios type=11,value=io.systemd.stub.kernel-cmdline-extra=maxcpus=1)
+fi
+```
+
+ZFSBootMenu runs its own Linux kernel and starts OpenSun with `kexec`.
+The symptoms match a [QEMU HVF issue with restarting secondary CPUs](https://www.mail-archive.com/qemu-devel%40nongnu.org/msg1238800.html).
+The [EFI stub](https://man7.org/linux/man-pages/man7/systemd-stub.7.html#SMBIOS_TYPE_11_STRINGS)
+passes `maxcpus=1` to the boot menu, leaving the other CPUs for OpenSun
+to start for the first time. Putting `maxcpus=1` on the installed kernel's
+command line would limit OpenSun itself.
+
+After login, run `cat /sys/devices/system/cpu/online` in OpenSun. With
+four CPUs it should print `0-3`. To retest after a QEMU update, remove
+the added option or block and boot again.
 
 ## Server services (experimental)
 
