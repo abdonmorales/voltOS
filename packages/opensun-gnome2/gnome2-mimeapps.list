@@ -7,6 +7,8 @@
 [Default Applications]
 inode/directory=nautilus-folder-handler.desktop
 x-directory/normal=nautilus-folder-handler.desktop
+application/vnd.comicbook+zip=evince.desktop
+application/vnd.comicbook-rar=evince.desktop
 application/x-gnome-saved-search=nautilus-folder-handler.desktop
 x-scheme-handler/trash=nautilus-folder-handler.desktop
 x-scheme-handler/mailto=org.gnome.Evolution.desktop
@@ -30,7 +32,6 @@ application/x-bzpostscript=evince.desktop
 application/x-cabinet=file-roller.desktop
 application/x-cb7=evince.desktop
 application/x-cbr=evince.desktop
-application/x-cbt=evince.desktop
 application/x-cbz=evince.desktop
 application/x-cd-image=file-roller.desktop
 application/x-compress=file-roller.desktop

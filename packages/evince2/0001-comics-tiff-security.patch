@@ -1,0 +1,224 @@
+Close three known holes in the document viewer.
+
+CVE-2017-1000083: the name of a file inside a .cbt comic book (a tar
+archive) reached tar as an option, and tar has options that run commands.
+GNOME's fix for its old versions: no tar here.  The type goes from configure
+(the desktop file), the backend file and the thumbnailers too; configure.ac
+stays as it was, or make would run autoconf.
+https://bugzilla.gnome.org/show_bug.cgi?id=784630
+
+CVE-2019-1010006: the size checks for TIFF pictures could overflow
+themselves, and the picture was then written past the end of its memory.
+
+CVE-2019-11459: a TIFF picture that could not be read was shown from memory
+that nobody had filled in.  As GNOME does, show nothing then, and what can be
+read of a damaged picture.  The thumbnail's frame and inverted colors
+need a picture, or they stop the program.
+
+diff -ru a/backend/comics/comics-document.c b/backend/comics/comics-document.c
+--- a/backend/comics/comics-document.c
++++ b/backend/comics/comics-document.c
+@@ -57,8 +57,7 @@
+ 	RARLABS,
+ 	GNAUNRAR,
+ 	UNZIP,
+-	P7ZIP,
+-	TAR
++	P7ZIP
+ } ComicBookDecompressType;
+ 
+ typedef struct _ComicsDocumentClass ComicsDocumentClass;
+@@ -117,10 +116,7 @@
+ 	{"%s -p -C --"      , "%s %s"          , NULL             , TRUE , OFFSET_ZIP},
+ 
+         /* 7zip */
+-	{NULL               , "%s l -- %s"     , "%s x -y %s -o%s", FALSE, OFFSET_7Z},
+-
+-        /* tar */
+-	{"%s -xOf"          , "%s -tf %s"      , NULL             , FALSE, NO_OFFSET}
++	{NULL               , "%s l -- %s"     , "%s x -y %s -o%s", FALSE, OFFSET_7Z}
+ };
+ 
+ static void       comics_document_document_thumbnails_iface_init (EvDocumentThumbnailsInterface *iface);
+@@ -404,15 +400,6 @@
+ 				comics_document->command_usage = P7ZIP;
+ 				return TRUE;
+ 			}
+-	} else if (!strcmp (mime_type, "application/x-cbt") ||
+-		   !strcmp (mime_type, "application/x-tar")) {
+-		/* tar utility (Tape ARchive) */
+-		comics_document->selected_command =
+-				g_find_program_in_path ("tar");
+-		if (comics_document->selected_command) {
+-			comics_document->command_usage = TAR;
+-			return TRUE;
+-		}
+ 	} else {
+ 		g_set_error (error,
+ 			     EV_DOCUMENT_ERROR,
+diff -ru a/backend/comics/comicsdocument.evince-backend.in b/backend/comics/comicsdocument.evince-backend.in
+--- a/backend/comics/comicsdocument.evince-backend.in
++++ b/backend/comics/comicsdocument.evince-backend.in
+@@ -1,4 +1,4 @@
+ [Evince Backend]
+ Module=comicsdocument
+ _TypeDescription=Comic Books
+-MimeType=application/x-cbr;application/x-cbz;application/x-cb7;application/x-cbt;
++MimeType=application/x-cbr;application/x-cbz;application/x-cb7;
+diff -ru a/backend/tiff/tiff-document.c b/backend/tiff/tiff-document.c
+--- a/backend/tiff/tiff-document.c
++++ b/backend/tiff/tiff-document.c
+@@ -252,7 +252,7 @@
+ 	pop_handlers ();
+   
+ 	/* Sanity check the doc */
+-	if (width <= 0 || height <= 0)
++	if (width <= 0 || height <= 0 || width >= G_MAXINT / 4)
+ 		return NULL;                
+ 
+ #ifdef HAVE_CAIRO_FORMAT_STRIDE_FOR_WIDTH
+@@ -264,12 +264,12 @@
+ 		/* overflow, or cairo was changed in an unsupported way */
+ 		return NULL;                
+ 	
+-	bytes = height * rowstride;
+-	if (bytes / rowstride != height)
++	if (height >= G_MAXINT / rowstride)
+ 		/* overflow */
+ 		return NULL;                
++	bytes = height * rowstride;
+ 	
+-	pixels = g_try_malloc (bytes);
++	pixels = g_try_malloc0 (bytes);
+ 	if (!pixels)
+ 		return NULL;
+ 	
+@@ -280,10 +280,14 @@
+ 	cairo_surface_set_user_data (surface, &key,
+ 				     pixels, (cairo_destroy_func_t)g_free);
+ 
+-	TIFFReadRGBAImageOriented (tiff_document->tiff,
+-				   width, height,
+-				   (uint32 *)pixels,
+-				   orientation, 1);
++	if (!TIFFReadRGBAImageOriented (tiff_document->tiff,
++					width, height,
++					(uint32 *)pixels,
++					orientation, 0)) {
++		pop_handlers ();
++		cairo_surface_destroy (surface);
++		return NULL;
++	}
+ 	pop_handlers ();
+ 
+ 	/* Convert the format returned by libtiff to
+@@ -345,7 +349,7 @@
+ 	pop_handlers ();
+   
+ 	/* Sanity check the doc */
+-	if (width <= 0 || height <= 0)
++	if (width <= 0 || height <= 0 || width >= G_MAXINT / 4)
+ 		return NULL;                
+ 
+ 	rowstride = width * 4;
+@@ -353,22 +357,26 @@
+ 		/* overflow */
+ 		return NULL;                
+         
+-	bytes = height * rowstride;
+-	if (bytes / rowstride != height)
++	if (height >= G_MAXINT / rowstride)
+ 		/* overflow */
+ 		return NULL;                
++	bytes = height * rowstride;
+ 	
+-	pixels = g_try_malloc (bytes);
++	pixels = g_try_malloc0 (bytes);
+ 	if (!pixels)
+ 		return NULL;
+ 	
+ 	pixbuf = gdk_pixbuf_new_from_data (pixels, GDK_COLORSPACE_RGB, TRUE, 8, 
+ 					   width, height, rowstride,
+ 					   (GdkPixbufDestroyNotify) g_free, NULL);
+-	TIFFReadRGBAImageOriented (tiff_document->tiff,
+-				   width, height,
+-				   (uint32 *)pixels,
+-				   ORIENTATION_TOPLEFT, 1);
++	if (!TIFFReadRGBAImageOriented (tiff_document->tiff,
++					width, height,
++					(uint32 *)pixels,
++					ORIENTATION_TOPLEFT, 0)) {
++		pop_handlers ();
++		g_object_unref (pixbuf);
++		return NULL;
++	}
+ 	pop_handlers ();
+ 
+ 	scaled_pixbuf = gdk_pixbuf_scale_simple (pixbuf,
+@@ -436,7 +444,7 @@
+ 
+ 	pixbuf = tiff_document_render_pixbuf (EV_DOCUMENT (document), rc);
+ 	
+-	if (border) {
++	if (pixbuf && border) {
+ 		GdkPixbuf *tmp_pixbuf = pixbuf;
+ 		
+ 		pixbuf = ev_document_misc_get_thumbnail_frame (-1, -1, tmp_pixbuf);
+diff -ru a/configure b/configure
+--- a/configure
++++ b/configure
+@@ -21439,7 +21439,7 @@
+ 	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}image/tiff;"
+ fi
+ if test "x$enable_comics" = "xyes"; then
+-	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}application/x-cbr;application/x-cbz;application/x-cb7;application/x-cbt;"
++	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}application/x-cbr;application/x-cbz;application/x-cb7;"
+ fi
+ if test "x$enable_pixbuf" = "xyes"; then
+ 	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}image/*;"
+diff -ru a/shell/ev-sidebar-thumbnails.c b/shell/ev-sidebar-thumbnails.c
+--- a/shell/ev-sidebar-thumbnails.c
++++ b/shell/ev-sidebar-thumbnails.c
+@@ -829,7 +829,7 @@
+ 	GtkTreeIter *iter;
+ 
+ 	iter = (GtkTreeIter *) g_object_get_data (G_OBJECT (job), "tree_iter");
+-	if (priv->inverted_colors)
++	if (priv->inverted_colors && job->thumbnail)
+ 		ev_document_misc_invert_pixbuf (job->thumbnail);
+ 	gtk_list_store_set (priv->list_store,
+ 			    iter,
+diff -ru a/thumbnailer/evince-thumbnailer-comics.schemas.in b/thumbnailer/evince-thumbnailer-comics.schemas.in
+--- a/thumbnailer/evince-thumbnailer-comics.schemas.in
++++ b/thumbnailer/evince-thumbnailer-comics.schemas.in
+@@ -77,30 +77,5 @@
+             </locale>
+         </schema>
+ 
+-	<schema>
+-            <key>/schemas/desktop/gnome/thumbnailers/application@x-cbt/enable</key>
+-            <applyto>/desktop/gnome/thumbnailers/application@x-cbt/enable</applyto>
+-            <owner>evince</owner>
+-            <type>bool</type>
+-            <default>true</default>
+-            <locale name="C">
+-                <short></short>
+-                <long></long>
+-            </locale>
+-        </schema>
+-
+-
+-        <schema>
+-            <key>/schemas/desktop/gnome/thumbnailers/application@x-cbt/command</key>
+-            <applyto>/desktop/gnome/thumbnailers/application@x-cbt/command</applyto>
+-            <owner>evince</owner>
+-            <type>string</type>
+-            <default>evince-thumbnailer -s %s %u %o</default>
+-            <locale name="C">
+-                <short></short>
+-                <long></long>
+-            </locale>
+-        </schema>
+-
+     </schemalist>
+ </gconfschemafile>
