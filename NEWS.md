@@ -169,6 +169,12 @@ Since 0.3.0:
   lid follows System > Preferences > Power Management, also when that says
   not to suspend, and the screen is locked before the laptop sleeps, not
   after it wakes up (`gnome-power-manager2`).
+- Security: a crafted comic book (`.cbt`) could run commands when Evince
+  opened it or a folder showed its thumbnail (CVE-2017-1000083), and a
+  crafted TIFF picture could write outside its memory (CVE-2019-1010006,
+  CVE-2019-11459). Evince no longer opens `.cbt` files; it opens `.cbz`,
+  `.cbr` and `.cb7` ones again, which it did not recognize or crashed on
+  (`evince2`).
 - The startup chime can no longer wait for ever on a stalled sound server.
 - The Murrine and Clearlooks GTK 2 engines that `mate-themes` uses are in
   the repository (`gtk-engine-murrine`, `gtk-engines`), for installations

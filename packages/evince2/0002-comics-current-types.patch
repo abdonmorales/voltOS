@@ -1,0 +1,209 @@
+Open .cbz, .cbr and .cb7 comic books.
+
+shared-mime-info now calls the first two application/vnd.comicbook+zip and
+application/vnd.comicbook-rar, and RAR archives application/vnd.rar, which
+Evince 2.32 does not know.  For .cb7 (and with the free unrar) there is no
+command that extracts to stdout, and formatting that missing command crashed.
+
+These last are unpacked whole into a temporary directory.  So have no
+thumbnails for .cb7: a folder's view must not fill /tmp.  (Turned off and not
+removed, since GConf keeps removed keys on an update.)  Don't follow links
+from the archive when removing the directory, and ask for a picture's size
+without keeping all of it in memory.  A page that is no picture is left empty
+and no longer stops the program.
+
+Nautilus's Properties leave comic books out: they have none, and loading one
+there would hold up Nautilus.
+
+diff -ru a/backend/comics/comics-document.c b/backend/comics/comics-document.c
+--- a/backend/comics/comics-document.c
++++ b/backend/comics/comics-document.c
+@@ -269,9 +269,10 @@
+ 				g_strdup_printf (command_usage_def[type].list,
+ 				                 quoted_command, quoted_file);
+ 	}
+-	comics_document->extract_command =
+-			    g_strdup_printf (command_usage_def[type].extract,
+-				             quoted_command);
++	if (command_usage_def[type].extract)
++		comics_document->extract_command =
++			g_strdup_printf (command_usage_def[type].extract,
++					 quoted_command);
+ 	comics_document->offset = command_usage_def[type].offset;
+ 	if (command_usage_def[type].decompress_tmp) {
+ 		comics_document->dir = ev_mkdtemp ("evince-comics-XXXXXX", error);
+@@ -316,6 +317,8 @@
+ 	 * included in shared-mime-info */
+ 	
+ 	if (!strcmp (mime_type, "application/x-cbr") ||
++	    !strcmp (mime_type, "application/vnd.comicbook-rar") ||
++	    !strcmp (mime_type, "application/vnd.rar") ||
+ 	    !strcmp (mime_type, "application/x-rar")) {
+ 	        /* The RARLAB provides a no-charge proprietary (freeware) 
+ 	        * decompress-only client for Linux called unrar. Another 
+@@ -366,6 +369,7 @@
+ 		}
+ 
+ 	} else if (!strcmp (mime_type, "application/x-cbz") ||
++		   !strcmp (mime_type, "application/vnd.comicbook+zip") ||
+ 		   !strcmp (mime_type, "application/zip")) {
+ 		/* InfoZIP's unzip program */
+ 		comics_document->selected_command = 
+@@ -577,7 +581,14 @@
+ 	GdkPixbuf *pixbuf;
+ 	gchar *filename;
+ 	ComicsDocument *comics_document = COMICS_DOCUMENT (document);
++	gint file_width, file_height;
+ 	
++	/* A blank page, should the picture be unreadable */
++	if (width)
++		*width = 600;
++	if (height)
++		*height = 800;
++
+ 	if (!comics_document->decompress_tmp) {
+ 		argv = extract_argv (document, page->index);
+ 		success = g_spawn_async_with_pipes (NULL, argv, NULL,
+@@ -620,12 +631,13 @@
+ 		filename = g_build_filename (comics_document->dir,
+                                              (char *) comics_document->page_names->pdata[page->index],
+ 					     NULL);
+-		pixbuf = gdk_pixbuf_new_from_file (filename, NULL);
++		if (gdk_pixbuf_get_file_info (filename, &file_width, &file_height)) {
++			if (width)
++				*width = file_width;
++			if (height)
++				*height = file_height;
++		}
+ 		g_free (filename);
+-		if (width)
+-			*width = gdk_pixbuf_get_width (pixbuf);
+-		if (height)
+-			*height = gdk_pixbuf_get_height (pixbuf);
+ 	}
+ }
+ 
+@@ -642,7 +654,7 @@
+ 			       EvRenderContext *rc)
+ {
+ 	GdkPixbufLoader *loader;
+-	GdkPixbuf *rotated_pixbuf;
++	GdkPixbuf *pixbuf, *rotated_pixbuf = NULL;
+ 	char **argv;
+ 	guchar buf[4096];
+ 	gboolean success;
+@@ -682,9 +694,10 @@
+ 			}
+ 		}
+ 
+-		rotated_pixbuf = gdk_pixbuf_rotate_simple (
+-					gdk_pixbuf_loader_get_pixbuf (loader),
+-					360 - rc->rotation);
++		pixbuf = gdk_pixbuf_loader_get_pixbuf (loader);
++		if (pixbuf)
++			rotated_pixbuf = gdk_pixbuf_rotate_simple (pixbuf,
++								   360 - rc->rotation);
+ 		g_spawn_close_pid (child_pid);
+ 		g_object_unref (loader);
+ 	} else {
+@@ -693,13 +706,16 @@
+                                           (char *) comics_document->page_names->pdata[rc->page->index],
+ 					  NULL);
+ 	   
+-		gdk_pixbuf_get_file_info (filename, &width, &height);
+-		
+-		rotated_pixbuf = 
+-		  gdk_pixbuf_rotate_simple (gdk_pixbuf_new_from_file_at_size (
++		pixbuf = NULL;
++		if (gdk_pixbuf_get_file_info (filename, &width, &height))
++			pixbuf = gdk_pixbuf_new_from_file_at_size (
+ 					    filename, width * (rc->scale) + 0.5,
+-					    height * (rc->scale) + 0.5, NULL),
+-					    360 - rc->rotation);
++					    height * (rc->scale) + 0.5, NULL);
++		if (pixbuf) {
++			rotated_pixbuf = gdk_pixbuf_rotate_simple (pixbuf,
++								   360 - rc->rotation);
++			g_object_unref (pixbuf);
++		}
+ 		g_free (filename);
+ 	
+ 	}
+@@ -714,6 +730,8 @@
+ 	cairo_surface_t *surface;
+ 
+ 	pixbuf = comics_document_render_pixbuf (document, rc);
++	if (!pixbuf)
++		return NULL;
+ 	surface = ev_document_misc_surface_from_pixbuf (pixbuf);
+ 	g_object_unref (pixbuf);
+ 	
+@@ -746,7 +764,9 @@
+ 	const gchar *filename;
+ 	gchar *filename_with_path;
+ 	
+-	if (g_file_test (path_name, G_FILE_TEST_IS_DIR)) {
++	/* An archive can hold a link to a directory: remove only the link */
++	if (g_file_test (path_name, G_FILE_TEST_IS_DIR) &&
++	    !g_file_test (path_name, G_FILE_TEST_IS_SYMLINK)) {
+ 		content_dir = g_dir_open  (path_name, 0, NULL);
+ 		filename  = g_dir_read_name (content_dir);
+ 		while (filename) {
+@@ -847,7 +867,7 @@
+ 
+ 	thumbnail = comics_document_render_pixbuf (EV_DOCUMENT (document), rc);
+ 
+-	if (border) {
++	if (thumbnail && border) {
+ 	      GdkPixbuf *tmp_pixbuf = thumbnail;
+ 	      
+ 	      thumbnail = ev_document_misc_get_thumbnail_frame (-1, -1, tmp_pixbuf);
+diff -ru a/backend/comics/comicsdocument.evince-backend.in b/backend/comics/comicsdocument.evince-backend.in
+--- a/backend/comics/comicsdocument.evince-backend.in
++++ b/backend/comics/comicsdocument.evince-backend.in
+@@ -1,4 +1,4 @@
+ [Evince Backend]
+ Module=comicsdocument
+ _TypeDescription=Comic Books
+-MimeType=application/x-cbr;application/x-cbz;application/x-cb7;
++MimeType=application/x-cbr;application/x-cbz;application/x-cb7;application/vnd.comicbook-rar;application/vnd.comicbook+zip;
+diff -ru a/configure b/configure
+--- a/configure
++++ b/configure
+@@ -21439,7 +21439,7 @@
+ 	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}image/tiff;"
+ fi
+ if test "x$enable_comics" = "xyes"; then
+-	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}application/x-cbr;application/x-cbz;application/x-cb7;"
++	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}application/x-cbr;application/x-cbz;application/x-cb7;application/vnd.comicbook-rar;application/vnd.comicbook+zip;"
+ fi
+ if test "x$enable_pixbuf" = "xyes"; then
+ 	EVINCE_MIME_TYPES="${EVINCE_MIME_TYPES}image/*;"
+diff -ru a/properties/ev-properties-main.c b/properties/ev-properties-main.c
+--- a/properties/ev-properties-main.c
++++ b/properties/ev-properties-main.c
+@@ -103,6 +103,12 @@
+ 	uri = nautilus_file_info_get_uri (file);
+ 	mime_type = nautilus_file_info_get_mime_type (file);
+ 	
++	/* Comic books have no properties, and loading one here, in Nautilus
++	 * itself, runs a program for each page or unpacks it whole */
++	if (mime_type && (strstr (mime_type, "comicbook") ||
++			  g_str_has_prefix (mime_type, "application/x-cb")))
++		goto end;
++
+ 	document = ev_backends_manager_get_document (mime_type);
+ 	if (!document)
+ 		goto end;
+diff -ru a/thumbnailer/evince-thumbnailer-comics.schemas.in b/thumbnailer/evince-thumbnailer-comics.schemas.in
+--- a/thumbnailer/evince-thumbnailer-comics.schemas.in
++++ b/thumbnailer/evince-thumbnailer-comics.schemas.in
+@@ -57,7 +57,7 @@
+             <applyto>/desktop/gnome/thumbnailers/application@x-cb7/enable</applyto>
+             <owner>evince</owner>
+             <type>bool</type>
+-            <default>true</default>
++            <default>false</default>
+             <locale name="C">
+                 <short></short>
+                 <long></long>
