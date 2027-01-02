@@ -4,12 +4,12 @@
 # lid policy, display brightness and blanking, suspend and hibernate,
 # warnings, and power statistics (MATE's is its fork).  From GNOME's
 # release, for x86_64 and AArch64, on logind and today's UPower (0001),
-# without its manual and panel applets.  It takes GNOME Power Manager 3's
+# sharing the lid with logind (0002), without its manual and panel applets.  It takes GNOME Power Manager 3's
 # commands, so the two cannot be installed together.
 
 pkgname=gnome-power-manager2
 pkgver=2.32.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Power management of GNOME 2"
 arch=('x86_64' 'aarch64')
 url="https://gitlab.gnome.org/GNOME/gnome-power-manager"
@@ -22,9 +22,11 @@ makedepends=('intltool' 'gtk2' 'gconf' 'dbus-glib' 'upower' 'libnotify' 'libuniq
 conflicts=('gnome-power-manager')
 _domain=gnome-power-manager
 source=("https://download.gnome.org/sources/gnome-power-manager/${pkgver%.*}/gnome-power-manager-$pkgver.tar.bz2"
-        '0001-logind-and-upower-0.99.patch')
+        '0001-logind-and-upower-0.99.patch'
+        '0002-lid-and-lock-with-logind.patch')
 # The tarball's from GNOME's gnome-power-manager-2.32.0.sha256sum.
 sha256sums=('17fa301bf7e133285c0e054ae3be2b0f690c48f59b09f67e04d6ed339b330476'
+            'SKIP'
             'SKIP')
 
 prepare() {
@@ -36,6 +38,7 @@ prepare() {
     done
     cd gnome-power-manager-$pkgver
     patch -Np1 -i ../0001-logind-and-upower-0.99.patch
+    patch -Np1 -i ../0002-lid-and-lock-with-logind.patch
     sed -i 's/^SUBDIRS = src po docs man data help policy tools/SUBDIRS = src po man data policy tools/' Makefile.in
 }
 

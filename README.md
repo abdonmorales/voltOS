@@ -162,34 +162,16 @@ tools/mac-qemu.sh opensun-aarch64.qcow2
 For an existing ARM disk named `voltos.qcow2`, run
 `MAC_QEMU_ARCH=aarch64 tools/mac-qemu.sh voltos.qcow2`.
 
-If the launcher cannot find `edk2-arm-vars.fd` when creating a VM, check
-`$(brew --prefix qemu)/share/qemu/`. Homebrew QEMU 11.2.0 supplies
-`edk2-aarch64-vars.fd`. Use that filename for the AArch64 `vars_template`
-in `tools/mac-qemu.sh`. Keep any existing `.vars.fd` file for your disk.
-
 #### Installed system hangs after ZFSBootMenu
 
-If the live desktop works but the installed system hangs or reboots with
-multiple CPUs, the serial log may show `CPU1: failed to come online`
-followed by a kernel panic. This happened with OpenSun OS 1.0.0 Beta 1
-and Homebrew QEMU 11.2.0 on Apple Silicon.
-
-**Keep four virtual CPUs and limit only ZFSBootMenu to one.** Shut down
-the VM and add this option to your existing `qemu-system-aarch64` command,
-keeping `-accel hvf -cpu host -smp 4`.
+With your own `qemu-system-aarch64` command, the live desktop can work while
+the installed system hangs or reboots, and the serial log shows
+`CPU1: failed to come online`. This happened with OpenSun OS 1.0.0 Beta 1 and
+Homebrew QEMU 11.2.0. `tools/mac-qemu.sh` avoids it with this option, which
+limits only ZFSBootMenu to one CPU; add it to your command and keep the rest:
 
 ```sh
 -smbios type=11,value=io.systemd.stub.kernel-cmdline-extra=maxcpus=1
-```
-
-If you use [tools/mac-qemu.sh](tools/mac-qemu.sh), insert this block just
-before the final `exec` in your local copy, then start the disk without
-the ISO.
-
-```bash
-if [ "$arch" = aarch64 ] && [ "$accel" = hvf ] && [ -z "$iso" ]; then
-    args+=(-smbios type=11,value=io.systemd.stub.kernel-cmdline-extra=maxcpus=1)
-fi
 ```
 
 ZFSBootMenu runs its own Linux kernel and starts OpenSun with `kexec`.
@@ -200,8 +182,7 @@ to start for the first time. Putting `maxcpus=1` on the installed kernel's
 command line would limit OpenSun itself.
 
 After login, run `cat /sys/devices/system/cpu/online` in OpenSun. With
-four CPUs it should print `0-3`. To retest after a QEMU update, remove
-the added option or block and boot again.
+four CPUs it should print `0-3`.
 
 ## Server services (experimental)
 

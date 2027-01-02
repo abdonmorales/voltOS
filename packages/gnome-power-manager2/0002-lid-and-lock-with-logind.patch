@@ -1,0 +1,565 @@
+Share the laptop's lid with logind, and lock the screen before sleeping
+(OpenSun OS).
+
+logind suspends when the lid closes, and so did gnome-power-manager.  Its
+request could still be waiting when the machine went to sleep for logind, and
+was carried out when the lid was opened again: the laptop went back to sleep
+a second later.  Now logind does it if the preferences say "suspend", and
+logind's "handle-lid-switch" inhibitor keeps it from doing it if they say
+anything else (until now it suspended all the same).
+
+gnome-power-manager locked the screen before its own request to sleep only.
+A "sleep" delay inhibitor lets it do so whoever asks, before the machine
+sleeps.  gpm_screensaver_lock meant to wait until the screen is covered, but
+took any answer of the screensaver's for a yes.
+
+--- gnome-power-manager-2.32.0.orig/src/egg-console-kit.c	2027-01-02 09:40:04.591825657 +0000
++++ gnome-power-manager-2.32.0/src/egg-console-kit.c	2027-01-02 09:50:28.624665110 +0000
+@@ -33,6 +33,7 @@
+ #include <unistd.h>
+ #include <glib.h>
+ #include <gio/gio.h>
++#include <gio/gunixfdlist.h>
+ 
+ #include "egg-debug.h"
+ #include "egg-console-kit.h"
+@@ -51,10 +52,12 @@
+ 	GDBusConnection		*bus;
+ 	GDBusProxy		*session;
+ 	gboolean		 active;
++	guint			 sleep_id;
+ };
+ 
+ enum {
+ 	EGG_CONSOLE_KIT_ACTIVE_CHANGED,
++	EGG_CONSOLE_KIT_PREPARE_FOR_SLEEP,
+ 	EGG_CONSOLE_KIT_LAST_SIGNAL
+ };
+ 
+@@ -228,6 +231,91 @@
+ 	return egg_console_kit_sleep (console, "Hibernate", error);
+ }
+ 
++static gchar *
++egg_console_kit_get_setting (EggConsoleKit *console, const gchar *name)
++{
++	GVariant *reply;
++	GVariant *value;
++	gchar *setting = NULL;
++
++	if (console->priv->bus == NULL)
++		return NULL;
++	reply = g_dbus_connection_call_sync (console->priv->bus, LOGIND_NAME, LOGIND_PATH,
++					     "org.freedesktop.DBus.Properties", "Get",
++					     g_variant_new ("(ss)", LOGIND_MANAGER_INTERFACE, name),
++					     G_VARIANT_TYPE ("(v)"),
++					     G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL);
++	if (reply == NULL)
++		return NULL;
++	g_variant_get (reply, "(v)", &value);
++	if (g_variant_is_of_type (value, G_VARIANT_TYPE_STRING))
++		setting = g_variant_dup_string (value, NULL);
++	g_variant_unref (value);
++	g_variant_unref (reply);
++	return setting;
++}
++
++/* whether logind puts the machine to sleep when the lid closes: it does,
++ * unless logind.conf says otherwise (HandleLidSwitch, and on AC power
++ * HandleLidSwitchExternalPower if that is set) */
++gboolean
++egg_console_kit_suspends_for_lid (EggConsoleKit *console, gboolean on_battery)
++{
++	gchar *action = NULL;
++	gboolean ret;
++
++	g_return_val_if_fail (EGG_IS_CONSOLE_KIT (console), FALSE);
++	if (!on_battery)
++		action = egg_console_kit_get_setting (console, "HandleLidSwitchExternalPower");
++	if (action == NULL || action[0] == '\0') {
++		g_free (action);
++		action = egg_console_kit_get_setting (console, "HandleLidSwitch");
++	}
++	ret = action != NULL && (g_str_has_prefix (action, "suspend") ||
++				 g_strcmp0 (action, "sleep") == 0 ||
++				 g_strcmp0 (action, "hybrid-sleep") == 0 ||
++				 g_strcmp0 (action, "hibernate") == 0);
++	g_free (action);
++	return ret;
++}
++
++/* Takes an inhibitor of logind's, which lasts as long as the returned file
++ * descriptor is open.  Returns -1 on failure. */
++gint
++egg_console_kit_inhibit (EggConsoleKit *console, const gchar *what, const gchar *why,
++			 const gchar *mode, GError **error)
++{
++	GUnixFDList *fds = NULL;
++	GVariant *reply;
++	gint32 handle;
++	gint fd = -1;
++
++	g_return_val_if_fail (EGG_IS_CONSOLE_KIT (console), -1);
++	if (console->priv->bus == NULL) {
++		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_NOT_CONNECTED,
++				     "no connection to the system bus");
++		return -1;
++	}
++	reply = g_dbus_connection_call_with_unix_fd_list_sync (
++			console->priv->bus, LOGIND_NAME, LOGIND_PATH,
++			LOGIND_MANAGER_INTERFACE, "Inhibit",
++			g_variant_new ("(ssss)", what, "gnome-power-manager", why, mode),
++			G_VARIANT_TYPE ("(h)"), G_DBUS_CALL_FLAGS_NONE, -1,
++			NULL, &fds, NULL, error);
++	if (reply == NULL)
++		return -1;
++	g_variant_get (reply, "(h)", &handle);
++	if (fds != NULL) {
++		fd = g_unix_fd_list_get (fds, handle, error);
++		g_object_unref (fds);
++	} else {
++		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_FAILED,
++				     "logind sent no file descriptor");
++	}
++	g_variant_unref (reply);
++	return fd;
++}
++
+ gboolean
+ egg_console_kit_is_local (EggConsoleKit *console)
+ {
+@@ -271,6 +359,18 @@
+ }
+ 
+ static void
++egg_console_kit_sleep_signal_cb (GDBusConnection *bus, const gchar *sender,
++				 const gchar *path, const gchar *interface,
++				 const gchar *signal, GVariant *parameters,
++				 gpointer user_data)
++{
++	gboolean start;
++
++	g_variant_get (parameters, "(b)", &start);
++	g_signal_emit (user_data, signals [EGG_CONSOLE_KIT_PREPARE_FOR_SLEEP], 0, start);
++}
++
++static void
+ egg_console_kit_class_init (EggConsoleKitClass *klass)
+ {
+ 	GObjectClass *object_class = G_OBJECT_CLASS (klass);
+@@ -281,6 +381,12 @@
+ 			      G_STRUCT_OFFSET (EggConsoleKitClass, active_changed),
+ 			      NULL, NULL, g_cclosure_marshal_VOID__BOOLEAN,
+ 			      G_TYPE_NONE, 1, G_TYPE_BOOLEAN);
++	signals [EGG_CONSOLE_KIT_PREPARE_FOR_SLEEP] =
++		g_signal_new ("prepare-for-sleep",
++			      G_TYPE_FROM_CLASS (object_class), G_SIGNAL_RUN_LAST,
++			      G_STRUCT_OFFSET (EggConsoleKitClass, prepare_for_sleep),
++			      NULL, NULL, g_cclosure_marshal_VOID__BOOLEAN,
++			      G_TYPE_NONE, 1, G_TYPE_BOOLEAN);
+ 	g_type_class_add_private (klass, sizeof (EggConsoleKitPrivate));
+ }
+ 
+@@ -301,6 +407,11 @@
+ 		g_error_free (error);
+ 		return;
+ 	}
++	console->priv->sleep_id =
++		g_dbus_connection_signal_subscribe (console->priv->bus, LOGIND_NAME,
++						    LOGIND_MANAGER_INTERFACE, "PrepareForSleep",
++						    LOGIND_PATH, NULL, G_DBUS_SIGNAL_FLAGS_NONE,
++						    egg_console_kit_sleep_signal_cb, console, NULL);
+ 
+ 	if (!egg_console_kit_manager_call (console, "GetSessionByPID",
+ 					   g_variant_new ("(u)", (guint32) getpid ()),
+@@ -339,6 +450,8 @@
+ 	console = EGG_CONSOLE_KIT (object);
+ 	if (console->priv->session != NULL)
+ 		g_object_unref (console->priv->session);
++	if (console->priv->sleep_id != 0)
++		g_dbus_connection_signal_unsubscribe (console->priv->bus, console->priv->sleep_id);
+ 	if (console->priv->bus != NULL)
+ 		g_object_unref (console->priv->bus);
+ 	G_OBJECT_CLASS (egg_console_kit_parent_class)->finalize (object);
+--- gnome-power-manager-2.32.0.orig/src/egg-console-kit.h	2027-01-02 09:40:04.591684289 +0000
++++ gnome-power-manager-2.32.0/src/egg-console-kit.h	2027-01-02 09:50:28.623927787 +0000
+@@ -48,6 +48,8 @@
+ 	GObjectClass	parent_class;
+ 	void		(* active_changed)		(EggConsoleKit	*console,
+ 							 gboolean	 active);
++	void		(* prepare_for_sleep)		(EggConsoleKit	*console,
++							 gboolean	 start);
+ } EggConsoleKitClass;
+ 
+ GType		 egg_console_kit_get_type	  	(void);
+@@ -74,6 +76,13 @@
+ 							 GError		**error);
+ gboolean	 egg_console_kit_hibernate		(EggConsoleKit	*console,
+ 							 GError		**error);
++gboolean	 egg_console_kit_suspends_for_lid	(EggConsoleKit	*console,
++							 gboolean	 on_battery);
++gint		 egg_console_kit_inhibit		(EggConsoleKit	*console,
++							 const gchar	*what,
++							 const gchar	*why,
++							 const gchar	*mode,
++							 GError		**error);
+ 
+ G_END_DECLS
+ 
+--- gnome-power-manager-2.32.0.orig/src/gpm-manager.c	2027-01-02 09:40:04.591581410 +0000
++++ gnome-power-manager-2.32.0/src/gpm-manager.c	2027-01-02 09:50:28.626602288 +0000
+@@ -42,6 +42,7 @@
+ #include <canberra-gtk.h>
+ #include <libupower-glib/upower.h>
+ #include <libnotify/notify.h>
++#include <gnome-keyring.h>
+ 
+ #include "egg-debug.h"
+ #include "egg-console-kit.h"
+@@ -88,6 +89,10 @@
+ 	GpmEngine		*engine;
+ 	GpmBacklight		*backlight;
+ 	EggConsoleKit		*console;
++	gboolean		 logind_does_lid;
++	gint			 lid_inhibit_fd;
++	gint			 sleep_delay_fd;
++	gboolean		 own_sleep;
+ 	guint32			 screensaver_ac_throttle_id;
+ 	guint32			 screensaver_dpms_throttle_id;
+ 	guint32			 screensaver_lid_throttle_id;
+@@ -810,6 +815,122 @@
+ }
+ 
+ /**
++ * gpm_manager_update_lid_inhibitor:
++ *
++ * logind suspends when the lid closes.  If that is what the preferences say,
++ * leave it to logind, which knows about external displays and docks, and
++ * suspends again if something wakes the machine up with its lid closed.  If
++ * they say anything else, take logind's lid inhibitor and do it here.
++ *
++ * logind acts at once if the inhibitor goes while the lid is closed.  That is
++ * wanted only when AC power was removed and the preferences (gconf) have the
++ * lid policy apply then; otherwise it waits until the lid is opened.
++ **/
++static void
++gpm_manager_update_lid_inhibitor (GpmManager *manager)
++{
++	GError *error = NULL;
++	GpmActionPolicy policy;
++	gboolean can_hibernate = FALSE;
++	gboolean logind_does_lid;
++	gchar *action;
++
++	action = gconf_client_get_string (manager->priv->conf,
++					  manager->priv->on_battery ?
++					  GPM_CONF_BUTTON_LID_BATT : GPM_CONF_BUTTON_LID_AC, NULL);
++	policy = gpm_action_policy_from_string (action);
++	g_free (action);
++
++	/* a machine that cannot hibernate should not stay awake in a bag */
++	if (policy == GPM_ACTION_POLICY_HIBERNATE) {
++		egg_console_kit_can_hibernate (manager->priv->console, &can_hibernate, NULL);
++		if (!can_hibernate)
++			policy = GPM_ACTION_POLICY_SUSPEND;
++	}
++
++	logind_does_lid = policy == GPM_ACTION_POLICY_SUSPEND &&
++			  egg_console_kit_suspends_for_lid (manager->priv->console,
++							    manager->priv->on_battery);
++	if (logind_does_lid && manager->priv->lid_inhibit_fd >= 0 &&
++	    up_client_get_lid_is_closed (manager->priv->client) &&
++	    !(manager->priv->on_battery &&
++	      gconf_client_get_bool (manager->priv->conf, GPM_CONF_ACTIONS_SLEEP_WHEN_CLOSED, NULL)))
++		return;
++	manager->priv->logind_does_lid = logind_does_lid;
++
++	if (manager->priv->logind_does_lid) {
++		if (manager->priv->lid_inhibit_fd >= 0)
++			close (manager->priv->lid_inhibit_fd);
++		manager->priv->lid_inhibit_fd = -1;
++	} else if (manager->priv->lid_inhibit_fd < 0) {
++		manager->priv->lid_inhibit_fd =
++			egg_console_kit_inhibit (manager->priv->console, "handle-lid-switch",
++						 "The power management preferences handle the lid",
++						 "block", &error);
++		if (manager->priv->lid_inhibit_fd < 0) {
++			egg_warning ("cannot keep logind from handling the lid: %s", error->message);
++			g_error_free (error);
++		}
++	}
++}
++
++/**
++ * gpm_manager_has_external_display:
++ *
++ * Return value: TRUE if a display other than the laptop's own is connected
++ **/
++static gboolean
++gpm_manager_has_external_display (void)
++{
++	GDir *dir;
++	const gchar *name;
++	gchar *path;
++	gchar *status;
++	gboolean found = FALSE;
++
++	dir = g_dir_open ("/sys/class/drm", 0, NULL);
++	if (dir == NULL)
++		return FALSE;
++	while (!found && (name = g_dir_read_name (dir)) != NULL) {
++		/* connectors are card0-HDMI-A-1 and the like */
++		if (strchr (name, '-') == NULL ||
++		    strstr (name, "-eDP-") != NULL ||
++		    strstr (name, "-LVDS-") != NULL ||
++		    strstr (name, "-DSI-") != NULL)
++			continue;
++		path = g_build_filename ("/sys/class/drm", name, "status", NULL);
++		if (g_file_get_contents (path, &status, NULL, NULL)) {
++			found = g_str_has_prefix (status, "connected");
++			g_free (status);
++		}
++		g_free (path);
++	}
++	g_dir_close (dir);
++	return found;
++}
++
++/**
++ * gpm_manager_perform_lid_policy:
++ *
++ * Both of us suspending made the machine go back to sleep when the lid was
++ * opened: our request was still waiting when it went to sleep for logind.
++ **/
++static void
++gpm_manager_perform_lid_policy (GpmManager *manager, const gchar *policy_key, const gchar *reason)
++{
++	if (manager->priv->logind_does_lid) {
++		egg_debug ("logind suspends, reason: %s", reason);
++		/* it waits for up to 30 seconds after the last time, and it does
++		 * not at all with an external display: that one is in use */
++		if (!gpm_manager_has_external_display () &&
++		    gpm_control_get_lock_policy (manager->priv->control, GPM_CONF_LOCK_ON_SUSPEND))
++			gpm_screensaver_lock (manager->priv->screensaver);
++		return;
++	}
++	gpm_manager_perform_policy (manager, policy_key, reason);
++}
++
++/**
+  * gpm_manager_lid_button_pressed:
+  * @manager: This class instance
+  * @state: TRUE for closed
+@@ -826,6 +947,7 @@
+ 		gpm_manager_play (manager, GPM_MANAGER_SOUND_LID_OPEN, FALSE);
+ 
+ 	if (pressed == FALSE) {
++		gpm_manager_update_lid_inhibitor (manager);
+ 		/* we turn the lid dpms back on unconditionally */
+ 		gpm_manager_unblank_screen (manager, NULL);
+ 		return;
+@@ -833,14 +955,14 @@
+ 
+ 	if (!manager->priv->on_battery) {
+ 		egg_debug ("Performing AC policy");
+-		gpm_manager_perform_policy (manager, GPM_CONF_BUTTON_LID_AC,
+-					    "The lid has been closed on ac power.");
++		gpm_manager_perform_lid_policy (manager, GPM_CONF_BUTTON_LID_AC,
++						"The lid has been closed on ac power.");
+ 		return;
+ 	}
+ 
+ 	egg_debug ("Performing battery policy");
+-	gpm_manager_perform_policy (manager, GPM_CONF_BUTTON_LID_BATT,
+-				    "The lid has been closed on battery power.");
++	gpm_manager_perform_lid_policy (manager, GPM_CONF_BUTTON_LID_BATT,
++					"The lid has been closed on battery power.");
+ }
+ 
+ static void
+@@ -1014,6 +1136,7 @@
+ 
+ 	/* save in local cache */
+ 	manager->priv->on_battery = on_battery;
++	gpm_manager_update_lid_inhibitor (manager);
+ 
+ 	/* ConsoleKit says we are not on active console */
+ 	if (!egg_console_kit_is_active (manager->priv->console)) {
+@@ -1048,9 +1171,9 @@
+ 	   lid close on battery action if the ac adapter is removed when the laptop
+ 	   is closed. Fixes #331655 */
+ 	if (event_when_closed && on_battery && lid_is_closed) {
+-		gpm_manager_perform_policy (manager, GPM_CONF_BUTTON_LID_BATT,
+-					    "The lid has been closed, and the ac adapter "
+-					    "removed (and gconf is okay).");
++		gpm_manager_perform_lid_policy (manager, GPM_CONF_BUTTON_LID_BATT,
++						"The lid has been closed, and the ac adapter "
++						"removed (and gconf is okay).");
+ 	}
+ }
+ 
+@@ -1105,6 +1228,9 @@
+ 	    g_strcmp0 (entry->key, GPM_CONF_TIMEOUT_SLEEP_DISPLAY_BATT) == 0 ||
+ 	    g_strcmp0 (entry->key, GPM_CONF_TIMEOUT_SLEEP_DISPLAY_AC) == 0)
+ 		gpm_manager_sync_policy_sleep (manager);
++	else if (g_strcmp0 (entry->key, GPM_CONF_BUTTON_LID_BATT) == 0 ||
++		 g_strcmp0 (entry->key, GPM_CONF_BUTTON_LID_AC) == 0)
++		gpm_manager_update_lid_inhibitor (manager);
+ }
+ 
+ #if 0
+@@ -1883,10 +2009,84 @@
+ 		gpm_manager_notify_close (manager, manager->priv->notification_fully_charged);
+ 
+ 	manager->priv->just_resumed = FALSE;
++	/* if logind refused, no PrepareForSleep has done this */
++	manager->priv->own_sleep = FALSE;
+ 	return FALSE;
+ }
+ 
+ /**
++ * gpm_manager_delay_sleep:
++ *
++ * Have logind wait for us before it puts the machine to sleep, for the lid or
++ * for another program, so that the screen can be locked first.
++ **/
++static void
++gpm_manager_delay_sleep (GpmManager *manager, gboolean delay)
++{
++	GError *error = NULL;
++
++	if (!delay) {
++		if (manager->priv->sleep_delay_fd >= 0)
++			close (manager->priv->sleep_delay_fd);
++		manager->priv->sleep_delay_fd = -1;
++	} else if (manager->priv->sleep_delay_fd < 0) {
++		manager->priv->sleep_delay_fd =
++			egg_console_kit_inhibit (manager->priv->console, "sleep",
++						 "The screen is locked first", "delay", &error);
++		if (manager->priv->sleep_delay_fd < 0) {
++			egg_warning ("cannot lock the screen before sleeping: %s", error->message);
++			g_error_free (error);
++		}
++	}
++}
++
++/**
++ * gpm_manager_prepare_for_sleep_cb:
++ *
++ * The machine goes to sleep (start) or has woken up.  When it is our own
++ * doing, GpmControl locks the screen, and these arrive only afterwards.
++ **/
++static void
++gpm_manager_prepare_for_sleep_cb (EggConsoleKit *console, gboolean start, GpmManager *manager)
++{
++	gboolean do_lock;
++
++	if (manager->priv->own_sleep) {
++		if (!start)
++			manager->priv->own_sleep = FALSE;
++		return;
++	}
++	/* logind does not say which of the two it is */
++	do_lock = gpm_control_get_lock_policy (manager->priv->control, GPM_CONF_LOCK_ON_SUSPEND) ||
++		  gpm_control_get_lock_policy (manager->priv->control, GPM_CONF_LOCK_ON_HIBERNATE);
++	if (start) {
++		if (gconf_client_get_bool (manager->priv->conf,
++					   GPM_CONF_LOCK_GNOME_KEYRING_SUSPEND, NULL))
++			gnome_keyring_lock_all_sync ();
++		if (do_lock)
++			gpm_screensaver_lock (manager->priv->screensaver);
++		gpm_manager_delay_sleep (manager, FALSE);
++	} else {
++		gpm_manager_delay_sleep (manager, TRUE);
++		gpm_button_reset_time (manager->priv->button);
++		/* show the unlock dialog */
++		if (do_lock)
++			gpm_screensaver_poke (manager->priv->screensaver);
++	}
++}
++
++/**
++ * gpm_manager_control_sleep_cb
++ **/
++static void
++gpm_manager_control_sleep_cb (GpmControl *control, GpmControlAction action, GpmManager *manager)
++{
++	/* do not hold up ourselves */
++	manager->priv->own_sleep = TRUE;
++	gpm_manager_delay_sleep (manager, FALSE);
++}
++
++/**
+  * gpm_manager_control_resume_cb
+  **/
+ static void
+@@ -1894,6 +2094,7 @@
+ {
+ 	manager->priv->just_resumed = TRUE;
+ 	g_timeout_add_seconds (1, gpm_manager_reset_just_resumed_cb, manager);
++	gpm_manager_delay_sleep (manager, TRUE);
+ }
+ 
+ /**
+@@ -1931,6 +2132,9 @@
+ 
+ 	/* don't apply policy when not active, so listen to ConsoleKit */
+ 	manager->priv->console = egg_console_kit_new ();
++	manager->priv->lid_inhibit_fd = -1;
++	manager->priv->sleep_delay_fd = -1;
++	manager->priv->own_sleep = FALSE;
+ 
+ 	/* this is a singleton, so we keep a master copy open here */
+ 	manager->priv->prefs_server = gpm_prefs_server_new ();
+@@ -1978,6 +2182,7 @@
+ 	g_object_get (manager->priv->client,
+ 		      "on-battery", &manager->priv->on_battery,
+ 		      NULL);
++	gpm_manager_update_lid_inhibitor (manager);
+ 
+ 	manager->priv->button = gpm_button_new ();
+ 	g_signal_connect (manager->priv->button, "button-pressed",
+@@ -2017,6 +2222,11 @@
+ 	manager->priv->control = gpm_control_new ();
+ 	g_signal_connect (manager->priv->control, "resume",
+ 			  G_CALLBACK (gpm_manager_control_resume_cb), manager);
++	g_signal_connect (manager->priv->control, "sleep",
++			  G_CALLBACK (gpm_manager_control_sleep_cb), manager);
++	g_signal_connect (manager->priv->console, "prepare-for-sleep",
++			  G_CALLBACK (gpm_manager_prepare_for_sleep_cb), manager);
++	gpm_manager_delay_sleep (manager, TRUE);
+ 
+ 	egg_debug ("creating new tray icon");
+ 	manager->priv->tray_icon = gpm_tray_icon_new ();
+@@ -2083,6 +2293,11 @@
+ 		gpm_manager_notify_close (manager, manager->priv->notification_fully_charged);
+ 	if (manager->priv->critical_alert_timeout_id != 0)
+ 		g_source_remove (manager->priv->critical_alert_timeout_id);
++	if (manager->priv->lid_inhibit_fd >= 0)
++		close (manager->priv->lid_inhibit_fd);
++	gpm_manager_delay_sleep (manager, FALSE);
++	g_signal_handlers_disconnect_by_func (manager->priv->console,
++					      gpm_manager_prepare_for_sleep_cb, manager);
+ 
+ 	g_object_unref (manager->priv->conf);
+ 	g_object_unref (manager->priv->disks);
+--- gnome-power-manager-2.32.0.orig/src/gpm-screensaver.c	2027-01-02 09:44:47.803511085 +0000
++++ gnome-power-manager-2.32.0/src/gpm-screensaver.c	2027-01-02 09:45:53.301182065 +0000
+@@ -269,7 +269,7 @@
+ gpm_screensaver_check_running (GpmScreensaver *screensaver)
+ {
+ 	gboolean ret;
+-	gboolean temp = TRUE;
++	gboolean temp = FALSE;
+ 	GError *error = NULL;
+ 
+ 	g_return_val_if_fail (GPM_IS_SCREENSAVER (screensaver), FALSE);
+@@ -289,7 +289,7 @@
+ 		g_error_free (error);
+ 	}
+ 
+-	return ret;
++	return ret && temp;
+ }
+ 
+ /**
