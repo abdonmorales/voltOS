@@ -39,7 +39,9 @@ Since 0.3.0:
   volume groups. It has been tested on virtual disks only, not on real
   ones yet, so back up before you change a disk with it. Since the beta, its
   list no longer flickers, and the window keeps its size when you select
-  another disk.
+  another disk. It also lists network drives and the drives set up in
+  Cloud Drives, with their free space, and can open, connect and disconnect
+  them. Network drives mounted by the system are shown but not disconnected.
 - **The GTK 3 Disks stays available** (`gnome-disk-utility`, OpenSun OS's build
   of 46.1), now with the window manager's title bar and a toolbar instead of
   the GNOME 3 header bars. Installed systems that have it keep it. To change

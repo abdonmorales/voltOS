@@ -146,7 +146,7 @@ diff --git a/configure.ac b/configure.ac
 diff --git a/po/POTFILES.in b/po/POTFILES.in
 --- a/po/POTFILES.in
 +++ b/po/POTFILES.in
-@@ -52,7 +52,7 @@ src/gdu/gdu-pool.c
+@@ -52,17 +52,19 @@ src/gdu/gdu-pool.c
  src/gdu/gdu-port.c
  src/gdu/gdu-presentable.c
  src/gdu/gdu-process.c
@@ -155,6 +155,18 @@ diff --git a/po/POTFILES.in b/po/POTFILES.in
  src/gdu/gdu-util.c
  src/gdu/gdu-volume.c
  src/gdu/gdu-volume-hole.c
+ src/notification/gdu-slow-unmount-dialog.c
+ src/notification/notification-main.c
+ src/palimpsest/gdu-main.c
++src/palimpsest/gdu-network.c
+ src/palimpsest/gdu-section.c
+ src/palimpsest/gdu-section-drive.c
+ src/palimpsest/gdu-section-hub.c
+ src/palimpsest/gdu-section-linux-lvm2-volume-group.c
+ src/palimpsest/gdu-section-linux-md-drive.c
++src/palimpsest/gdu-section-network.c
+ src/palimpsest/gdu-section-volumes.c
+ src/palimpsest/gdu-shell.c
 diff --git a/src/gdu-gtk/Makefile.am b/src/gdu-gtk/Makefile.am
 --- a/src/gdu-gtk/Makefile.am
 +++ b/src/gdu-gtk/Makefile.am
@@ -746,6 +758,22 @@ diff --git a/src/gdu-gtk/gdu-disk-selection-widget.c b/src/gdu-gtk/gdu-disk-sele
                        "sensitive", sensitive,
                        NULL);
  
+@@ -687,13 +687,13 @@ disk_name_data_func (GtkCellLayout   *cell_layout,
+         gdu_util_get_mix_color (GTK_WIDGET (widget->priv->tree_view), state, color, sizeof (color));
+ 
+         if (sensitive) {
+-                markup = g_strdup_printf ("<small><b>%s</b>\n"
++                markup = g_markup_printf_escaped ("<small><b>%s</b>\n"
+                                           "<span fgcolor=\"%s\">%s</span></small>",
+                                           name,
+                                           color,
+                                           vpd_name);
+         } else {
+-                markup = g_strdup_printf ("<small><b>%s</b>\n"
++                markup = g_markup_printf_escaped ("<small><b>%s</b>\n"
+                                           "%s</small>",
+                                           name,
+                                           vpd_name);
 diff --git a/src/gdu-gtk/gdu-drive-benchmark-dialog.c b/src/gdu-gtk/gdu-drive-benchmark-dialog.c
 --- a/src/gdu-gtk/gdu-drive-benchmark-dialog.c
 +++ b/src/gdu-gtk/gdu-drive-benchmark-dialog.c
@@ -1021,9 +1049,76 @@ diff --git a/src/gdu-gtk/gdu-gtk.h b/src/gdu-gtk/gdu-gtk.h
  
  G_END_DECLS
  
+diff --git a/src/gdu-gtk/gdu-pool-tree-model.c b/src/gdu-gtk/gdu-pool-tree-model.c
+--- a/src/gdu-gtk/gdu-pool-tree-model.c
++++ b/src/gdu-gtk/gdu-pool-tree-model.c
+@@ -611,3 +611,29 @@ on_presentable_changed (GduPool          *pool,
+                 }
+         }
+ }
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++void
++gdu_pool_tree_model_add_presentable (GduPoolTreeModel *model,
++                                     GduPresentable   *presentable)
++{
++        add_presentable (model, presentable, NULL);
++}
++
++void
++gdu_pool_tree_model_update_presentable (GduPoolTreeModel *model,
++                                        GduPresentable   *presentable)
++{
++        GtkTreeIter iter;
++
++        if (gdu_pool_tree_model_get_iter_for_presentable (model, presentable, &iter))
++                set_data_for_presentable (model, &iter, presentable);
++}
++
++void
++gdu_pool_tree_model_remove_presentable (GduPoolTreeModel *model,
++                                        GduPresentable   *presentable)
++{
++        on_presentable_removed (NULL, presentable, model);
++}
+diff --git a/src/gdu-gtk/gdu-pool-tree-model.h b/src/gdu-gtk/gdu-pool-tree-model.h
+--- a/src/gdu-gtk/gdu-pool-tree-model.h
++++ b/src/gdu-gtk/gdu-pool-tree-model.h
+@@ -63,4 +63,12 @@ gboolean          gdu_pool_tree_model_get_iter_for_presentable (GduPoolTreeModel
+                                                                 GduPresentable        *presentable,
+                                                                 GtkTreeIter           *out_iter);
+ 
++/* for presentables that are not in one of the pools */
++void              gdu_pool_tree_model_add_presentable          (GduPoolTreeModel      *model,
++                                                                GduPresentable        *presentable);
++void              gdu_pool_tree_model_update_presentable       (GduPoolTreeModel      *model,
++                                                                GduPresentable        *presentable);
++void              gdu_pool_tree_model_remove_presentable       (GduPoolTreeModel      *model,
++                                                                GduPresentable        *presentable);
++
+ #endif /* GDU_POOL_TREE_MODEL_H */
 diff --git a/src/gdu-gtk/gdu-pool-tree-view.c b/src/gdu-gtk/gdu-pool-tree-view.c
 --- a/src/gdu-gtk/gdu-pool-tree-view.c
 +++ b/src/gdu-gtk/gdu-pool-tree-view.c
+@@ -178,7 +178,7 @@ format_markup (GtkCellLayout   *cell_layout,
+ 
+         /* Only include VPD name for drives */
+         if (GDU_IS_DRIVE (p)) {
+-                markup = g_strdup_printf ("<small>"
++                markup = g_markup_printf_escaped ("<small>"
+                                           "<b>%s</b>\n"
+                                           "<span fgcolor=\"%s\">%s</span>"
+                                           "</small>",
+@@ -186,7 +186,7 @@ format_markup (GtkCellLayout   *cell_layout,
+                                           color,
+                                           vpd_name);
+         } else {
+-                markup = g_strdup_printf ("<small>"
++                markup = g_markup_printf_escaped ("<small>"
+                                           "<b>%s</b>\n"
+                                           "<span fgcolor=\"%s\">%s</span>"
+                                           "</small>",
 @@ -225,10 +225,7 @@ pixbuf_data_func (GtkCellLayout   *cell_layout,
                              GDU_POOL_TREE_MODEL_COLUMN_ICON, &icon,
                              -1);
@@ -1036,6 +1131,33 @@ diff --git a/src/gdu-gtk/gdu-pool-tree-view.c b/src/gdu-gtk/gdu-pool-tree-view.c
  
          g_object_unref (p);
          g_object_unref (icon);
+diff --git a/src/gdu-gtk/gdu-spinner.c b/src/gdu-gtk/gdu-spinner.c
+--- a/src/gdu-gtk/gdu-spinner.c
++++ b/src/gdu-gtk/gdu-spinner.c
+@@ -183,6 +183,15 @@ draw (GtkWidget *widget, cairo_t *cr)
+ 
+ 
+ /*	GOBJECT INIT CODE */
++/* the timeout has no reference to the spinner */
++static void
++gdu_spinner_destroy (GtkObject *object)
++{
++	gdu_spinner_stop (GDU_SPINNER (object));
++
++	GTK_OBJECT_CLASS (parent_class)->destroy (object);
++}
++
+ static void
+ gdu_spinner_class_init(GduSpinnerClass *klass)
+ {
+@@ -196,6 +205,7 @@ gdu_spinner_class_init(GduSpinnerClass *klass)
+ 	gobject_class->set_property = gdu_spinner_set_property;
+ 
+ 	widget_class = GTK_WIDGET_CLASS(klass);
++	GTK_OBJECT_CLASS (klass)->destroy = gdu_spinner_destroy;
+ 	widget_class->expose_event = gdu_spinner_expose;
+ 	widget_class->screen_changed = gdu_spinner_screen_changed;
+ 
 diff --git a/src/gdu-gtk/gdu-volume-grid.c b/src/gdu-gtk/gdu-volume-grid.c
 --- a/src/gdu-gtk/gdu-volume-grid.c
 +++ b/src/gdu-gtk/gdu-volume-grid.c
@@ -5742,7 +5864,16 @@ new file mode 100644
 diff --git a/src/palimpsest/Makefile.am b/src/palimpsest/Makefile.am
 --- a/src/palimpsest/Makefile.am
 +++ b/src/palimpsest/Makefile.am
-@@ -29,7 +29,7 @@ palimpsest_CFLAGS = 					\
+@@ -12,6 +12,8 @@ palimpsest_SOURCES = 									\
+ 	gdu-section-drive.h			gdu-section-drive.c			\
+ 	gdu-section-volumes.h			gdu-section-volumes.c			\
+ 	gdu-section-hub.h			gdu-section-hub.c			\
++	gdu-section-network.h			gdu-section-network.c			\
++	gdu-network.h				gdu-network.c				\
+ 	$(NULL)
+ 
+ palimpsest_CPPFLAGS = 					\
+@@ -29,7 +31,7 @@ palimpsest_CFLAGS = 					\
  	$(GOBJECT2_CFLAGS)				\
  	$(GIO2_CFLAGS)					\
  	$(GIO_UNIX2_CFLAGS)				\
@@ -5751,7 +5882,7 @@ diff --git a/src/palimpsest/Makefile.am b/src/palimpsest/Makefile.am
  	$(GNOME_KEYRING_CFLAGS)				\
  	$(GTK2_CFLAGS)					\
  	$(UNIQUE_CFLAGS)				\
-@@ -44,7 +44,7 @@ palimpsest_LDADD = 					\
+@@ -44,7 +46,7 @@ palimpsest_LDADD = 					\
  	$(GLIB2_LIBS)					\
  	$(GIO2_LIBS)					\
  	$(GIO_UNIX2_LIBS)				\
@@ -5760,6 +5891,1258 @@ diff --git a/src/palimpsest/Makefile.am b/src/palimpsest/Makefile.am
  	$(GNOME_KEYRING_LIBS)				\
  	$(GTK2_LIBS)					\
  	$(UNIQUE_LIBS)					\
+diff --git a/src/palimpsest/gdu-network.c b/src/palimpsest/gdu-network.c
+new file mode 100644
+--- /dev/null
++++ b/src/palimpsest/gdu-network.c
+@@ -0,0 +1,1160 @@
++/* -*- Mode: C; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 8 -*- */
++/* gdu-network.c: network and cloud drives
++ *
++ * Copyright (C) 2027 Abdon Morales
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public License
++ * as published by the Free Software Foundation; either version 2 of
++ * the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++/* The drives come from three places:
++ *
++ *  - GVfs, by way of GIO's volume monitor: folders opened with the file manager's Connect to
++ *    Server, and the drives of Online Accounts (also those that aren't connected).
++ *
++ *  - The kernel's mount table: NFS and Windows shares from fstab, and sshfs and rclone.
++ *
++ *  - Cloud Drives: the remotes set up in rclone. opensun-cloud-drive@NAME.service mounts one at
++ *    ~/Cloud/NAME, where NAME is escaped as systemd does it. Go by that path and not by the
++ *    mount's source, which doesn't always have the remote's name.
++ */
++
++#include "config.h"
++#include <glib/gi18n.h>
++
++#include <stdlib.h>
++#include <string.h>
++#include <sys/types.h>
++#include <unistd.h>
++#include <gio/gio.h>
++#include <gio/gunixmounts.h>
++
++#include <gdu-gtk/gdu-gtk.h>
++#include "gdu-network.h"
++
++#define CLOUD_DRIVE_UNIT_FILE "/usr/lib/systemd/user/opensun-cloud-drive@.service"
++
++struct _GduNetworkDrive
++{
++        GObject parent;
++
++        GduNetworkMonitor *monitor;  /* a weak pointer, NULL for the group */
++        GduPool *pool;
++        GduNetworkDrive *group;  /* NULL for the group itself */
++
++        gchar *id;
++        gchar *name;
++        gchar *kind;
++        gchar *address;
++        gchar *mount_path;
++        GIcon *icon;
++        GFile *root;             /* NULL if not connected */
++
++        /* how to connect and disconnect it; all NULL if that isn't up to the user */
++        GVolume *volume;
++        GMount *mount;
++        gchar *unit;
++        gchar *fuse_path;
++
++        gboolean connecting;
++        gboolean disconnecting;
++
++        /* of the group */
++        guint num_drives;
++        guint num_connected;
++};
++
++struct _GduNetworkDriveClass
++{
++        GObjectClass parent_class;
++};
++
++static void gdu_network_monitor_scan (GduNetworkMonitor *monitor);
++
++static void gdu_network_drive_presentable_iface_init (GduPresentableIface *iface);
++
++G_DEFINE_TYPE_WITH_CODE (GduNetworkDrive, gdu_network_drive, G_TYPE_OBJECT,
++                         G_IMPLEMENT_INTERFACE (GDU_TYPE_PRESENTABLE,
++                                                gdu_network_drive_presentable_iface_init))
++
++/* frees what gdu_network_drive_take_state() replaces */
++static void
++clear_state (GduNetworkDrive *drive)
++{
++        g_free (drive->name);
++        g_free (drive->kind);
++        g_free (drive->address);
++        g_free (drive->mount_path);
++        g_free (drive->unit);
++        g_free (drive->fuse_path);
++        g_clear_object (&drive->icon);
++        g_clear_object (&drive->root);
++        g_clear_object (&drive->volume);
++        g_clear_object (&drive->mount);
++}
++
++static void
++gdu_network_drive_finalize (GObject *object)
++{
++        GduNetworkDrive *drive = GDU_NETWORK_DRIVE (object);
++
++        if (drive->monitor != NULL)
++                g_object_remove_weak_pointer (G_OBJECT (drive->monitor), (gpointer *) &drive->monitor);
++        clear_state (drive);
++        g_free (drive->id);
++        g_clear_object (&drive->pool);
++        g_clear_object (&drive->group);
++
++        G_OBJECT_CLASS (gdu_network_drive_parent_class)->finalize (object);
++}
++
++static void
++gdu_network_drive_class_init (GduNetworkDriveClass *klass)
++{
++        G_OBJECT_CLASS (klass)->finalize = gdu_network_drive_finalize;
++}
++
++static void
++gdu_network_drive_init (GduNetworkDrive *drive)
++{
++}
++
++static GduNetworkDrive *
++gdu_network_drive_new (GduPool         *pool,
++                       GduNetworkDrive *group,
++                       const gchar     *id)
++{
++        GduNetworkDrive *drive;
++
++        drive = g_object_new (GDU_TYPE_NETWORK_DRIVE, NULL);
++        drive->pool = g_object_ref (pool);
++        drive->group = group != NULL ? g_object_ref (group) : NULL;
++        /* '~' sorts the group below the disks */
++        drive->id = g_strdup_printf ("~network:%s", id);
++        return drive;
++}
++
++/* Moves the state of @from, found by a later scan, to @drive. Returns whether that made a
++ * difference to what is shown.
++ */
++static gboolean
++gdu_network_drive_take_state (GduNetworkDrive *drive,
++                              GduNetworkDrive *from)
++{
++        gboolean changed;
++
++        changed = (g_strcmp0 (drive->name, from->name) != 0 ||
++                   g_strcmp0 (drive->kind, from->kind) != 0 ||
++                   g_strcmp0 (drive->address, from->address) != 0 ||
++                   g_strcmp0 (drive->mount_path, from->mount_path) != 0 ||
++                   !g_icon_equal (drive->icon, from->icon) ||
++                   (drive->root != NULL) != (from->root != NULL) ||
++                   gdu_network_drive_can_connect (drive) != gdu_network_drive_can_connect (from) ||
++                   gdu_network_drive_can_disconnect (drive) != gdu_network_drive_can_disconnect (from));
++
++        clear_state (drive);
++#define TAKE(field) do { drive->field = from->field; from->field = NULL; } while (0)
++        TAKE (name);
++        TAKE (kind);
++        TAKE (address);
++        TAKE (mount_path);
++        TAKE (icon);
++        TAKE (root);
++        TAKE (volume);
++        TAKE (mount);
++        TAKE (unit);
++        TAKE (fuse_path);
++#undef TAKE
++
++        return changed;
++}
++
++gboolean
++gdu_network_drive_is_group (GduNetworkDrive *drive)
++{
++        return drive->group == NULL;
++}
++
++void
++gdu_network_drive_get_counts (GduNetworkDrive *group,
++                              guint           *num_drives,
++                              guint           *num_connected)
++{
++        *num_drives = group->num_drives;
++        *num_connected = group->num_connected;
++}
++
++const gchar *
++gdu_network_drive_get_kind (GduNetworkDrive *drive)
++{
++        return drive->kind;
++}
++
++const gchar *
++gdu_network_drive_get_address (GduNetworkDrive *drive)
++{
++        return drive->address;
++}
++
++const gchar *
++gdu_network_drive_get_mount_path (GduNetworkDrive *drive)
++{
++        return drive->mount_path;
++}
++
++/* not a new reference */
++GFile *
++gdu_network_drive_get_root (GduNetworkDrive *drive)
++{
++        return drive->root;
++}
++
++gboolean
++gdu_network_drive_is_connected (GduNetworkDrive *drive)
++{
++        return drive->root != NULL;
++}
++
++gboolean
++gdu_network_drive_is_connecting (GduNetworkDrive *drive)
++{
++        return drive->connecting;
++}
++
++gboolean
++gdu_network_drive_is_disconnecting (GduNetworkDrive *drive)
++{
++        return drive->disconnecting;
++}
++
++gboolean
++gdu_network_drive_can_connect (GduNetworkDrive *drive)
++{
++        return drive->root == NULL && (drive->unit != NULL || drive->volume != NULL);
++}
++
++gboolean
++gdu_network_drive_can_disconnect (GduNetworkDrive *drive)
++{
++        return drive->root != NULL &&
++                (drive->unit != NULL || drive->fuse_path != NULL || drive->mount != NULL);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static void
++emit_changed (GduNetworkDrive *drive)
++{
++        g_signal_emit_by_name (drive, "changed");
++}
++
++static void
++set_connected_done (GTask  *task,
++                    GError *error)
++{
++        GduNetworkDrive *drive = GDU_NETWORK_DRIVE (g_task_get_source_object (task));
++
++        /* see the new state first, so that the old one doesn't show for a moment */
++        if (drive->monitor != NULL)
++                gdu_network_monitor_scan (drive->monitor);
++        drive->connecting = FALSE;
++        drive->disconnecting = FALSE;
++
++        if (error != NULL)
++                g_task_return_error (task, error);
++        else
++                g_task_return_boolean (task, TRUE);
++        emit_changed (drive);
++        g_object_unref (task);
++}
++
++static void
++volume_mount_cb (GObject      *source,
++                 GAsyncResult *res,
++                 gpointer      user_data)
++{
++        GError *error = NULL;
++        g_volume_mount_finish (G_VOLUME (source), res, &error);
++        set_connected_done (G_TASK (user_data), error);
++}
++
++static void
++mount_unmount_cb (GObject      *source,
++                  GAsyncResult *res,
++                  gpointer      user_data)
++{
++        GError *error = NULL;
++        g_mount_unmount_with_operation_finish (G_MOUNT (source), res, &error);
++        set_connected_done (G_TASK (user_data), error);
++}
++
++static gboolean run_command (GTask               *task,
++                             const gchar * const *argv);
++
++static void
++command_cb (GObject      *source,
++            GAsyncResult *res,
++            gpointer      user_data)
++{
++        GTask *task = G_TASK (user_data);
++        GSubprocess *process = G_SUBPROCESS (source);
++        GError *error = NULL;
++        gchar *output = NULL;
++        gchar *unit_path;
++
++        if (g_subprocess_communicate_utf8_finish (process, res, &output, NULL, &error) &&
++            !g_subprocess_get_successful (process)) {
++                if (output != NULL)
++                        g_strstrip (output);
++                error = g_error_new_literal (G_IO_ERROR, G_IO_ERROR_FAILED,
++                                             output != NULL && *output != '\0' ? output : _("The operation failed."));
++        }
++        g_free (output);
++
++        /* a drive that was mounted by hand is still there when its unit has stopped */
++        unit_path = g_strdup (g_task_get_task_data (task));
++        g_task_set_task_data (task, NULL, NULL);
++        if (error == NULL && unit_path != NULL) {
++                GUnixMountEntry *entry;
++
++                entry = g_unix_mount_at (unit_path, NULL);
++                if (entry != NULL) {
++                        const gchar *argv[] = {"fusermount3", "-u", "--", unit_path, NULL};
++
++                        g_unix_mount_free (entry);
++                        run_command (task, argv);
++                        g_free (unit_path);
++                        return;
++                }
++        }
++        g_free (unit_path);
++
++        set_connected_done (task, error);
++}
++
++/* finishes the task if the program can't be started */
++static gboolean
++run_command (GTask               *task,
++             const gchar * const *argv)
++{
++        GSubprocess *process;
++        GError *error = NULL;
++
++        process = g_subprocess_newv (argv,
++                                     G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE,
++                                     &error);
++        if (process == NULL) {
++                set_connected_done (task, error);
++                return FALSE;
++        }
++        g_subprocess_communicate_utf8_async (process, NULL, NULL, command_cb, task);
++        g_object_unref (process);
++        return TRUE;
++}
++
++/* Connects or disconnects the drive, which has to be possible. The user may be asked for a
++ * password or about programs that use the drive.
++ */
++void
++gdu_network_drive_set_connected (GduNetworkDrive     *drive,
++                                 gboolean             connected,
++                                 GtkWindow           *parent,
++                                 GAsyncReadyCallback  callback,
++                                 gpointer             user_data)
++{
++        const gchar *systemctl[] = {"systemctl", "--user", connected ? "start" : "stop", "--", drive->unit, NULL};
++        const gchar *fusermount[] = {"fusermount3", "-u", "--", drive->fuse_path, NULL};
++        GTask *task;
++
++        g_return_if_fail (!drive->connecting && !drive->disconnecting);
++        g_return_if_fail (connected ? gdu_network_drive_can_connect (drive) : gdu_network_drive_can_disconnect (drive));
++
++        task = g_task_new (drive, NULL, callback, user_data);
++        drive->connecting = connected;
++        drive->disconnecting = !connected;
++
++        if (drive->unit != NULL || drive->fuse_path != NULL) {
++                if (drive->unit != NULL && !connected)
++                        g_task_set_task_data (task, g_strdup (drive->mount_path), g_free);
++                if (!run_command (task, drive->unit != NULL ? systemctl : fusermount))
++                        return;
++        } else {
++                GMountOperation *operation;
++
++                operation = gtk_mount_operation_new (parent);
++                if (connected)
++                        g_volume_mount (drive->volume, G_MOUNT_MOUNT_NONE, operation, NULL, volume_mount_cb, task);
++                else
++                        g_mount_unmount_with_operation (drive->mount, G_MOUNT_UNMOUNT_NONE, operation, NULL,
++                                                        mount_unmount_cb, task);
++                g_object_unref (operation);
++        }
++
++        emit_changed (drive);
++}
++
++gboolean
++gdu_network_drive_set_connected_finish (GduNetworkDrive  *drive,
++                                        GAsyncResult     *res,
++                                        GError          **error)
++{
++        return g_task_propagate_boolean (G_TASK (res), error);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static const gchar *
++drive_get_id (GduPresentable *presentable)
++{
++        return GDU_NETWORK_DRIVE (presentable)->id;
++}
++
++static GduDevice *
++drive_get_device (GduPresentable *presentable)
++{
++        return NULL;
++}
++
++static GduPresentable *
++drive_get_enclosing_presentable (GduPresentable *presentable)
++{
++        GduNetworkDrive *drive = GDU_NETWORK_DRIVE (presentable);
++        return drive->group != NULL ? GDU_PRESENTABLE (g_object_ref (drive->group)) : NULL;
++}
++
++static gchar *
++drive_get_name (GduPresentable *presentable)
++{
++        return g_strdup (GDU_NETWORK_DRIVE (presentable)->name);
++}
++
++static gchar *
++drive_get_vpd_name (GduPresentable *presentable)
++{
++        return g_strdup (GDU_NETWORK_DRIVE (presentable)->kind);
++}
++
++static gchar *
++drive_get_description (GduPresentable *presentable)
++{
++        GduNetworkDrive *drive = GDU_NETWORK_DRIVE (presentable);
++
++        if (drive->group != NULL && drive->root == NULL)
++                /* Translators: Shown in the list for a network drive, %s is its kind, e.g. 'OneDrive' */
++                return g_strdup_printf (_("%s, not connected"), drive->kind);
++        return g_strdup (drive->kind);
++}
++
++static GIcon *
++drive_get_icon (GduPresentable *presentable)
++{
++        return g_object_ref (GDU_NETWORK_DRIVE (presentable)->icon);
++}
++
++static guint64
++drive_get_zero (GduPresentable *presentable)
++{
++        return 0;
++}
++
++static GduPool *
++drive_get_pool (GduPresentable *presentable)
++{
++        return g_object_ref (GDU_NETWORK_DRIVE (presentable)->pool);
++}
++
++static gboolean
++drive_get_false (GduPresentable *presentable)
++{
++        return FALSE;
++}
++
++static void
++gdu_network_drive_presentable_iface_init (GduPresentableIface *iface)
++{
++        iface->get_id                    = drive_get_id;
++        iface->get_device                = drive_get_device;
++        iface->get_enclosing_presentable = drive_get_enclosing_presentable;
++        iface->get_name                  = drive_get_name;
++        iface->get_vpd_name              = drive_get_vpd_name;
++        iface->get_description           = drive_get_description;
++        iface->get_icon                  = drive_get_icon;
++        iface->get_offset                = drive_get_zero;
++        iface->get_size                  = drive_get_zero;
++        iface->get_pool                  = drive_get_pool;
++        iface->is_allocated              = drive_get_false;
++        iface->is_recognized             = drive_get_false;
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++struct _GduNetworkMonitor
++{
++        GObject parent;
++
++        GduPool *pool;
++        GduNetworkDrive *group;
++
++        GHashTable *drives;     /* id -> GduNetworkDrive, without the group */
++        gchar **remotes;        /* rclone's, may be NULL */
++
++        GVolumeMonitor *volume_monitor;
++        GUnixMountMonitor *mount_monitor;
++        GFileMonitor *rclone_config_monitor;
++        gboolean group_added;
++        guint scan_id;
++        guint list_remotes_id;
++};
++
++struct _GduNetworkMonitorClass
++{
++        GObjectClass parent_class;
++};
++
++enum
++{
++        DRIVE_ADDED,
++        DRIVE_CHANGED,
++        DRIVE_REMOVED,
++        LAST_SIGNAL
++};
++
++static guint signals[LAST_SIGNAL];
++
++G_DEFINE_TYPE (GduNetworkMonitor, gdu_network_monitor, G_TYPE_OBJECT)
++
++static void
++gdu_network_monitor_finalize (GObject *object)
++{
++        GduNetworkMonitor *monitor = GDU_NETWORK_MONITOR (object);
++
++        if (monitor->scan_id > 0)
++                g_source_remove (monitor->scan_id);
++        if (monitor->list_remotes_id > 0)
++                g_source_remove (monitor->list_remotes_id);
++        g_clear_object (&monitor->volume_monitor);
++        g_clear_object (&monitor->mount_monitor);
++        g_clear_object (&monitor->rclone_config_monitor);
++        g_hash_table_unref (monitor->drives);
++        g_strfreev (monitor->remotes);
++        g_clear_object (&monitor->group);
++        g_clear_object (&monitor->pool);
++
++        G_OBJECT_CLASS (gdu_network_monitor_parent_class)->finalize (object);
++}
++
++static void
++gdu_network_monitor_class_init (GduNetworkMonitorClass *klass)
++{
++        static const gchar *names[LAST_SIGNAL] = {"drive-added", "drive-changed", "drive-removed"};
++        guint n;
++
++        G_OBJECT_CLASS (klass)->finalize = gdu_network_monitor_finalize;
++
++        for (n = 0; n < LAST_SIGNAL; n++)
++                signals[n] = g_signal_new (names[n],
++                                           G_TYPE_FROM_CLASS (klass),
++                                           G_SIGNAL_RUN_LAST,
++                                           0, NULL, NULL,
++                                           g_cclosure_marshal_VOID__OBJECT,
++                                           G_TYPE_NONE,
++                                           1,
++                                           GDU_TYPE_NETWORK_DRIVE);
++}
++
++static void
++gdu_network_monitor_init (GduNetworkMonitor *monitor)
++{
++        monitor->drives = g_hash_table_new_full (g_str_hash, g_str_equal, NULL, g_object_unref);
++}
++
++static GIcon *
++network_drive_icon (void)
++{
++        static const gchar *names[] = {"folder-remote", "gnome-fs-client", "network-server", "drive-harddisk"};
++        return g_themed_icon_new_from_names ((gchar **) names, G_N_ELEMENTS (names));
++}
++
++GduNetworkMonitor *
++gdu_network_monitor_new (GduPool *pool)
++{
++        static const gchar *icon_names[] = {"network-workgroup", "gnome-fs-network", "network-wired"};
++        GduNetworkMonitor *monitor;
++
++        monitor = g_object_new (GDU_TYPE_NETWORK_MONITOR, NULL);
++        monitor->pool = g_object_ref (pool);
++        monitor->group = gdu_network_drive_new (pool, NULL, "");
++        /* Translators: The group of network and cloud drives in the list */
++        monitor->group->name = g_strdup (_("Network Drives"));
++        /* Translators: The line below 'Network Drives' in the list */
++        monitor->group->kind = g_strdup (_("Shared folders and cloud storage"));
++        monitor->group->icon = g_themed_icon_new_from_names ((gchar **) icon_names, G_N_ELEMENTS (icon_names));
++
++        return monitor;
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++/* Returns NULL for everything that isn't a network drive, e.g. phones and the trash */
++static const gchar *
++kind_for_scheme (const gchar *scheme)
++{
++        static const struct {
++                const gchar *scheme;
++                const gchar *kind;
++        } kinds[] = {
++                {"smb",          N_("Windows share")},
++                {"sftp",         N_("SSH folder")},
++                {"ssh",          N_("SSH folder")},
++                {"ftp",          N_("FTP folder")},
++                {"ftps",         N_("FTP folder")},
++                {"ftpis",        N_("FTP folder")},
++                {"dav",          N_("WebDAV folder")},
++                {"davs",         N_("WebDAV folder")},
++                {"dav+sd",       N_("WebDAV folder")},
++                {"davs+sd",      N_("WebDAV folder")},
++                {"nfs",          N_("NFS folder")},
++                {"afp",          N_("Apple share")},
++                {"google-drive", N_("Google Drive")},
++                {"onedrive",     N_("OneDrive")},
++        };
++        guint n;
++
++        for (n = 0; scheme != NULL && n < G_N_ELEMENTS (kinds); n++) {
++                if (g_ascii_strcasecmp (scheme, kinds[n].scheme) == 0)
++                        return _(kinds[n].kind);
++        }
++        return NULL;
++}
++
++static const gchar *
++kind_for_fs_type (const gchar *type)
++{
++        static const struct {
++                const gchar *type;
++                const gchar *kind;
++        } kinds[] = {
++                {"nfs",            N_("NFS folder")},
++                {"nfs4",           N_("NFS folder")},
++                {"cifs",           N_("Windows share")},
++                {"smb3",           N_("Windows share")},
++                {"afs",            N_("AFS folder")},
++                {"ceph",           N_("Ceph folder")},
++                {"fuse.ceph",      N_("Ceph folder")},
++                {"fuse.glusterfs", N_("GlusterFS folder")},
++                {"fuse.sshfs",     N_("SSH folder")},
++                {"fuse.rclone",    N_("Cloud drive")},
++        };
++        guint n;
++
++        for (n = 0; type != NULL && n < G_N_ELEMENTS (kinds); n++) {
++                if (strcmp (type, kinds[n].type) == 0)
++                        return _(kinds[n].kind);
++        }
++        return NULL;
++}
++
++/* as systemd-escape does it */
++static gchar *
++escape_unit_name (const gchar *name)
++{
++        GString *s;
++        const guchar *p;
++
++        s = g_string_new (NULL);
++        for (p = (const guchar *) name; *p != '\0'; p++) {
++                if (*p == '/')
++                        g_string_append_c (s, '-');
++                else if (g_ascii_isalnum (*p) || *p == ':' || *p == '_' ||
++                         (*p == '.' && p != (const guchar *) name))
++                        g_string_append_c (s, *p);
++                else
++                        g_string_append_printf (s, "\\x%02x", *p);
++        }
++        return g_string_free (s, FALSE);
++}
++
++/* Returns the address to show for a URI, which has no password in it */
++static gchar *
++address_for_uri (const gchar *uri)
++{
++        const gchar *start;
++        const gchar *end;
++        const gchar *at;
++        const gchar *colon;
++        const gchar *p;
++        gchar *stripped;
++        gchar *ret;
++
++        stripped = g_strdup (uri);
++        start = strstr (uri, "://");
++        if (start != NULL) {
++                start += 3;
++                end = start + strcspn (start, "/?#");
++                at = NULL;
++                for (p = start; p < end; p++) {
++                        if (*p == '@')
++                                at = p;
++                }
++                colon = at != NULL ? memchr (start, ':', at - start) : NULL;
++                if (colon != NULL) {
++                        g_free (stripped);
++                        stripped = g_strdup_printf ("%.*s%s", (int) (colon - uri), uri, at);
++                }
++        }
++
++        /* without the %20s */
++        ret = g_uri_unescape_string (stripped, NULL);
++        if (ret == NULL || !g_utf8_validate (ret, -1, NULL)) {
++                g_free (ret);
++                return stripped;
++        }
++        g_free (stripped);
++        return ret;
++}
++
++static void
++set_root (GduNetworkDrive *drive,
++          GFile           *root)
++{
++        drive->root = g_object_ref (root);
++        drive->mount_path = g_file_get_path (root);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static void
++add_found (GHashTable      *found,
++           GduNetworkDrive *drive)
++{
++        if (g_hash_table_lookup (found, drive->id) != NULL)
++                g_object_unref (drive);
++        else
++                g_hash_table_insert (found, drive->id, drive);
++}
++
++static void
++scan_gio (GduNetworkMonitor *monitor,
++          GHashTable        *found)
++{
++        GList *mounts;
++        GList *volumes;
++        GList *l;
++
++        mounts = g_volume_monitor_get_mounts (monitor->volume_monitor);
++        for (l = mounts; l != NULL; l = l->next) {
++                GMount *mount = G_MOUNT (l->data);
++                GVolume *volume;
++                GFile *root;
++                GFile *id_root;
++                gchar *scheme;
++                gchar *uri;
++                const gchar *kind;
++
++                root = g_mount_get_root (mount);
++                scheme = g_file_get_uri_scheme (root);
++                kind = kind_for_scheme (scheme);
++                g_free (scheme);
++                if (kind != NULL && !g_mount_is_shadowed (mount)) {
++                        GduNetworkDrive *drive;
++
++                        /* an account's drive keeps its id when it gets connected */
++                        volume = g_mount_get_volume (mount);
++                        id_root = volume != NULL ? g_volume_get_activation_root (volume) : NULL;
++                        if (id_root == NULL)
++                                id_root = g_object_ref (root);
++                        uri = g_file_get_uri (id_root);
++                        g_object_unref (id_root);
++
++                        drive = gdu_network_drive_new (monitor->pool, monitor->group, uri);
++                        g_free (uri);
++                        uri = g_file_get_uri (root);
++                        drive->name = g_mount_get_name (mount);
++                        drive->kind = g_strdup (kind);
++                        drive->address = address_for_uri (uri);
++                        drive->icon = g_mount_get_icon (mount);
++                        drive->volume = volume;
++                        if (g_mount_can_unmount (mount))
++                                drive->mount = g_object_ref (mount);
++                        set_root (drive, root);
++                        g_free (uri);
++                        add_found (found, drive);
++                }
++                g_object_unref (root);
++        }
++        g_list_free_full (mounts, g_object_unref);
++
++        volumes = g_volume_monitor_get_volumes (monitor->volume_monitor);
++        for (l = volumes; l != NULL; l = l->next) {
++                GVolume *volume = G_VOLUME (l->data);
++                GMount *mount;
++                GFile *root;
++
++                mount = g_volume_get_mount (volume);
++                root = g_volume_get_activation_root (volume);
++                if (mount == NULL && root != NULL) {
++                        gchar *scheme;
++                        const gchar *kind;
++
++                        scheme = g_file_get_uri_scheme (root);
++                        kind = kind_for_scheme (scheme);
++                        g_free (scheme);
++                        if (kind != NULL) {
++                                GduNetworkDrive *drive;
++                                gchar *uri;
++
++                                uri = g_file_get_uri (root);
++                                drive = gdu_network_drive_new (monitor->pool, monitor->group, uri);
++                                drive->name = g_volume_get_name (volume);
++                                drive->kind = g_strdup (kind);
++                                drive->address = address_for_uri (uri);
++                                drive->icon = g_volume_get_icon (volume);
++                                if (g_volume_can_mount (volume))
++                                        drive->volume = g_object_ref (volume);
++                                g_free (uri);
++                                add_found (found, drive);
++                        }
++                }
++                g_clear_object (&root);
++                g_clear_object (&mount);
++        }
++        g_list_free_full (volumes, g_object_unref);
++}
++
++/* whether the user can look into a FUSE mount, and whether it's theirs to unmount */
++static void
++check_fuse_user (GUnixMountEntry *entry,
++                 gboolean        *can_see,
++                 gboolean        *can_unmount)
++{
++        const gchar *options;
++        const gchar *s;
++
++        options = g_unix_mount_get_options (entry);
++        s = options != NULL ? strstr (options, "user_id=") : NULL;
++        *can_unmount = s != NULL && g_ascii_strtoull (s + strlen ("user_id="), NULL, 10) == getuid ();
++        *can_see = *can_unmount || s == NULL || strstr (options, "allow_other") != NULL;
++}
++
++static void
++scan_mounts (GduNetworkMonitor *monitor,
++             GHashTable        *found)
++{
++        GHashTable *cloud_drives;
++        gchar *cloud_dir;
++        gchar *home;
++        gboolean have_unit;
++        GList *entries;
++        GList *l;
++        guint n;
++
++        /* the mount table has the path without symbolic links */
++        home = realpath (g_get_home_dir (), NULL);
++        cloud_dir = g_build_filename (home != NULL ? home : g_get_home_dir (), "Cloud", NULL);
++        free (home);
++        have_unit = g_file_test (CLOUD_DRIVE_UNIT_FILE, G_FILE_TEST_EXISTS);
++
++        /* mount path -> remote */
++        cloud_drives = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++        for (n = 0; have_unit && monitor->remotes != NULL && monitor->remotes[n] != NULL; n++) {
++                gchar *instance;
++
++                instance = escape_unit_name (monitor->remotes[n]);
++                g_hash_table_insert (cloud_drives,
++                                     g_build_filename (cloud_dir, instance, NULL),
++                                     monitor->remotes[n]);
++                g_free (instance);
++        }
++
++        entries = g_unix_mounts_get (NULL);
++        for (l = entries; l != NULL; l = l->next) {
++                GUnixMountEntry *entry = l->data;
++                GduNetworkDrive *drive;
++                const gchar *path;
++                const gchar *type;
++                const gchar *kind;
++                const gchar *address;
++                gboolean can_see;
++                gboolean can_unmount;
++                gchar *dir;
++                GFile *root;
++
++                path = g_unix_mount_get_mount_path (entry);
++                type = g_unix_mount_get_fs_type (entry);
++                kind = kind_for_fs_type (type);
++                if (kind == NULL)
++                        continue;
++                check_fuse_user (entry, &can_see, &can_unmount);
++                if (!can_see)
++                        continue;
++
++                drive = gdu_network_drive_new (monitor->pool, monitor->group, path);
++                drive->kind = g_strdup (kind);
++                drive->icon = network_drive_icon ();
++                address = g_unix_mount_get_device_path (entry);
++                if (address == NULL)
++                        address = "";
++                if (strstr (address, "://") != NULL)
++                        drive->address = address_for_uri (address);
++                else
++                        drive->address = g_filename_display_name (address);
++                root = g_file_new_for_path (path);
++                set_root (drive, root);
++                g_object_unref (root);
++
++                drive->name = g_strdup (g_hash_table_lookup (cloud_drives, path));
++                if (drive->name == NULL)
++                        drive->name = g_filename_display_basename (path);
++
++                dir = g_path_get_dirname (path);
++                if (have_unit && can_unmount &&
++                    strcmp (type, "fuse.rclone") == 0 && strcmp (dir, cloud_dir) == 0)
++                        drive->unit = g_strdup_printf ("opensun-cloud-drive@%s.service", strrchr (path, '/') + 1);
++                else if (can_unmount)
++                        drive->fuse_path = g_strdup (path);
++                g_free (dir);
++
++                add_found (found, drive);
++        }
++        g_list_free_full (entries, (GDestroyNotify) g_unix_mount_free);
++
++        /* the ones that aren't connected */
++        if (g_hash_table_size (cloud_drives) > 0) {
++                GHashTableIter iter;
++                gpointer path;
++                gpointer remote;
++
++                g_hash_table_iter_init (&iter, cloud_drives);
++                while (g_hash_table_iter_next (&iter, &path, &remote)) {
++                        GduNetworkDrive *drive;
++
++                        drive = gdu_network_drive_new (monitor->pool, monitor->group, path);
++                        drive->name = g_strdup (remote);
++                        drive->kind = g_strdup (_("Cloud drive"));
++                        drive->icon = network_drive_icon ();
++                        drive->address = g_strdup_printf ("%s:", (const gchar *) remote);
++                        drive->unit = g_strdup_printf ("opensun-cloud-drive@%s.service",
++                                                       strrchr (path, '/') + 1);
++                        add_found (found, drive);
++                }
++        }
++
++        g_hash_table_unref (cloud_drives);
++        g_free (cloud_dir);
++}
++
++/* looks for the drives right now */
++static void
++gdu_network_monitor_scan (GduNetworkMonitor *monitor)
++{
++        GHashTable *found;
++        GHashTableIter iter;
++        GduNetworkDrive *drive;
++        GList *drives;
++        GList *l;
++
++        if (monitor->scan_id > 0) {
++                g_source_remove (monitor->scan_id);
++                monitor->scan_id = 0;
++        }
++
++        found = g_hash_table_new_full (g_str_hash, g_str_equal, NULL, g_object_unref);
++        scan_gio (monitor, found);
++        scan_mounts (monitor, found);
++
++        /* Handlers of the signals may run the main loop: finish with each drive before emitting */
++        g_object_ref (monitor);
++
++        drives = g_hash_table_get_values (monitor->drives);
++        g_list_foreach (drives, (GFunc) g_object_ref, NULL);
++        for (l = drives; l != NULL; l = l->next) {
++                GduNetworkDrive *from;
++
++                drive = GDU_NETWORK_DRIVE (l->data);
++                from = g_hash_table_lookup (found, drive->id);
++                if (from == NULL) {
++                        g_hash_table_remove (monitor->drives, drive->id);
++                        g_signal_emit (monitor, signals[DRIVE_REMOVED], 0, drive);
++                } else {
++                        gboolean changed;
++
++                        changed = gdu_network_drive_take_state (drive, from);
++                        g_hash_table_remove (found, drive->id);
++                        if (changed) {
++                                g_signal_emit (monitor, signals[DRIVE_CHANGED], 0, drive);
++                                emit_changed (drive);
++                        }
++                }
++        }
++        g_list_free_full (drives, g_object_unref);
++
++        /* what is left is new */
++        if (!monitor->group_added && g_hash_table_size (found) > 0) {
++                monitor->group_added = TRUE;
++                g_signal_emit (monitor, signals[DRIVE_ADDED], 0, monitor->group);
++        }
++
++        g_hash_table_iter_init (&iter, found);
++        while (g_hash_table_iter_next (&iter, NULL, (gpointer *) &drive)) {
++                if (g_hash_table_lookup (monitor->drives, drive->id) != NULL)
++                        continue;
++                drive->monitor = monitor;
++                g_object_add_weak_pointer (G_OBJECT (monitor), (gpointer *) &drive->monitor);
++                g_hash_table_insert (monitor->drives, drive->id, g_object_ref (drive));
++                g_signal_emit (monitor, signals[DRIVE_ADDED], 0, drive);
++        }
++
++        if (monitor->group_added && g_hash_table_size (monitor->drives) == 0) {
++                monitor->group_added = FALSE;
++                g_signal_emit (monitor, signals[DRIVE_REMOVED], 0, monitor->group);
++        }
++
++        monitor->group->num_drives = g_hash_table_size (monitor->drives);
++        monitor->group->num_connected = 0;
++        g_hash_table_iter_init (&iter, monitor->drives);
++        while (g_hash_table_iter_next (&iter, NULL, (gpointer *) &drive)) {
++                if (gdu_network_drive_is_connected (drive))
++                        monitor->group->num_connected++;
++        }
++        emit_changed (monitor->group);
++
++        g_hash_table_unref (found);
++        g_object_unref (monitor);
++}
++
++static gboolean
++scan_cb (gpointer user_data)
++{
++        GduNetworkMonitor *monitor = GDU_NETWORK_MONITOR (user_data);
++
++        monitor->scan_id = 0;
++        gdu_network_monitor_scan (monitor);
++        return FALSE;
++}
++
++/* a connection makes several signals, so wait a moment for the rest of them */
++static void
++queue_scan (GduNetworkMonitor *monitor)
++{
++        if (monitor->scan_id == 0)
++                monitor->scan_id = g_timeout_add (100, scan_cb, monitor);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static void
++list_remotes_done_cb (GObject      *source,
++                      GAsyncResult *res,
++                      gpointer      user_data)
++{
++        GduNetworkMonitor *monitor = GDU_NETWORK_MONITOR (user_data);
++        GSubprocess *process = G_SUBPROCESS (source);
++        gchar *output = NULL;
++
++        g_strfreev (monitor->remotes);
++        monitor->remotes = NULL;
++        if (g_subprocess_communicate_utf8_finish (process, res, &output, NULL, NULL) &&
++            g_subprocess_get_successful (process) && output != NULL) {
++                gchar **lines;
++                GPtrArray *remotes;
++                guint n;
++
++                remotes = g_ptr_array_new ();
++                lines = g_strsplit (output, "\n", -1);
++                for (n = 0; lines[n] != NULL; n++) {
++                        gsize len = strlen (lines[n]);
++                        if (len > 1 && lines[n][len - 1] == ':')
++                                g_ptr_array_add (remotes, g_strndup (lines[n], len - 1));
++                }
++                g_strfreev (lines);
++                g_ptr_array_add (remotes, NULL);
++                monitor->remotes = (gchar **) g_ptr_array_free (remotes, FALSE);
++        }
++        g_free (output);
++
++        queue_scan (monitor);
++        g_object_unref (monitor);
++}
++
++static gboolean
++list_remotes_cb (gpointer user_data)
++{
++        GduNetworkMonitor *monitor = GDU_NETWORK_MONITOR (user_data);
++        GSubprocess *process;
++
++        monitor->list_remotes_id = 0;
++
++        /* no question for the password if the configuration has one */
++        process = g_subprocess_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE,
++                                    NULL,
++                                    "rclone", "listremotes", "--ask-password=false", NULL);
++        if (process != NULL) {
++                g_subprocess_communicate_utf8_async (process, NULL, NULL,
++                                                     list_remotes_done_cb, g_object_ref (monitor));
++                g_object_unref (process);
++        }
++
++        return FALSE;
++}
++
++static void
++on_rclone_config_changed (GduNetworkMonitor *monitor)
++{
++        if (monitor->list_remotes_id == 0)
++                monitor->list_remotes_id = g_timeout_add (500, list_remotes_cb, monitor);
++}
++
++/* Starts to look for drives. This may take a moment, as it starts GVfs if it isn't running. */
++void
++gdu_network_monitor_start (GduNetworkMonitor *monitor)
++{
++        static const gchar *volume_monitor_signals[] = {
++                "mount-added", "mount-removed", "mount-changed",
++                "volume-added", "volume-removed", "volume-changed"
++        };
++        gchar *rclone;
++        guint n;
++
++        g_return_if_fail (monitor->volume_monitor == NULL);
++
++        monitor->volume_monitor = g_volume_monitor_get ();
++        for (n = 0; n < G_N_ELEMENTS (volume_monitor_signals); n++)
++                g_signal_connect_object (monitor->volume_monitor, volume_monitor_signals[n],
++                                         G_CALLBACK (queue_scan), monitor, G_CONNECT_SWAPPED);
++
++        monitor->mount_monitor = g_unix_mount_monitor_get ();
++        g_signal_connect_object (monitor->mount_monitor, "mounts-changed",
++                                 G_CALLBACK (queue_scan), monitor, G_CONNECT_SWAPPED);
++
++        rclone = g_find_program_in_path ("rclone");
++        if (rclone != NULL && g_file_test (CLOUD_DRIVE_UNIT_FILE, G_FILE_TEST_EXISTS)) {
++                GFile *config;
++                gchar *path;
++
++                path = g_build_filename (g_get_user_config_dir (), "rclone", "rclone.conf", NULL);
++                config = g_file_new_for_path (path);
++                monitor->rclone_config_monitor = g_file_monitor_file (config, G_FILE_MONITOR_NONE, NULL, NULL);
++                if (monitor->rclone_config_monitor != NULL)
++                        g_signal_connect_object (monitor->rclone_config_monitor, "changed",
++                                                 G_CALLBACK (on_rclone_config_changed), monitor, G_CONNECT_SWAPPED);
++                g_object_unref (config);
++                g_free (path);
++
++                list_remotes_cb (monitor);
++        }
++        g_free (rclone);
++
++        queue_scan (monitor);
++}
+diff --git a/src/palimpsest/gdu-network.h b/src/palimpsest/gdu-network.h
+new file mode 100644
+--- /dev/null
++++ b/src/palimpsest/gdu-network.h
+@@ -0,0 +1,82 @@
++/* -*- Mode: C; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 8 -*- */
++/* gdu-network.h: network and cloud drives
++ *
++ * Copyright (C) 2027 Abdon Morales
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public License
++ * as published by the Free Software Foundation; either version 2 of
++ * the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++#include <gtk/gtk.h>
++#include <gdu/gdu.h>
++
++#ifndef GDU_NETWORK_H
++#define GDU_NETWORK_H
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++/* A network or cloud drive, or the group that holds them in the list. It's a #GduPresentable, so
++ * that it can be shown next to the disks, but it isn't part of the #GduPool.
++ */
++#define GDU_TYPE_NETWORK_DRIVE    (gdu_network_drive_get_type ())
++#define GDU_NETWORK_DRIVE(o)      (G_TYPE_CHECK_INSTANCE_CAST ((o), GDU_TYPE_NETWORK_DRIVE, GduNetworkDrive))
++#define GDU_IS_NETWORK_DRIVE(o)   (G_TYPE_CHECK_INSTANCE_TYPE ((o), GDU_TYPE_NETWORK_DRIVE))
++
++typedef struct _GduNetworkDrive      GduNetworkDrive;
++typedef struct _GduNetworkDriveClass GduNetworkDriveClass;
++
++GType        gdu_network_drive_get_type        (void) G_GNUC_CONST;
++gboolean     gdu_network_drive_is_group        (GduNetworkDrive     *drive);
++void         gdu_network_drive_get_counts      (GduNetworkDrive     *group,
++                                                guint               *num_drives,
++                                                guint               *num_connected);
++const gchar *gdu_network_drive_get_kind        (GduNetworkDrive     *drive);
++const gchar *gdu_network_drive_get_address     (GduNetworkDrive     *drive);
++const gchar *gdu_network_drive_get_mount_path  (GduNetworkDrive     *drive);
++GFile       *gdu_network_drive_get_root        (GduNetworkDrive     *drive);
++gboolean     gdu_network_drive_is_connected    (GduNetworkDrive     *drive);
++gboolean     gdu_network_drive_is_connecting   (GduNetworkDrive     *drive);
++gboolean     gdu_network_drive_is_disconnecting (GduNetworkDrive    *drive);
++gboolean     gdu_network_drive_can_connect     (GduNetworkDrive     *drive);
++gboolean     gdu_network_drive_can_disconnect  (GduNetworkDrive     *drive);
++
++void         gdu_network_drive_set_connected        (GduNetworkDrive     *drive,
++                                                     gboolean             connected,
++                                                     GtkWindow           *parent,
++                                                     GAsyncReadyCallback  callback,
++                                                     gpointer             user_data);
++gboolean     gdu_network_drive_set_connected_finish (GduNetworkDrive     *drive,
++                                                     GAsyncResult        *res,
++                                                     GError             **error);
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++/* Keeps track of the drives. Signals, each with the #GduNetworkDrive:
++ *
++ *   drive-added, drive-changed, drive-removed
++ *
++ * The group is added before the first drive and removed after the last one.
++ */
++#define GDU_TYPE_NETWORK_MONITOR  (gdu_network_monitor_get_type ())
++#define GDU_NETWORK_MONITOR(o)    (G_TYPE_CHECK_INSTANCE_CAST ((o), GDU_TYPE_NETWORK_MONITOR, GduNetworkMonitor))
++
++typedef struct _GduNetworkMonitor      GduNetworkMonitor;
++typedef struct _GduNetworkMonitorClass GduNetworkMonitorClass;
++
++GType              gdu_network_monitor_get_type (void) G_GNUC_CONST;
++GduNetworkMonitor *gdu_network_monitor_new      (GduPool           *pool);
++void               gdu_network_monitor_start    (GduNetworkMonitor *monitor);
++
++#endif /* GDU_NETWORK_H */
 diff --git a/src/palimpsest/gdu-section-drive.c b/src/palimpsest/gdu-section-drive.c
 --- a/src/palimpsest/gdu-section-drive.c
 +++ b/src/palimpsest/gdu-section-drive.c
@@ -6035,6 +7418,611 @@ diff --git a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimpsest/gdu-se
  
          do_create_volumes (data);
  
+diff --git a/src/palimpsest/gdu-section-network.c b/src/palimpsest/gdu-section-network.c
+new file mode 100644
+--- /dev/null
++++ b/src/palimpsest/gdu-section-network.c
+@@ -0,0 +1,537 @@
++/* -*- Mode: C; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 8 -*- */
++/* gdu-section-network.c: details of a network or cloud drive, or of their group
++ *
++ * Copyright (C) 2027 Abdon Morales
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public License
++ * as published by the Free Software Foundation; either version 2 of
++ * the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++#include "config.h"
++#include <glib/gi18n.h>
++
++#include <gdu-gtk/gdu-gtk.h>
++#include "gdu-network.h"
++#include "gdu-section-network.h"
++
++struct _GduSectionNetworkPrivate
++{
++        GtkWidget *heading_label;
++
++        /* NULL for the group, which has the next two */
++        GduDetailsElement *kind_element;
++        GduDetailsElement *state_element;
++        GduDetailsElement *address_element;
++        GduDetailsElement *mount_point_element;
++        GduDetailsElement *capacity_element;
++        GduDetailsElement *available_element;
++        GduButtonElement *connect_button;
++        GduButtonElement *disconnect_button;
++        GduButtonElement *open_button;
++
++        GduDetailsElement *num_drives_element;
++        GduDetailsElement *num_connected_element;
++
++        /* cancelled when the section goes away or the drive is no longer connected */
++        GCancellable *cancellable;
++};
++
++G_DEFINE_TYPE (GduSectionNetwork, gdu_section_network, GDU_TYPE_SECTION)
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static void
++cancel_query (GduSectionNetwork *section)
++{
++        if (section->priv->cancellable != NULL) {
++                g_cancellable_cancel (section->priv->cancellable);
++                g_object_unref (section->priv->cancellable);
++                section->priv->cancellable = NULL;
++        }
++}
++
++static void
++set_size (GduDetailsElement *element,
++          gboolean           known,
++          guint64            size)
++{
++        gchar *s;
++
++        s = known ? gdu_util_get_size_for_display (size, FALSE, TRUE) : g_strdup ("–");
++        gdu_details_element_set_text (element, s);
++        g_free (s);
++}
++
++typedef struct {
++        GduSectionNetwork *section;
++        GCancellable *cancellable;
++} QueryData;
++
++static void
++query_info_cb (GObject      *source,
++               GAsyncResult *res,
++               gpointer      user_data)
++{
++        QueryData *data = user_data;
++        GFileInfo *info;
++
++        info = g_file_query_filesystem_info_finish (G_FILE (source), res, NULL);
++
++        /* the elements are gone if the section was destroyed */
++        if (!g_cancellable_is_cancelled (data->cancellable)) {
++                GduSectionNetworkPrivate *priv = data->section->priv;
++                guint64 size = 0;
++                guint64 available = 0;
++                gboolean know_available = FALSE;
++
++                if (info != NULL) {
++                        size = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE);
++                        available = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE);
++                        know_available = g_file_info_has_attribute (info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE);
++                }
++                /* rclone says 1 PiB, all free, if the provider doesn't tell */
++                if (size == G_GUINT64_CONSTANT (1) << 50 && available == size)
++                        size = 0;
++
++                set_size (priv->capacity_element, size > 0, size);
++                set_size (priv->available_element, size > 0 && know_available, available);
++        }
++
++        if (info != NULL)
++                g_object_unref (info);
++        g_object_unref (data->cancellable);
++        g_object_unref (data->section);
++        g_free (data);
++}
++
++static void
++update_sizes (GduSectionNetwork *section,
++              GduNetworkDrive   *drive)
++{
++        QueryData *data;
++
++        if (!gdu_network_drive_is_connected (drive)) {
++                cancel_query (section);
++                set_size (section->priv->capacity_element, FALSE, 0);
++                set_size (section->priv->available_element, FALSE, 0);
++                return;
++        }
++
++        /* ask once: the server may be slow */
++        if (section->priv->cancellable != NULL)
++                return;
++
++        set_size (section->priv->capacity_element, FALSE, 0);
++        set_size (section->priv->available_element, FALSE, 0);
++
++        section->priv->cancellable = g_cancellable_new ();
++        data = g_new0 (QueryData, 1);
++        data->section = g_object_ref (section);
++        data->cancellable = g_object_ref (section->priv->cancellable);
++        g_file_query_filesystem_info_async (gdu_network_drive_get_root (drive),
++                                            "filesystem::*",
++                                            G_PRIORITY_DEFAULT,
++                                            section->priv->cancellable,
++                                            query_info_cb,
++                                            data);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static void
++set_escaped_text (GduDetailsElement *element,
++                  const gchar       *text)
++{
++        gchar *s;
++
++        s = text != NULL ? g_markup_escape_text (text, -1) : g_strdup ("–");
++        gdu_details_element_set_text (element, s);
++        g_free (s);
++}
++
++static void
++update_group (GduSectionNetwork *section,
++              GduNetworkDrive   *group)
++{
++        guint num_drives;
++        guint num_connected;
++        gchar *s;
++
++        gdu_network_drive_get_counts (group, &num_drives, &num_connected);
++
++        s = g_strdup_printf ("%u", num_drives);
++        gdu_details_element_set_text (section->priv->num_drives_element, s);
++        g_free (s);
++        s = g_strdup_printf ("%u", num_connected);
++        gdu_details_element_set_text (section->priv->num_connected_element, s);
++        g_free (s);
++}
++
++static void
++update_drive (GduSectionNetwork *section,
++              GduNetworkDrive   *drive)
++{
++        GduSectionNetworkPrivate *priv = section->priv;
++        gboolean connected;
++        gboolean busy;
++        const gchar *path;
++        const gchar *state;
++
++        connected = gdu_network_drive_is_connected (drive);
++        busy = gdu_network_drive_is_connecting (drive) || gdu_network_drive_is_disconnecting (drive);
++
++        set_escaped_text (priv->kind_element, gdu_network_drive_get_kind (drive));
++        set_escaped_text (priv->address_element, gdu_network_drive_get_address (drive));
++
++        if (gdu_network_drive_is_connecting (drive))
++                state = _("Connecting…");
++        else if (gdu_network_drive_is_disconnecting (drive))
++                state = _("Disconnecting…");
++        else
++                state = connected ? _("Connected") : _("Not connected");
++        gdu_details_element_set_text (priv->state_element, state);
++        gdu_details_element_set_is_spinning (priv->state_element, busy);
++
++        path = connected ? gdu_network_drive_get_mount_path (drive) : NULL;
++        if (path != NULL) {
++                gchar *display_path;
++                gchar *s;
++
++                display_path = g_filename_display_name (path);
++                s = g_markup_printf_escaped ("<a title=\"%s\" href=\"open\">%s</a>",
++                                             _("View files on the drive"),
++                                             display_path);
++                gdu_details_element_set_text (priv->mount_point_element, s);
++                g_free (s);
++                g_free (display_path);
++        } else {
++                gdu_details_element_set_text (priv->mount_point_element, "–");
++        }
++
++        update_sizes (section, drive);
++
++        gdu_button_element_set_visible (priv->connect_button,
++                                        !busy && gdu_network_drive_can_connect (drive));
++        gdu_button_element_set_visible (priv->disconnect_button,
++                                        !busy && gdu_network_drive_can_disconnect (drive));
++        gdu_button_element_set_visible (priv->open_button, !busy && connected);
++}
++
++static void
++gdu_section_network_update (GduSection *_section)
++{
++        GduSectionNetwork *section = GDU_SECTION_NETWORK (_section);
++        GduNetworkDrive *drive;
++        gchar *name;
++        gchar *s;
++
++        drive = GDU_NETWORK_DRIVE (gdu_section_get_presentable (_section));
++
++        name = gdu_presentable_get_name (GDU_PRESENTABLE (drive));
++        s = g_markup_printf_escaped ("<b>%s</b>", name);
++        gtk_label_set_markup (GTK_LABEL (section->priv->heading_label), s);
++        g_free (s);
++        g_free (name);
++
++        if (gdu_network_drive_is_group (drive))
++                update_group (section, drive);
++        else
++                update_drive (section, drive);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static void
++show_error (GduShell       *shell,
++            GduPresentable *presentable,
++            const GError   *error,
++            const gchar    *message)
++{
++        GError *gdu_error;
++
++        /* the user changed their mind, or was told by GIO */
++        if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED) ||
++            g_error_matches (error, G_IO_ERROR, G_IO_ERROR_FAILED_HANDLED))
++                return;
++
++        /* gdu_shell_raise_error() goes by the codes of this domain */
++        gdu_error = g_error_new_literal (GDU_ERROR, GDU_ERROR_FAILED, error->message);
++        gdu_shell_raise_error (shell, presentable, gdu_error, "%s", message);
++        g_error_free (gdu_error);
++}
++
++/* The section may be gone by the time of this callback, connect_cb() and disconnect_cb(), so they
++ * get the shell.
++ */
++static void
++open_drive_cb (GObject      *source,
++               GAsyncResult *res,
++               gpointer      user_data)
++{
++        GError *error = NULL;
++
++        if (!g_app_info_launch_default_for_uri_finish (res, &error)) {
++                show_error (GDU_SHELL (user_data), NULL, error, _("Error opening the drive"));
++                g_error_free (error);
++        }
++        g_object_unref (user_data);
++}
++
++static void
++open_drive (GduSectionNetwork *section)
++{
++        GduNetworkDrive *drive;
++        GdkAppLaunchContext *context;
++        gchar *uri;
++
++        drive = GDU_NETWORK_DRIVE (gdu_section_get_presentable (GDU_SECTION (section)));
++        if (!gdu_network_drive_is_connected (drive))
++                return;
++
++        uri = g_file_get_uri (gdu_network_drive_get_root (drive));
++        /* not gtk_show_uri(), which waits for the server */
++        context = gdk_app_launch_context_new ();
++        gdk_app_launch_context_set_screen (context, gtk_widget_get_screen (GTK_WIDGET (section)));
++        gdk_app_launch_context_set_timestamp (context, gtk_get_current_event_time ());
++        g_app_info_launch_default_for_uri_async (uri,
++                                                 G_APP_LAUNCH_CONTEXT (context),
++                                                 NULL,
++                                                 open_drive_cb,
++                                                 g_object_ref (gdu_section_get_shell (GDU_SECTION (section))));
++        g_object_unref (context);
++        g_free (uri);
++}
++
++static void
++on_open_button_clicked (GduButtonElement *button_element,
++                        gpointer          user_data)
++{
++        open_drive (GDU_SECTION_NETWORK (user_data));
++}
++
++static void
++on_mount_point_activated (GduDetailsElement *element,
++                          const gchar       *uri,
++                          gpointer           user_data)
++{
++        open_drive (GDU_SECTION_NETWORK (user_data));
++}
++
++static void
++connect_cb (GObject      *source,
++            GAsyncResult *res,
++            gpointer      user_data)
++{
++        GError *error = NULL;
++
++        if (!gdu_network_drive_set_connected_finish (GDU_NETWORK_DRIVE (source), res, &error)) {
++                show_error (GDU_SHELL (user_data), GDU_PRESENTABLE (source), error,
++                            _("Error connecting the drive"));
++                g_error_free (error);
++        }
++        g_object_unref (user_data);
++}
++
++static void
++disconnect_cb (GObject      *source,
++               GAsyncResult *res,
++               gpointer      user_data)
++{
++        GError *error = NULL;
++
++        if (!gdu_network_drive_set_connected_finish (GDU_NETWORK_DRIVE (source), res, &error)) {
++                show_error (GDU_SHELL (user_data), GDU_PRESENTABLE (source), error,
++                            _("Error disconnecting the drive"));
++                g_error_free (error);
++        }
++        g_object_unref (user_data);
++}
++
++static void
++set_connected (GduSectionNetwork *section,
++               gboolean           connected)
++{
++        GduNetworkDrive *drive;
++        GduShell *shell;
++
++        drive = GDU_NETWORK_DRIVE (gdu_section_get_presentable (GDU_SECTION (section)));
++        shell = gdu_section_get_shell (GDU_SECTION (section));
++
++        /* it may have changed since the buttons were updated */
++        if (gdu_network_drive_is_connecting (drive) || gdu_network_drive_is_disconnecting (drive) ||
++            !(connected ? gdu_network_drive_can_connect (drive) : gdu_network_drive_can_disconnect (drive)))
++                return;
++
++        gdu_network_drive_set_connected (drive,
++                                         connected,
++                                         GTK_WINDOW (gdu_shell_get_toplevel (shell)),
++                                         connected ? connect_cb : disconnect_cb,
++                                         g_object_ref (shell));
++}
++
++static void
++on_connect_button_clicked (GduButtonElement *button_element,
++                           gpointer          user_data)
++{
++        set_connected (GDU_SECTION_NETWORK (user_data), TRUE);
++}
++
++static void
++on_disconnect_button_clicked (GduButtonElement *button_element,
++                              gpointer          user_data)
++{
++        set_connected (GDU_SECTION_NETWORK (user_data), FALSE);
++}
++
++/* ---------------------------------------------------------------------------------------------------- */
++
++static GduDetailsElement *
++add_element (GPtrArray   *elements,
++             const gchar *heading)
++{
++        GduDetailsElement *element;
++
++        element = gdu_details_element_new (heading, NULL, NULL);
++        g_ptr_array_add (elements, element);
++        return element;
++}
++
++static GduButtonElement *
++add_button (GduSectionNetwork *section,
++            GPtrArray         *elements,
++            const gchar       *icon_name,
++            const gchar       *primary_text,
++            const gchar       *secondary_text,
++            GCallback          callback)
++{
++        GduButtonElement *element;
++
++        element = gdu_button_element_new (icon_name, primary_text, secondary_text);
++        g_signal_connect (element, "clicked", callback, section);
++        g_ptr_array_add (elements, element);
++        return element;
++}
++
++static void
++gdu_section_network_constructed (GObject *object)
++{
++        GduSectionNetwork *section = GDU_SECTION_NETWORK (object);
++        GduSectionNetworkPrivate *priv = section->priv;
++        GtkWidget *align;
++        GtkWidget *label;
++        GtkWidget *vbox;
++        GPtrArray *elements;
++        gboolean is_group;
++
++        is_group = gdu_network_drive_is_group (GDU_NETWORK_DRIVE (gdu_section_get_presentable (GDU_SECTION (section))));
++
++        gtk_box_set_spacing (GTK_BOX (section), 12);
++
++        label = gtk_label_new (NULL);
++        gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
++        gtk_box_pack_start (GTK_BOX (section), label, FALSE, FALSE, 0);
++        priv->heading_label = label;
++
++        align = gtk_alignment_new (0.5, 0.5, 1.0, 1.0);
++        gtk_alignment_set_padding (GTK_ALIGNMENT (align), 0, 0, 12, 0);
++        gtk_box_pack_start (GTK_BOX (section), align, FALSE, FALSE, 0);
++
++        vbox = gtk_vbox_new (FALSE, 6);
++        gtk_container_add (GTK_CONTAINER (align), vbox);
++
++        elements = g_ptr_array_new_with_free_func (g_object_unref);
++        if (is_group) {
++                priv->num_drives_element = add_element (elements, _("Drives:"));
++                priv->num_connected_element = add_element (elements, _("Connected:"));
++        } else {
++                priv->kind_element = add_element (elements, _("Type:"));
++                priv->state_element = add_element (elements, _("State:"));
++                priv->capacity_element = add_element (elements, _("Capacity:"));
++                priv->available_element = add_element (elements, _("Available:"));
++        }
++        gtk_box_pack_start (GTK_BOX (vbox), gdu_details_table_new (2, elements), FALSE, FALSE, 0);
++        g_ptr_array_unref (elements);
++
++        if (!is_group) {
++                /* these can be long */
++                elements = g_ptr_array_new_with_free_func (g_object_unref);
++                priv->address_element = add_element (elements, _("Address:"));
++                priv->mount_point_element = add_element (elements, _("Mount Point:"));
++                g_signal_connect (priv->mount_point_element,
++                                  "activated",
++                                  G_CALLBACK (on_mount_point_activated),
++                                  section);
++                gtk_box_pack_start (GTK_BOX (vbox), gdu_details_table_new (1, elements), FALSE, FALSE, 0);
++                g_ptr_array_unref (elements);
++
++                elements = g_ptr_array_new_with_free_func (g_object_unref);
++                priv->open_button = add_button (section, elements,
++                                                "document-open",
++                                                _("_Open Folder"),
++                                                _("Show the drive in the file manager"),
++                                                G_CALLBACK (on_open_button_clicked));
++                priv->connect_button = add_button (section, elements,
++                                                   "gdu-mount",
++                                                   _("_Connect"),
++                                                   _("Make the drive available"),
++                                                   G_CALLBACK (on_connect_button_clicked));
++                priv->disconnect_button = add_button (section, elements,
++                                                      "gdu-unmount",
++                                                      _("_Disconnect"),
++                                                      _("Stop using the drive"),
++                                                      G_CALLBACK (on_disconnect_button_clicked));
++                gtk_box_pack_start (GTK_BOX (vbox), gdu_button_table_new (2, elements), FALSE, FALSE, 0);
++                g_ptr_array_unref (elements);
++        }
++
++        gtk_widget_show_all (GTK_WIDGET (section));
++
++        if (G_OBJECT_CLASS (gdu_section_network_parent_class)->constructed != NULL)
++                G_OBJECT_CLASS (gdu_section_network_parent_class)->constructed (object);
++}
++
++static void
++gdu_section_network_destroy (GtkObject *object)
++{
++        cancel_query (GDU_SECTION_NETWORK (object));
++
++        GTK_OBJECT_CLASS (gdu_section_network_parent_class)->destroy (object);
++}
++
++static void
++gdu_section_network_class_init (GduSectionNetworkClass *klass)
++{
++        G_OBJECT_CLASS (klass)->constructed   = gdu_section_network_constructed;
++        GTK_OBJECT_CLASS (klass)->destroy     = gdu_section_network_destroy;
++        GDU_SECTION_CLASS (klass)->update     = gdu_section_network_update;
++
++        g_type_class_add_private (klass, sizeof (GduSectionNetworkPrivate));
++}
++
++static void
++gdu_section_network_init (GduSectionNetwork *section)
++{
++        section->priv = G_TYPE_INSTANCE_GET_PRIVATE (section, GDU_TYPE_SECTION_NETWORK, GduSectionNetworkPrivate);
++}
++
++GtkWidget *
++gdu_section_network_new (GduShell       *shell,
++                         GduPresentable *presentable)
++{
++        return GTK_WIDGET (g_object_new (GDU_TYPE_SECTION_NETWORK,
++                                         "shell", shell,
++                                         "presentable", presentable,
++                                         NULL));
++}
+diff --git a/src/palimpsest/gdu-section-network.h b/src/palimpsest/gdu-section-network.h
+new file mode 100644
+--- /dev/null
++++ b/src/palimpsest/gdu-section-network.h
+@@ -0,0 +1,58 @@
++/* -*- Mode: C; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 8 -*- */
++/* gdu-section-network.h
++ *
++ * Copyright (C) 2027 Abdon Morales
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public License
++ * as published by the Free Software Foundation; either version 2 of
++ * the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
++ * 02111-1307, USA.
++ */
++
++#include <gtk/gtk.h>
++#include "gdu-section.h"
++
++#ifndef GDU_SECTION_NETWORK_H
++#define GDU_SECTION_NETWORK_H
++
++#define GDU_TYPE_SECTION_NETWORK           (gdu_section_network_get_type ())
++#define GDU_SECTION_NETWORK(o)             (G_TYPE_CHECK_INSTANCE_CAST ((o), GDU_TYPE_SECTION_NETWORK, GduSectionNetwork))
++#define GDU_SECTION_NETWORK_CLASS(k)       (G_TYPE_CHECK_CLASS_CAST ((k), GDU_TYPE_SECTION_NETWORK,  GduSectionNetworkClass))
++#define GDU_IS_SECTION_NETWORK(o)          (G_TYPE_CHECK_INSTANCE_TYPE ((o), GDU_TYPE_SECTION_NETWORK))
++#define GDU_IS_SECTION_NETWORK_CLASS(k)    (G_TYPE_CHECK_CLASS_TYPE ((k), GDU_TYPE_SECTION_NETWORK))
++#define GDU_SECTION_NETWORK_GET_CLASS(o)   (G_TYPE_INSTANCE_GET_CLASS ((o), GDU_TYPE_SECTION_NETWORK, GduSectionNetworkClass))
++
++typedef struct _GduSectionNetworkClass       GduSectionNetworkClass;
++typedef struct _GduSectionNetwork            GduSectionNetwork;
++
++struct _GduSectionNetworkPrivate;
++typedef struct _GduSectionNetworkPrivate     GduSectionNetworkPrivate;
++
++struct _GduSectionNetwork
++{
++        GduSection parent;
++
++        /* private */
++        GduSectionNetworkPrivate *priv;
++};
++
++struct _GduSectionNetworkClass
++{
++        GduSectionClass parent_class;
++};
++
++GType            gdu_section_network_get_type (void);
++GtkWidget       *gdu_section_network_new      (GduShell       *shell,
++                                           GduPresentable *presentable);
++
++#endif /* GDU_SECTION_NETWORK_H */
 diff --git a/src/palimpsest/gdu-section-volumes.c b/src/palimpsest/gdu-section-volumes.c
 --- a/src/palimpsest/gdu-section-volumes.c
 +++ b/src/palimpsest/gdu-section-volumes.c
@@ -6068,7 +8056,23 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  
  #include <config.h>
  #include <glib-object.h>
-@@ -58,12 +57,19 @@ struct _GduShellPrivate
+@@ -40,6 +39,8 @@
+ #include "gdu-section-drive.h"
+ #include "gdu-section-volumes.h"
+ #include "gdu-section-hub.h"
++#include "gdu-section-network.h"
++#include "gdu-network.h"
+ 
+ static gboolean add_pool (GduShell     *shell,
+                           const gchar  *ssh_user_name,
+@@ -52,18 +53,26 @@ struct _GduShellPrivate
+ 
+         GtkWidget *app_window;
+         GPtrArray *pools;
++        GduNetworkMonitor *network_monitor;
+ 
+         GduPoolTreeModel *model;
+         GtkWidget *tree_view;
  
          /* -------------------------------------------------------------------------------- */
  
@@ -6088,17 +8092,19 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          GtkActionGroup *action_group;
          GtkUIManager *ui_manager;
  };
-@@ -77,6 +83,9 @@ G_DEFINE_TYPE (GduShell, gdu_shell, G_TYPE_OBJECT);
+@@ -77,6 +86,11 @@ G_DEFINE_TYPE (GduShell, gdu_shell, G_TYPE_OBJECT);
  static void
  gdu_shell_finalize (GduShell *shell)
  {
 +        if (shell->priv->update_idle_id > 0)
 +                g_source_remove (shell->priv->update_idle_id);
++        if (shell->priv->network_monitor != NULL)
++                g_object_unref (shell->priv->network_monitor);
 +        g_free (shell->priv->sections_id);
          g_free (shell->priv->ssh_address);
          if (G_OBJECT_CLASS (parent_class)->finalize)
                  (* G_OBJECT_CLASS (parent_class)->finalize) (G_OBJECT (shell));
-@@ -205,12 +214,6 @@ gdu_shell_select_presentable (GduShell *shell, GduPresentable *presentable)
+@@ -205,12 +219,6 @@ gdu_shell_select_presentable (GduShell *shell, GduPresentable *presentable)
  
  /* ---------------------------------------------------------------------------------------------------- */
  
@@ -6111,7 +8117,20 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  static void
  update_section (GtkWidget *section, gpointer callback_data)
  {
-@@ -347,10 +350,22 @@ update_title (GduShell *shell)
+@@ -224,7 +232,11 @@ compute_sections_to_show (GduShell *shell)
+ 
+         sections_to_show = NULL;
+         if (shell->priv->presentable_now_showing != NULL) {
+-                if (GDU_IS_HUB (shell->priv->presentable_now_showing)) {
++                if (GDU_IS_NETWORK_DRIVE (shell->priv->presentable_now_showing)) {
++
++                        sections_to_show = g_list_append (sections_to_show, (gpointer) GDU_TYPE_SECTION_NETWORK);
++
++                } else if (GDU_IS_HUB (shell->priv->presentable_now_showing)) {
+ 
+                         sections_to_show = g_list_append (sections_to_show, (gpointer) GDU_TYPE_SECTION_HUB);
+ 
+@@ -347,10 +359,22 @@ update_title (GduShell *shell)
          g_free (device_file);
  
   out:
@@ -6135,7 +8154,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  /* called when a new presentable is selected
   *  - or a presentable changes
   *  - or the job state of a presentable changes
-@@ -360,22 +375,22 @@ update_title (GduShell *shell)
+@@ -360,22 +384,22 @@ update_title (GduShell *shell)
  void
  gdu_shell_update (GduShell *shell)
  {
@@ -6170,7 +8189,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  
          sections_to_show = compute_sections_to_show (shell);
  
-@@ -390,7 +405,8 @@ gdu_shell_update (GduShell *shell)
+@@ -390,7 +414,8 @@ gdu_shell_update (GduShell *shell)
                          reset_sections = TRUE;
                  } else {
                          for (l = sections_to_show, ll = children; l != NULL; l = l->next, ll = ll->next) {
@@ -6180,7 +8199,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
                                          reset_sections = TRUE;
                                          break;
                                  }
-@@ -402,12 +418,18 @@ gdu_shell_update (GduShell *shell)
+@@ -402,12 +427,18 @@ gdu_shell_update (GduShell *shell)
          if (reset_sections) {
                  GList *l;
  
@@ -6204,7 +8223,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
                  for (l = sections_to_show; l != NULL; l = l->next) {
                          GType type = (GType) l->data;
                          GtkWidget *section;
-@@ -431,6 +453,33 @@ gdu_shell_update (GduShell *shell)
+@@ -431,6 +462,33 @@ gdu_shell_update (GduShell *shell)
          gtk_container_foreach (GTK_CONTAINER (shell->priv->sections_vbox),
                                 update_section,
                                 shell);
@@ -6238,7 +8257,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  }
  
  static GduSection *
-@@ -459,14 +508,14 @@ static void
+@@ -459,14 +517,14 @@ static void
  presentable_changed (GduPresentable *presentable, gpointer user_data)
  {
          GduShell *shell = GDU_SHELL (user_data);
@@ -6255,7 +8274,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  }
  
  static void
-@@ -509,7 +558,7 @@ static void
+@@ -509,7 +567,7 @@ static void
  presentable_added (GduPool *pool, GduPresentable *presentable, gpointer user_data)
  {
          GduShell *shell = GDU_SHELL (user_data);
@@ -6264,16 +8283,47 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  }
  
  static void
-@@ -535,7 +584,7 @@ presentable_removed (GduPool *pool, GduPresentable *presentable, gpointer user_d
+@@ -535,7 +593,38 @@ presentable_removed (GduPool *pool, GduPresentable *presentable, gpointer user_d
                          gtk_widget_grab_focus (shell->priv->tree_view);
                  }
          }
 -        gdu_shell_update (shell);
 +        queue_update (shell);
++}
++
++static void
++network_drive_added (GduNetworkMonitor *monitor, GduNetworkDrive *drive, gpointer user_data)
++{
++        GduShell *shell = GDU_SHELL (user_data);
++        gdu_pool_tree_model_add_presentable (shell->priv->model, GDU_PRESENTABLE (drive));
++}
++
++static void
++network_drive_changed (GduNetworkMonitor *monitor, GduNetworkDrive *drive, gpointer user_data)
++{
++        GduShell *shell = GDU_SHELL (user_data);
++        gdu_pool_tree_model_update_presentable (shell->priv->model, GDU_PRESENTABLE (drive));
++}
++
++static void
++network_drive_removed (GduNetworkMonitor *monitor, GduNetworkDrive *drive, gpointer user_data)
++{
++        GduShell *shell = GDU_SHELL (user_data);
++
++        /* select something else first */
++        presentable_removed (NULL, GDU_PRESENTABLE (drive), shell);
++        gdu_pool_tree_model_remove_presentable (shell->priv->model, GDU_PRESENTABLE (drive));
++}
++
++static gboolean
++start_network_monitor_cb (gpointer user_data)
++{
++        gdu_network_monitor_start (GDU_NETWORK_MONITOR (user_data));
++        return FALSE;
  }
  
  static void
-@@ -633,10 +682,14 @@ new_linux_md_create_array_cb (GduPool    *pool,
+@@ -633,10 +722,14 @@ new_linux_md_create_array_cb (GduPool    *pool,
  
                  /* YAY - array has been created - switch the shell to it */
                  d = gdu_pool_get_by_object_path (pool, array_object_path);
@@ -6292,7 +8342,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  
                  //g_debug ("Done creating array");
          }
-@@ -657,6 +710,21 @@ create_linux_md_do (CreateLinuxMdData *data)
+@@ -657,6 +750,21 @@ create_linux_md_do (CreateLinuxMdData *data)
                  objpaths = g_ptr_array_new ();
                  for (n = 0; n < data->components->len; n++) {
                          GduDevice *d = GDU_DEVICE (data->components->pdata[n]);
@@ -6314,7 +8364,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
                          g_ptr_array_add (objpaths, (gpointer) gdu_device_get_object_path (d));
                  }
  
-@@ -725,6 +793,216 @@ new_linux_md_array_callback (GtkAction *action, gpointer user_data)
+@@ -725,6 +833,216 @@ new_linux_md_array_callback (GtkAction *action, gpointer user_data)
  
  /* ---------------------------------------------------------------------------------------------------- */
  
@@ -6531,7 +8581,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
  static void
  on_file_connect_action (GtkAction *action,
                          gpointer   user_data)
-@@ -821,6 +1099,7 @@ static const gchar *ui =
+@@ -821,6 +1139,7 @@ static const gchar *ui =
  #endif
          "      <menu action='file-create'>"
          "        <menuitem action='file-create-linux-md-array'/>"
@@ -6539,7 +8589,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          "      </menu>"
          "      <menuitem action='quit'/>"
          "    </menu>"
-@@ -838,6 +1117,7 @@ static GtkActionEntry entries[] = {
+@@ -838,6 +1157,7 @@ static GtkActionEntry entries[] = {
          {"file-connect", "gtk-connect", N_("Connect to _Server..."), NULL, N_("Manage storage devices on another machine"), G_CALLBACK (on_file_connect_action)},
          {"file-create", NULL, N_("_Create"), NULL, NULL, NULL },
          {"file-create-linux-md-array", "gdu-raid-array", N_("_RAID Array..."), NULL, N_("Create a RAID array"), G_CALLBACK (new_linux_md_array_callback)},
@@ -6547,7 +8597,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          {"edit", NULL, N_("_Edit"), NULL, NULL, NULL },
          {"help", NULL, N_("_Help"), NULL, NULL, NULL },
  
-@@ -1099,6 +1379,7 @@ create_window (GduShell *shell)
+@@ -1099,6 +1419,7 @@ create_window (GduShell *shell)
          GtkTreeSelection *select;
          GtkWidget *label;
          GtkTreeViewColumn *column;
@@ -6555,7 +8605,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          GError *error;
  
          error = NULL;
-@@ -1110,7 +1391,13 @@ create_window (GduShell *shell)
+@@ -1110,7 +1431,13 @@ create_window (GduShell *shell)
  
          shell->priv->app_window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
          gtk_window_set_resizable (GTK_WINDOW (shell->priv->app_window), TRUE);
@@ -6570,7 +8620,7 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          gtk_window_set_title (GTK_WINDOW (shell->priv->app_window), _("Disk Utility"));
  
          vbox = gtk_vbox_new (FALSE, 0);
-@@ -1141,18 +1428,27 @@ create_window (GduShell *shell)
+@@ -1141,18 +1468,27 @@ create_window (GduShell *shell)
  
          /* --- */
  
@@ -6603,3 +8653,17 @@ diff --git a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
          gtk_box_pack_start (GTK_BOX (vbox2), shell->priv->sections_vbox, TRUE, TRUE, 0);
  
          /* setup and add horizontal pane */
+@@ -1188,5 +1524,13 @@ create_window (GduShell *shell)
+         gtk_widget_show_all (vbox);
+ 
+         gdu_pool_tree_view_select_first_presentable (GDU_POOL_TREE_VIEW (shell->priv->tree_view));
++
++        /* network and cloud drives; wait with them until the window is on the screen */
++        shell->priv->network_monitor = gdu_network_monitor_new (GDU_POOL (shell->priv->pools->pdata[0]));
++        g_signal_connect_object (shell->priv->network_monitor, "drive-added", (GCallback) network_drive_added, shell, 0);
++        g_signal_connect_object (shell->priv->network_monitor, "drive-changed", (GCallback) network_drive_changed, shell, 0);
++        g_signal_connect_object (shell->priv->network_monitor, "drive-removed", (GCallback) network_drive_removed, shell, 0);
++        g_timeout_add_full (G_PRIORITY_DEFAULT, 200, start_network_monitor_cb,
++                            g_object_ref (shell->priv->network_monitor), g_object_unref);
+ }
+ 
