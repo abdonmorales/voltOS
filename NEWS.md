@@ -124,12 +124,6 @@ Since 0.3.0:
   added to them):
   `pkill -STOP gnome-panel; gconftool-2 --recursive-unset /apps/panel; pkill -KILL gnome-panel`
 - **System > About OpenSun is back in the panel's menu** (`gnome-desktop2`).
-- **xnulinux, experimental** (`opensun-xnulinux` and `xnulinux-dkms`, AArch64
-  only, opt-in, not on the ISO). Prepares a machine for
-  [xnulinux](https://github.com/AFK-surf/xnulinux), which runs macOS's kernel
-  (XNU) inside Linux: DKMS modules, the memory reservation and a separate
-  "OpenSun OS (xnulinux)" boot entry. The AArch64 kernel now has `ZONE_DEVICE`.
-  Boot untested. See `docs/xnulinux.md`.
 
 ### Known issues
 
@@ -148,7 +142,6 @@ Since 0.3.0:
   pacman's lock file can be left behind, and `pacman` says it is "unable to
   lock database". With no other `pacman` running, remove it:
   `doas rm /var/lib/pacman/db.lck`.
-- xnulinux has not been booted on OpenSun OS.
 - OpenSun does not scale itself for high-resolution (HiDPI) screens: make
   its text larger in System > Preferences > Appearance > Fonts > Details
   (Resolution). Its Mouse preferences have no tap-to-click for touchpads

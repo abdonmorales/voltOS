@@ -49,7 +49,6 @@ order=(opensun-keyring linux-lts-aarch64 nimbus-gtk-theme gtk2 gtk-engine-nimbus
        gnome-disk-utility gnome-disk-utility2 pico ncurses5-compat-libs lc3tools lc3tools-gui opensun-matlab opensun-vivado
        opensun-science opensun-engineering apache-mod-bw chatserver opensun-server
        hfsprogs hfsplus-journal-dkms apfsprogs linux-apfs-rw-dkms opensun-applefs
-       xnulinux-dkms opensun-xnulinux
        opensun-chime opensun-branding opensun-desktop opensun-gnome2 openoffice zfs-utils zfs-dkms
        zfsbootmenu-efi perl-boolean zfsbootmenu
        opensun-zfs-snapshots opensun-secureboot opensun-doas opensun-installer opensun-gui-install
