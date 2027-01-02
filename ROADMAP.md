@@ -9,7 +9,7 @@ below 1.0 are pre-releases.
 | Release | Target | Notes |
 |---|---|---|
 | 0.3.0 | Released December 20, 2026 | See `NEWS.md`. |
-| 1.0 | **Early January 2027** | After a beta. The bar below. |
+| 1.0 | **Early January 2027** | The beta came out on December 30, 2026. The bar below. |
 | 2.0 | Around November or December 2027 | Based on illumos, x86_64 only. AArch64 stays on the Arch-based 1.x, which keeps getting updates. |
 
 ## Where it stands
@@ -25,7 +25,7 @@ below 1.0 are pre-releases.
 
 ## The 1.0 bar
 
-OpenSun OS aims to be 1.0 in early January 2027, once a beta has been tested. All
+OpenSun OS aims to be 1.0 in early January 2027, once the beta has been tested. All
 five items below gate the release, but item 1 (real hardware) is limited by the
 machines available: what the beta was not tested on is published as a known
 issue.

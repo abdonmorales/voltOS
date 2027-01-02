@@ -127,8 +127,9 @@ Since 0.3.0:
   (On x86_64, ZFSBootMenu is upstream's prebuilt image with its own kernel;
   whether it locks down is untested.)
 - The live medium does not boot with Secure Boot on.
-- Not yet verified on a matrix of real machines; AArch64 has been tested in
-  emulation (QEMU) only.
+- Tested on few real machines: the beta was installed on one x86_64 PC with
+  UEFI (a Dell OptiPlex 9010). Starting with legacy BIOS has been tested in
+  QEMU only, and so has AArch64.
 - If the power fails twice in the last seconds of the conversion from VoltOS,
   pacman's lock file can be left behind, and `pacman` says it is "unable to
   lock database". With no other `pacman` running, remove it:
@@ -137,14 +138,17 @@ Since 0.3.0:
 - OpenSun does not scale itself for high-resolution (HiDPI) screens: make
   its text larger in System > Preferences > Appearance > Fonts > Details
   (Resolution). Its Mouse preferences have no tap-to-click for touchpads
-  (they predate libinput), and it has no menu editor and no dialog for
-  changing your own password (use `passwd`).
+  (they predate libinput), and it has no menu editor.
 
 ### Fixes to the installed system
 
 - `voltos-install` accepts a `/dev/disk/by-id` or `by-path` name in an
   unattended configuration. Before, it erased the disk and then failed, and
   such a name got past the check that protects the live medium.
+- Both installers unmount the target disk's volumes, and turn off swap on
+  them, before they partition it. Before, an installation onto a disk with a
+  mounted volume could stop because the kernel could not read the new
+  partitions.
 - `voltos-install` no longer stops services of the live system (D-Bus and
   logind among them) when the new pool is still busy at the end. That could
   leave the graphical installer hanging although the installation was done.
